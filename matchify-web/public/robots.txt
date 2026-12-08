@@ -1,0 +1,6 @@
+# The public landing page can be indexed; the app itself is behind sign-in.
+User-agent: *
+Allow: /$
+Allow: /login
+Allow: /register
+Disallow: /

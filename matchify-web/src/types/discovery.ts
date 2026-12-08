@@ -1,0 +1,137 @@
+import type { Sport } from './entities';
+import type { PaginatedResponse } from './api';
+import type { BookingRules } from './settings';
+import type { ReviewEligibility } from './profile';
+
+export type Region = 'Islamabad' | 'Rawalpindi';
+export type DiscoverSort = 'recommended' | 'rating' | 'price_asc' | 'price_desc' | 'distance';
+
+export interface GeoPoint {
+  lat: number;
+  lng: number;
+}
+
+/** Where the player is (or says they are), used for distance and "nearest" sorting. */
+export interface UserLocation extends GeoPoint {
+  label: string;
+  source: 'preset' | 'device';
+}
+
+export interface DiscoverQuery {
+  search?: string;
+  sportId?: string;
+  region?: Region | 'all';
+  maxPrice?: number; // PKR per hour; facilities whose cheapest court is above this are hidden
+  minRating?: number;
+  hasOpenSlots?: boolean; // at least one bookable slot in the coming days
+  maxDistanceKm?: number; // needs `origin`
+  sort?: DiscoverSort;
+  origin?: GeoPoint;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface NextSlot {
+  date: string; // YYYY-MM-DD
+  startTime: string;
+  endTime: string;
+  courtName: string;
+}
+
+/** A facility as shown on a discovery card. Courts, sports and prices reflect courts that are actually bookable. */
+export interface DiscoverFacility {
+  id: string;
+  name: string;
+  address: string;
+  area: string; // e.g. "F-7"
+  region: Region;
+  rating: number;
+  reviewsCount: number;
+  sports: Sport[];
+  courtsCount: number;
+  startingPricePerHour: number;
+  openSlotsToday: number;
+  nextSlot?: NextSlot;
+  distanceKm?: number;
+  /** Where the owner placed the facility on the map, if they have. */
+  latitude?: number;
+  longitude?: number;
+}
+
+export type DiscoverResult = PaginatedResponse<DiscoverFacility>;
+
+/** A facility on the Discover map. */
+export interface MapPin extends GeoPoint {
+  id: string;
+  name: string;
+  area: string;
+  region: Region;
+  sports: string[];
+  startingPricePerHour: number;
+  rating: number;
+  reviewsCount: number;
+  distanceKm?: number;
+  nextSlot?: NextSlot;
+}
+
+/** Every facility matching the filters (not one page), plus how many matching ones aren't on the map yet. */
+export interface MapResult {
+  pins: MapPin[];
+  withoutLocation: number;
+}
+
+export interface PlayerCourt {
+  id: string;
+  name: string;
+  sport: Sport;
+  surface?: string;
+  isIndoor: boolean;
+  capacity?: number;
+  pricePerHour: number;
+  description?: string;
+}
+
+export interface FacilityReview {
+  id: string;
+  playerName: string;
+  rating: number;
+  comment: string;
+  createdAt: string; // ISO
+}
+
+export interface FacilityDetail extends DiscoverFacility {
+  description?: string;
+  phone: string;
+  latitude?: number;
+  longitude?: number;
+  amenities: string[];
+  openingHours: string;
+  rules: BookingRules;
+  /** Whether the signed-in player can review this facility (they must have played there). */
+  canReview: ReviewEligibility;
+  courts: PlayerCourt[];
+  reviews: FacilityReview[];
+}
+
+export interface AvailableSlot {
+  id: string;
+  startTime: string;
+  endTime: string;
+  price: number;
+}
+
+export interface CourtAvailability {
+  courtId: string;
+  slots: AvailableSlot[];
+}
+
+export interface DiscoverFilterState {
+  search: string;
+  sportId: string;
+  region: Region | 'all';
+  maxPrice: number | 'any';
+  minRating: number | 'any';
+  hasOpenSlots: boolean;
+  maxDistanceKm: number | 'any';
+  sort: DiscoverSort;
+}

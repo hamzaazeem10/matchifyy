@@ -1,0 +1,81 @@
+import 'dotenv/config';
+import { z } from 'zod';
+
+const schema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(4000),
+  DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  DATABASE_SSL: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
+  /** Path to Supabase's CA certificate (Project Settings -> Database -> SSL). Enables full TLS verification. */
+  DATABASE_CA_CERT: z.string().optional(),
+  JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  APP_URL: z.string().url().default('http://localhost:5173'),
+  CORS_ORIGINS: z.string().default('http://localhost:5173'),
+  TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  /** log: print emails to the console (development). smtp: send them for real. disabled: drop them. */
+  MAIL_MODE: z.enum(['log', 'smtp', 'disabled']).default('log'),
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  /** true for port 465 (implicit TLS); otherwise STARTTLS is used when the server offers it. */
+  SMTP_SECURE: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === 'true')),
+  /** Sender, e.g. "Matchify <no-reply@matchify.pk>" (a domain your provider has verified). */
+  MAIL_FROM: z.string().optional(),
+  RATE_LIMIT: z
+    .enum(['on', 'off'])
+    .default('on')
+    .transform((v) => v === 'on'),
+  /** Path to the built web app (matchify-web/dist) to serve it from this server too. Empty = API only. */
+  WEB_DIST: z.string().default(''),
+  /** The AI service (matchify-ai). Empty = AI features use their rule-based fallbacks only. */
+  AI_SERVICE_URL: z.string().default(''),
+  AI_API_KEY: z.string().default(''),
+  AI_TIMEOUT_MS: z.coerce.number().int().min(200).max(30_000).default(2500),
+  /** Smart notifications and scheduled retraining. "off" for tests and one-off scripts. */
+  AI_JOBS: z.enum(['on', 'off']).default('on'),
+  /** When the weekly retraining runs, Pakistan time: day 0 = Sunday ... 6 = Saturday. */
+  AI_RETRAIN_DAY: z.coerce.number().int().min(0).max(6).default(0),
+  AI_RETRAIN_HOUR: z.coerce.number().int().min(0).max(23).default(3),
+});
+
+const parsed = schema
+  .superRefine((env, ctx) => {
+    if (env.MAIL_MODE === 'smtp') {
+      if (!env.SMTP_HOST) ctx.addIssue({ code: 'custom', path: ['SMTP_HOST'], message: 'required when MAIL_MODE=smtp' });
+      if (!env.MAIL_FROM) ctx.addIssue({ code: 'custom', path: ['MAIL_FROM'], message: 'required when MAIL_MODE=smtp' });
+    }
+    if (env.NODE_ENV === 'production') {
+      // Sign-in cookies are Secure in production, so the site must be served over HTTPS (localhost is fine for a trial run).
+      if (!/^https:\/\/|^http:\/\/localhost[:/]/.test(env.APP_URL + '/')) ctx.addIssue({ code: 'custom', path: ['APP_URL'], message: 'must be https:// in production' });
+      if (env.AI_SERVICE_URL && env.AI_API_KEY.length < 24) ctx.addIssue({ code: 'custom', path: ['AI_API_KEY'], message: 'use a long random key (24+ characters) in production' });
+    }
+  })
+  .safeParse(process.env);
+if (!parsed.success) {
+  const problems = parsed.error.issues.map((i) => `  - ${i.path.join('.')}: ${i.message}`).join('\n');
+  // Fail fast: a server with a missing secret or database URL must not start.
+  throw new Error(`Invalid configuration:\n${problems}\nSee .env.example.`);
+}
+
+const env = parsed.data;
+
+export const config = {
+  ...env,
+  isProduction: env.NODE_ENV === 'production',
+  corsOrigins: [env.APP_URL, ...env.CORS_ORIGINS.split(',')]
+    .map((o) => o.trim().replace(/\/$/, ''))
+    .filter((o, i, all) => o && all.indexOf(o) === i),
+  accessTokenTtlSeconds: 15 * 60,
+  /** "Remember me" sessions last 30 days; others end after 12 hours. */
+  sessionTtlMs: { remember: 30 * 24 * 60 * 60 * 1000, standard: 12 * 60 * 60 * 1000 },
+  passwordResetTtlMinutes: 30,
+  refreshCookieName: 'mf_refresh',
+  refreshCookiePath: '/api/auth',
+};

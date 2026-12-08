@@ -1,0 +1,66 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Bell, Menu, Search } from 'lucide-react';
+import { ProfileMenu } from '@/components/layout/ProfileMenu';
+import { SearchOverlay } from '@/components/layout/SearchOverlay';
+import { useNotifications } from '@/hooks/useNotifications';
+
+interface HeaderProps {
+  onMenuClick: () => void;
+}
+
+export function Header({ onMenuClick }: HeaderProps) {
+  const { unreadCount } = useNotifications();
+  const [searching, setSearching] = useState(false);
+
+  // Ctrl/Cmd+K opens search from anywhere.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setSearching((open) => !open);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
+
+  return (
+    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-ink px-4 lg:px-6">
+      <button
+        onClick={onMenuClick}
+        className="flex h-9 w-9 items-center justify-center rounded-lg text-text-muted hover:bg-surface-raised hover:text-text lg:hidden"
+        aria-label="Open menu"
+      >
+        <Menu size={19} />
+      </button>
+
+      <button
+        onClick={() => setSearching(true)}
+        aria-keyshortcuts="Control+K Meta+K"
+        className="flex h-9 items-center gap-2 rounded-lg border border-border bg-surface px-2.5 text-sm text-text-faint hover:border-brand/40 hover:text-text md:w-full md:max-w-xs md:px-3"
+      >
+        <Search size={16} aria-hidden="true" />
+        <span className="sr-only md:not-sr-only md:flex-1 md:text-left">Search…</span>
+        <kbd aria-hidden="true" className="hidden rounded border border-border px-1.5 text-[10px] md:inline">Ctrl K</kbd>
+      </button>
+
+      <div className="ml-auto flex items-center gap-2">
+        <Link
+          to="/notifications"
+          className="relative flex h-9 w-9 items-center justify-center rounded-lg text-text-muted hover:bg-surface-raised hover:text-text"
+          aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
+        >
+          <Bell size={18} />
+          {unreadCount > 0 && (
+            <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-ink">
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </span>
+          )}
+        </Link>
+        <ProfileMenu />
+      </div>
+      {searching && <SearchOverlay onClose={() => setSearching(false)} />}
+    </header>
+  );
+}

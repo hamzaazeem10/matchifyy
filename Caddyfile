@@ -1,0 +1,5 @@
+# Caddy gets an HTTPS certificate for $DOMAIN automatically (point the domain's DNS at this server first).
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy web:8080
+}

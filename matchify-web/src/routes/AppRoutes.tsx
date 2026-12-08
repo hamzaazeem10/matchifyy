@@ -1,0 +1,138 @@
+import { lazy, Suspense } from 'react';
+import { Route, Routes } from 'react-router-dom';
+import { AppLayout } from '@/layouts/AppLayout';
+import { AuthLayout } from '@/layouts/AuthLayout';
+import { LoadingState } from '@/components/ui/LoadingState';
+import { ProtectedRoute, RoleRoute } from '@/components/auth/ProtectedRoute';
+import { DashboardRouter } from '@/pages/dashboard/DashboardRouter';
+
+const Landing = lazy(() => import('@/pages/landing/Landing').then((m) => ({ default: m.Landing })));
+const NotFound = lazy(() => import('@/pages/errors/NotFound').then((m) => ({ default: m.NotFound })));
+
+const Login = lazy(() => import('@/pages/auth/Login').then((m) => ({ default: m.Login })));
+const Register = lazy(() => import('@/pages/auth/Register').then((m) => ({ default: m.Register })));
+const ForgotPassword = lazy(() =>
+  import('@/pages/auth/ForgotPassword').then((m) => ({ default: m.ForgotPassword }))
+);
+const ResetPassword = lazy(() =>
+  import('@/pages/auth/ResetPassword').then((m) => ({ default: m.ResetPassword }))
+);
+
+const Facilities = lazy(() =>
+  import('@/pages/facilities/Facilities').then((m) => ({ default: m.Facilities }))
+);
+const Courts = lazy(() => import('@/pages/courts/Courts').then((m) => ({ default: m.Courts })));
+const Slots = lazy(() => import('@/pages/slots/Slots').then((m) => ({ default: m.Slots })));
+const Schedule = lazy(() => import('@/pages/schedule/Schedule').then((m) => ({ default: m.Schedule })));
+const Bookings = lazy(() => import('@/pages/bookings/Bookings').then((m) => ({ default: m.Bookings })));
+const Payments = lazy(() => import('@/pages/payments/Payments').then((m) => ({ default: m.Payments })));
+const Analytics = lazy(() => import('@/pages/analytics/Analytics').then((m) => ({ default: m.Analytics })));
+const Reports = lazy(() => import('@/pages/reports/Reports').then((m) => ({ default: m.Reports })));
+const Pricing = lazy(() => import('@/pages/pricing/Pricing').then((m) => ({ default: m.Pricing })));
+const Staff = lazy(() => import('@/pages/staff/Staff').then((m) => ({ default: m.Staff })));
+const Notifications = lazy(() =>
+  import('@/pages/notifications/Notifications').then((m) => ({ default: m.Notifications }))
+);
+const Discover = lazy(() => import('@/pages/discover/Discover').then((m) => ({ default: m.Discover })));
+const FacilityDetail = lazy(() =>
+  import('@/pages/discover/FacilityDetail').then((m) => ({ default: m.FacilityDetail }))
+);
+const BookFlow = lazy(() => import('@/pages/booking/BookFlow').then((m) => ({ default: m.BookFlow })));
+const MyBookings = lazy(() => import('@/pages/booking/MyBookings').then((m) => ({ default: m.MyBookings })));
+const Matches = lazy(() => import('@/pages/matches/Matches').then((m) => ({ default: m.Matches })));
+const MatchDetailPage = lazy(() =>
+  import('@/pages/matches/MatchDetailPage').then((m) => ({ default: m.MatchDetailPage }))
+);
+const Teams = lazy(() => import('@/pages/teams/Teams').then((m) => ({ default: m.Teams })));
+const TeamDetailPage = lazy(() =>
+  import('@/pages/teams/TeamDetailPage').then((m) => ({ default: m.TeamDetailPage }))
+);
+const PlayerProfilePage = lazy(() =>
+  import('@/pages/profile/PlayerProfilePage').then((m) => ({ default: m.PlayerProfilePage }))
+);
+const Tournaments = lazy(() => import('@/pages/tournaments/Tournaments').then((m) => ({ default: m.Tournaments })));
+const TournamentDetailPage = lazy(() =>
+  import('@/pages/tournaments/TournamentDetailPage').then((m) => ({ default: m.TournamentDetailPage }))
+);
+const AdminUsers = lazy(() => import('@/pages/admin/AdminUsers').then((m) => ({ default: m.AdminUsers })));
+const AdminFacilities = lazy(() => import('@/pages/admin/AdminFacilities').then((m) => ({ default: m.AdminFacilities })));
+const AdminReviews = lazy(() => import('@/pages/admin/AdminReviews').then((m) => ({ default: m.AdminReviews })));
+const WalletPage = lazy(() => import('@/pages/wallet/WalletPage').then((m) => ({ default: m.WalletPage })));
+const Rivals = lazy(() => import('@/pages/rivals/Rivals').then((m) => ({ default: m.Rivals })));
+const Support = lazy(() => import('@/pages/support/Support').then((m) => ({ default: m.Support })));
+const AdminAi = lazy(() => import('@/pages/admin/AdminAi').then((m) => ({ default: m.AdminAi })));
+const Settings = lazy(() => import('@/pages/settings/Settings').then((m) => ({ default: m.Settings })));
+
+export function AppRoutes() {
+  return (
+    <Suspense fallback={<LoadingState />}>
+      <Routes>
+        <Route path="/" element={<Landing />} />
+
+        <Route element={<AuthLayout />}>
+          <Route path="/login" element={<Login />} />
+          <Route path="/register" element={<Register />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+        </Route>
+
+        <Route element={<ProtectedRoute />}>
+          <Route element={<AppLayout />}>
+            <Route path="/dashboard" element={<DashboardRouter />} />
+            <Route path="/notifications" element={<Notifications />} />
+            <Route path="/settings/*" element={<Settings />} />
+            <Route path="/players/:id" element={<PlayerProfilePage />} />
+            <Route path="/support" element={<Support />} />
+
+            <Route element={<RoleRoute allow={['player', 'team_captain', 'ground_owner']} />}>
+              <Route path="/tournaments" element={<Tournaments />} />
+              <Route path="/tournaments/:id" element={<TournamentDetailPage />} />
+              <Route path="/wallet" element={<WalletPage />} />
+            </Route>
+
+            <Route element={<RoleRoute allow={['player', 'team_captain']} />}>
+              <Route path="/discover" element={<Discover />} />
+              <Route path="/discover/:id" element={<FacilityDetail />} />
+              <Route path="/book/:id" element={<BookFlow />} />
+              <Route path="/matches" element={<Matches />} />
+              <Route path="/matches/:id" element={<MatchDetailPage />} />
+              <Route path="/teams" element={<Teams />} />
+              <Route path="/teams/:id" element={<TeamDetailPage />} />
+              <Route path="/my-bookings" element={<MyBookings />} />
+              <Route path="/rivals" element={<Rivals />} />
+            </Route>
+
+            <Route element={<RoleRoute allow={['admin']} />}>
+              <Route path="/admin/users" element={<AdminUsers />} />
+              <Route path="/admin/facilities" element={<AdminFacilities />} />
+              <Route path="/admin/reviews" element={<AdminReviews />} />
+              <Route path="/admin/ai" element={<AdminAi />} />
+            </Route>
+
+            <Route element={<RoleRoute allow={['ground_owner']} />}>
+              <Route path="/facilities" element={<Facilities />} />
+              <Route path="/courts" element={<Courts />} />
+              <Route path="/slots" element={<Slots />} />
+              <Route path="/payments/*" element={<Payments />} />
+              <Route path="/pricing" element={<Pricing />} />
+              <Route path="/staff" element={<Staff />} />
+            </Route>
+
+            {/* Owners and their front-desk staff */}
+            <Route element={<RoleRoute allow={['ground_owner', 'facility_staff']} />}>
+              <Route path="/schedule" element={<Schedule />} />
+              <Route path="/bookings/*" element={<Bookings />} />
+            </Route>
+
+            <Route element={<RoleRoute allow={['ground_owner', 'admin']} />}>
+              <Route path="/analytics" element={<Analytics />} />
+              <Route path="/reports" element={<Reports />} />
+            </Route>
+          </Route>
+        </Route>
+
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+    </Suspense>
+  );
+}

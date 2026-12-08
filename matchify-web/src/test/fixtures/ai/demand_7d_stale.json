@@ -1,0 +1,35 @@
+{
+  "forecast": [
+    {
+      "date": "2026-10-12",
+      "predicted_bookings": 13.6
+    },
+    {
+      "date": "2026-10-13",
+      "predicted_bookings": 22.1
+    },
+    {
+      "date": "2026-10-14",
+      "predicted_bookings": 14.7
+    },
+    {
+      "date": "2026-10-15",
+      "predicted_bookings": 15.5
+    },
+    {
+      "date": "2026-10-16",
+      "predicted_bookings": 13.8
+    },
+    {
+      "date": "2026-10-17",
+      "predicted_bookings": 21.7
+    },
+    {
+      "date": "2026-10-18",
+      "predicted_bookings": 21.2
+    }
+  ],
+  "model_trained_through": "2026-08-29",
+  "gap_days": 40,
+  "stale": true
+}

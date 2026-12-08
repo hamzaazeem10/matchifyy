@@ -1,0 +1,45 @@
+import type { HTMLAttributes, ReactNode } from 'react';
+
+interface CardProps extends HTMLAttributes<HTMLDivElement> {
+  children: ReactNode;
+  padding?: 'none' | 'sm' | 'md';
+}
+
+const paddingClasses: Record<NonNullable<CardProps['padding']>, string> = {
+  none: '',
+  sm: 'p-4',
+  md: 'p-5 lg:p-6',
+};
+
+export function Card({ children, padding = 'md', className = '', ...props }: CardProps) {
+  return (
+    <div
+      className={[
+        'rounded-2xl border border-border bg-surface',
+        paddingClasses[padding],
+        className,
+      ].join(' ')}
+      {...props}
+    >
+      {children}
+    </div>
+  );
+}
+
+interface CardHeaderProps {
+  title: string;
+  description?: string;
+  action?: ReactNode;
+}
+
+export function CardHeader({ title, description, action }: CardHeaderProps) {
+  return (
+    <div className="mb-5 flex items-start justify-between gap-4">
+      <div>
+        <h2 className="text-[15px] text-text">{title}</h2>
+        {description && <p className="mt-0.5 text-sm text-text-muted">{description}</p>}
+      </div>
+      {action}
+    </div>
+  );
+}

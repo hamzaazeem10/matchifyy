@@ -1,0 +1,10 @@
+# Versions the service was tested with (Python 3.11–3.13). Upgrade deliberately and re-run the tests.
+fastapi==0.165.2
+uvicorn==0.54.0
+pydantic==2.13.5
+joblib==1.6.0
+scikit-learn==1.9.1
+pandas==3.0.5
+numpy==2.5.3
+psycopg[binary]==3.3.9   # reads training data from the Matchify database (read-only)
+groq==1.7.0              # optional: the chatbot's LLM fallback

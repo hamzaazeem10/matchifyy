@@ -1,0 +1,98 @@
+import { Search, X } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Select } from '@/components/ui/Select';
+import { Switch } from '@/components/ui/Switch';
+import { sportsCatalog } from '@/data/sportsData';
+import type { DiscoverFilterState, DiscoverSort, Region } from '@/types';
+
+const PRICE_OPTIONS = [2000, 3000, 4000, 5000];
+const RATING_OPTIONS = [4, 4.5];
+const DISTANCE_OPTIONS = [5, 10, 20];
+
+interface DiscoverFiltersProps {
+  filters: DiscoverFilterState;
+  onChange: (patch: Partial<DiscoverFilterState>) => void;
+  hasOrigin: boolean;
+  hasFilters: boolean;
+  onClear: () => void;
+}
+
+export function DiscoverFilters({ filters, onChange, hasOrigin, hasFilters, onClear }: DiscoverFiltersProps) {
+  return (
+    <Card padding="sm" className="flex flex-col gap-3">
+      <div className="relative">
+        <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-faint" />
+        <input
+          type="search"
+          value={filters.search}
+          onChange={(e) => onChange({ search: e.target.value })}
+          placeholder="Search by facility, area or sport…"
+          aria-label="Search facilities"
+          className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand/50"
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Select value={filters.sportId} onChange={(e) => onChange({ sportId: e.target.value })} aria-label="Filter by sport">
+          <option value="all">All sports</option>
+          {sportsCatalog.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.name}
+            </option>
+          ))}
+        </Select>
+        <Select value={filters.region} onChange={(e) => onChange({ region: e.target.value as Region | 'all' })} aria-label="Filter by city">
+          <option value="all">Islamabad &amp; Rawalpindi</option>
+          <option value="Islamabad">Islamabad</option>
+          <option value="Rawalpindi">Rawalpindi</option>
+        </Select>
+        <Select value={String(filters.maxPrice)} onChange={(e) => onChange({ maxPrice: e.target.value === 'any' ? 'any' : Number(e.target.value) })} aria-label="Filter by price">
+          <option value="any">Any price</option>
+          {PRICE_OPTIONS.map((p) => (
+            <option key={p} value={p}>
+              From up to PKR {p.toLocaleString('en-PK')}/hr
+            </option>
+          ))}
+        </Select>
+        <Select value={String(filters.minRating)} onChange={(e) => onChange({ minRating: e.target.value === 'any' ? 'any' : Number(e.target.value) })} aria-label="Filter by rating">
+          <option value="any">Any rating</option>
+          {RATING_OPTIONS.map((r) => (
+            <option key={r} value={r}>
+              {r}+ stars
+            </option>
+          ))}
+        </Select>
+      </div>
+
+      <div className="grid grid-cols-1 items-center gap-3 sm:grid-cols-3">
+        <Select value={String(filters.maxDistanceKm)} disabled={!hasOrigin} onChange={(e) => onChange({ maxDistanceKm: e.target.value === 'any' ? 'any' : Number(e.target.value) })} aria-label="Filter by distance">
+          <option value="any">{hasOrigin ? 'Any distance' : 'Set your location to filter by distance'}</option>
+          {DISTANCE_OPTIONS.map((d) => (
+            <option key={d} value={d}>
+              Within {d} km
+            </option>
+          ))}
+        </Select>
+        <Select value={filters.sort} onChange={(e) => onChange({ sort: e.target.value as DiscoverSort })} aria-label="Sort facilities">
+          <option value="recommended">Recommended</option>
+          <option value="rating">Highest rated</option>
+          <option value="price_asc">Price: low to high</option>
+          <option value="price_desc">Price: high to low</option>
+          <option value="distance" disabled={!hasOrigin}>
+            {hasOrigin ? 'Nearest first' : 'Nearest first (set your location)'}
+          </option>
+        </Select>
+        <Switch label="Only with open slots" checked={filters.hasOpenSlots} onChange={(v) => onChange({ hasOpenSlots: v })} />
+      </div>
+
+      {hasFilters && (
+        <div>
+          <Button variant="ghost" size="sm" icon={<X size={14} />} onClick={onClear}>
+            Clear filters
+          </Button>
+        </div>
+      )}
+    </Card>
+  );
+}

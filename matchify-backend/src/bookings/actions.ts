@@ -1,0 +1,94 @@
+import type { PoolClient } from 'pg';
+import { conflict, notFound } from '../errors.js';
+import { hhmm } from '../venues/access.js';
+import { loadBooking, reference, type BookingRow } from './view.js';
+
+/** "18:00" -> "6:00 PM" */
+export function time12(time: string): string {
+  const [h = 0, m = 0] = hhmm(time).split(':').map(Number);
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/** "Court 1, Sat 5 Dec, 6:00 PM" */
+export function describe(r: Pick<BookingRow, 'court_name' | 'slot_date' | 'start_time'>): string {
+  const d = new Date(`${r.slot_date}T00:00:00Z`);
+  const day = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+  return `${r.court_name}, ${day}, ${time12(r.start_time)}`;
+}
+
+export const pkr = (n: number) => `PKR ${Math.round(Number(n)).toLocaleString('en-US')}`;
+
+export async function notify(db: PoolClient, userId: string, title: string, message: string, bookingId?: string) {
+  await db.query('SELECT 1 FROM create_notification($1, $2, $3, $4, $5)', [userId, 'booking', title, message, bookingId ?? null]);
+}
+
+/** The owner and every current member of staff at the booking's facility. */
+export async function notifyFacility(db: PoolClient, b: Pick<BookingRow, 'owner_id' | 'ground_id' | 'booking_id'>, title: string, message: string) {
+  const { rows } = await db.query<{ user_id: string }>(
+    `SELECT $1::bigint AS user_id
+     UNION SELECT user_id FROM facility_staff WHERE ground_id = $2 AND removed_at IS NULL`,
+    [b.owner_id, b.ground_id],
+  );
+  for (const r of rows) await notify(db, r.user_id, title, message, b.booking_id);
+}
+
+/** Locks the booking row for the rest of the transaction and returns it with its details. */
+export async function lockBooking(db: PoolClient, id: string): Promise<BookingRow> {
+  const { rowCount } = await db.query('SELECT 1 FROM bookings WHERE booking_id = $1 FOR UPDATE', [id]);
+  if (!rowCount) throw notFound('Booking not found. It may have been removed.');
+  return loadBooking(id, db);
+}
+
+/**
+ * Cancels a pending or confirmed booking and settles its money:
+ *  - paid by wallet -> the full amount goes back to the player's wallet
+ *  - paid in cash or by transfer -> marked refunded; the facility returns the money directly
+ *  - not paid yet -> the pending payment is voided
+ * A pending request cancelled by the owner is recorded as Rejected.
+ */
+export async function cancelBooking(db: PoolClient, b: BookingRow, by: 'player' | 'owner' | 'admin', reason: string | null) {
+  if (b.booking_status !== 'Pending' && b.booking_status !== 'Confirmed') {
+    throw conflict(`This booking is ${b.booking_status === 'Rejected' ? 'cancelled' : b.booking_status.toLowerCase()}, so it can’t be cancelled.`);
+  }
+  const paid = b.payment_status === 'Paid';
+  const newStatus = by === 'owner' && b.booking_status === 'Pending' ? 'Rejected' : 'Cancelled';
+
+  await db.query(
+    `UPDATE bookings SET booking_status = $2, cancelled_at = CURRENT_TIMESTAMP, cancelled_by = $3, cancellation_reason = $4,
+            payment_status = CASE WHEN $5 THEN 'Refunded' ELSE payment_status END
+      WHERE booking_id = $1`,
+    [b.booking_id, newStatus, by, reason, paid],
+  );
+
+  if (b.payment_id && paid) {
+    await db.query(`UPDATE payments SET payment_status = 'Refunded', refunded_at = now(), updated_at = CURRENT_TIMESTAMP WHERE payment_id = $1`, [b.payment_id]);
+    if (b.payment_method === 'Wallet') {
+      await db.query(`SELECT 1 FROM wallet_post($1, $2, 'refund', $3, ledger_key($4), $5)`, [
+        b.user_id, b.payment_amount, b.booking_id, `refund:${b.payment_id}`, `Refund for booking ${reference(b.booking_id)}`,
+      ]);
+    }
+  } else if (b.payment_id && b.payment_status === 'Pending') {
+    await db.query(`UPDATE payments SET payment_status = 'Cancelled', updated_at = CURRENT_TIMESTAMP WHERE payment_id = $1`, [b.payment_id]);
+  }
+
+  const refundNote = !paid
+    ? ''
+    : b.payment_method === 'Wallet'
+      ? ` ${pkr(b.payment_amount ?? b.amount)} was returned to your wallet.`
+      : ' The facility will return your payment.';
+
+  if (by === 'player') {
+    await notifyFacility(db, b, 'Booking cancelled', `${b.first_name} cancelled ${describe(b)} (${reference(b.booking_id)}). The slot is available again.`);
+  } else {
+    await notify(
+      db,
+      b.user_id,
+      newStatus === 'Rejected' ? 'Booking request declined' : 'Booking cancelled',
+      `${b.ground_name} ${newStatus === 'Rejected' ? 'declined' : 'cancelled'} ${describe(b)}.${refundNote}`,
+      b.booking_id,
+    );
+  }
+  // A match played on this booking is off too; its players are told.
+  await db.query('SELECT settle_due_matches()');
+  return newStatus;
+}

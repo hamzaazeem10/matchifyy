@@ -1,0 +1,74 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { requireAuth } from '../auth/middleware.js';
+import { pool, type Queryable } from '../db.js';
+import { badRequest } from '../errors.js';
+
+/** Players below this score are flagged to owners and must pay up front (no "pay at the venue"). */
+export const LOW_RELIABILITY = 40;
+
+type Tier = 'Excellent' | 'Good' | 'Fair' | 'Low';
+const tierFor = (score: number): Tier => (score >= 85 ? 'Excellent' : score >= 70 ? 'Good' : score >= 50 ? 'Fair' : 'Low');
+
+export interface Reliability {
+  score: number;
+  tier: Tier;
+  attended: number;
+  noShows: number;
+  reviewsCount: number;
+  averageRating: number | null;
+  isNew: boolean;
+}
+
+interface Row {
+  user_id: string;
+  score: number;
+  attended: number;
+  no_shows: number;
+  reviews_count: number;
+  average_rating: number | null;
+}
+
+/**
+ * Reliability for several players at once, computed by the database's reliability_breakdown() from recorded
+ * attendance (bookings and matches) and player reviews. Same formula as the web app's computeReliability().
+ */
+export async function reliabilityOf(userIds: string[], db: Queryable = pool): Promise<Record<string, Reliability>> {
+  if (userIds.length === 0) return {};
+  const { rows } = await db.query<Row>(
+    `SELECT u.user_id, r.* FROM users u CROSS JOIN LATERAL reliability_breakdown(u.user_id) r WHERE u.user_id = ANY($1::bigint[])`,
+    [userIds],
+  );
+  return Object.fromEntries(
+    rows.map((r) => [
+      r.user_id,
+      {
+        score: r.score,
+        tier: tierFor(r.score),
+        attended: r.attended,
+        noShows: r.no_shows,
+        reviewsCount: r.reviews_count,
+        averageRating: r.average_rating === null ? null : Number(r.average_rating),
+        isNew: r.attended + r.no_shows + r.reviews_count === 0,
+      },
+    ]),
+  );
+}
+
+/** Recomputes and stores users.reliability_score; returns the new score. */
+export async function refreshReliability(userId: string, db: Queryable = pool): Promise<number> {
+  const { rows } = await db.query<{ score: number }>('SELECT refresh_reliability($1) AS score', [userId]);
+  return Number(rows[0]!.score);
+}
+
+export const playersRouter = Router();
+playersRouter.use(requireAuth);
+
+/** GET /players/reliability?ids=1,2,3 — shown on profiles and as a warning on owners' booking lists. */
+playersRouter.get('/reliability', async (req, res) => {
+  const { ids } = z.object({ ids: z.string().max(2000) }).parse(req.query);
+  // Ids that can't be players (not numbers) are simply left out of the answer.
+  const list = [...new Set(ids.split(',').map((s) => s.trim()).filter((id) => /^\d{1,18}$/.test(id)))];
+  if (list.length > 200) throw badRequest('Ask for at most 200 players at once.');
+  res.json(await reliabilityOf(list));
+});

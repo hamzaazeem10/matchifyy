@@ -1,0 +1,7 @@
+.env
+models
+legacy
+tests
+__pycache__
+.pytest_cache
+*.pyc

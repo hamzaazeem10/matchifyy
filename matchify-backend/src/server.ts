@@ -1,0 +1,49 @@
+import { createApp } from './app.js';
+import { startAiJobs, stopAiJobs } from './ai/jobs.js';
+import { settleDueBookings } from './bookings/view.js';
+import { stopListening } from './notifications/live.js';
+import { config } from './config.js';
+import { pool } from './db.js';
+
+async function main() {
+  const { rows } = await pool.query<{ timezone: string }>('SHOW timezone');
+  if (rows[0]?.timezone && !/^(UTC|Etc\/UTC|GMT)$/i.test(rows[0].timezone)) {
+    console.warn(`[db] Database timezone is ${rows[0].timezone}; Matchify expects UTC (Supabase's default).`);
+  }
+
+  if (config.isProduction && config.MAIL_MODE === 'log') {
+    console.warn('[mail] MAIL_MODE=log in production: password-reset and invitation links go to the server log, not to users. Set MAIL_MODE=smtp.');
+  }
+  if (!config.AI_SERVICE_URL) console.info('[ai] AI_SERVICE_URL is not set: AI features use their rule-based answers.');
+
+  const server = createApp().listen(config.PORT, () => {
+    console.info(`Matchify API listening on http://localhost:${config.PORT}/api`);
+  });
+
+  // Completes finished sessions (paying owners for wallet bookings) and expires requests nobody confirmed in time.
+  const settle = () => settleDueBookings().catch((error) => console.error('[settle]', error));
+  void settle();
+  const settler = setInterval(settle, 60_000);
+  settler.unref();
+
+  // Smart notifications, no-show scoring and the weekly retrain (AI_JOBS=on).
+  startAiJobs();
+
+  const shutdown = () => {
+    clearInterval(settler);
+    stopAiJobs();
+    void stopListening();
+    server.close(() => void pool.end().then(() => process.exit(0)));
+    // Let requests in flight finish; live notification streams stay open, so cut what's left after 8 seconds.
+    server.closeIdleConnections();
+    setTimeout(() => server.closeAllConnections(), 8_000).unref();
+    setTimeout(() => process.exit(0), 10_000).unref();
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+}
+
+main().catch((error) => {
+  console.error('Failed to start:', error);
+  process.exit(1);
+});

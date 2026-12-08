@@ -1,0 +1,462 @@
+import { onBookingCreated } from '../ai/jobs.js';
+import { Router, type Request } from 'express';
+import { z } from 'zod';
+import { authOf, requireAuth, requireRole } from '../auth/middleware.js';
+import { pool, withTransaction, type Queryable } from '../db.js';
+import { conflict, forbidden, HttpError, notFound } from '../errors.js';
+import { listSports } from '../sports.js';
+import { managesGround, parseId } from '../venues/access.js';
+import { cancelBooking, describe, lockBooking, notify, notifyFacility, pkr, time12 } from './actions.js';
+import { ownerSettings } from './settings.js';
+import { LOW_RELIABILITY, refreshReliability, reliabilityOf } from '../people/reliability.js';
+import {
+  BOOKING_COLUMNS,
+  BOOKING_FROM,
+  bookingIdFromReference,
+  bookingStatusToDb,
+  loadBooking,
+  methodToDb,
+  paymentStatusToDb,
+  reference,
+  settleDueBookings,
+  toBooking,
+  type BookingRow,
+  type WebBookingStatus,
+  type WebPaymentStatus,
+} from './view.js';
+
+export const bookingsRouter = Router();
+bookingsRouter.use(requireAuth);
+
+type Outcome = 'confirmed' | 'awaiting_owner' | 'awaiting_payment';
+
+function outcomeOf(r: BookingRow): Outcome {
+  if (r.booking_status === 'Confirmed' || r.booking_status === 'Completed') return 'confirmed';
+  if (r.payment_method === 'Bank Transfer' && r.payment_status === 'Pending') return 'awaiting_payment';
+  return 'awaiting_owner';
+}
+
+/** Who may see a booking: its player, the facility's owner, or an admin. Anyone else gets "not found". */
+async function visibleBooking(req: Request, id: string, db: Queryable = pool): Promise<BookingRow> {
+  const auth = authOf(req);
+  const row = await loadBooking(id, db);
+  if (auth.role === 'admin' || row.user_id === auth.userId || row.owner_id === auth.userId) return row;
+  if (auth.role === 'facility_staff' && (await managesGround(db, row.ground_id, auth.userId))) return row;
+  throw notFound('Booking not found. It may have been removed.');
+}
+
+// ------------------------------------------------------------------ create (players)
+const createBody = z.object({
+  slot_id: z.union([z.string(), z.number()]).transform(String),
+  payment_method: z.enum(['wallet', 'bank_transfer', 'cash', 'card'], { error: 'Choose how you’d like to pay.' }),
+  idempotency_key: z.string().uuid('Please refresh the page and try again.'),
+});
+
+const SLOT_TAKEN = 'Sorry, that slot was just booked by someone else. Please choose another time.';
+
+bookingsRouter.post('/', requireRole('player', 'team_captain'), async (req, res) => {
+  const auth = authOf(req);
+  const body = createBody.parse(req.body);
+  const slotId = parseId(body.slot_id, 'Slot');
+  if (body.payment_method === 'card') {
+    throw new HttpError(422, 'Card payments aren’t available yet. Top up your wallet, or pay by bank transfer or at the venue.');
+  }
+
+  const existing = async () => {
+    const { rows } = await pool.query<{ booking_id: string; user_id: string }>(
+      'SELECT booking_id, user_id FROM bookings WHERE idempotency_key = $1',
+      [body.idempotency_key],
+    );
+    return rows[0];
+  };
+  const replay = async () => {
+    const found = await existing();
+    if (!found) return null;
+    if (found.user_id !== auth.userId) throw conflict('Please refresh the page and try again.');
+    const row = await loadBooking(found.booking_id);
+    return { booking: toBooking(row), outcome: outcomeOf(row) };
+  };
+
+  // A retried request (double-click, flaky network) gets the booking it already made.
+  const earlier = await replay();
+  if (earlier) return res.json(earlier);
+
+  try {
+    const result = await withTransaction(async (db) => {
+      // One booking at a time per player: their bookings made in parallel (several tabs, a double tap) queue here, so
+      // the clash check below sees the earlier one and the wallet is charged in order. Taking this lock first also
+      // avoids a deadlock between the booking row's reference to the user and the wallet's lock on the same row.
+      await db.query('SELECT 1 FROM users WHERE user_id = $1 FOR UPDATE', [auth.userId]);
+      const { rows } = await db.query<{
+        slot_date: string; start_time: string; end_time: string; status: string; owner_id: string; ground_name: string;
+        approval_status: string; within_window: boolean; owner_active: boolean;
+      }>(
+        `SELECT s.slot_date, s.start_time, s.end_time, s.status, g.owner_id, g.ground_name, g.approval_status,
+                (SELECT o.is_active FROM users o WHERE o.user_id = g.owner_id) AS owner_active,
+                s.slot_date <= app_now()::date + coalesce(obs.advance_booking_days, 30) AS within_window
+           FROM slots s JOIN courts c ON c.court_id = s.court_id JOIN grounds g ON g.ground_id = c.ground_id
+           LEFT JOIN owner_booking_settings obs ON obs.owner_id = g.owner_id
+          WHERE s.slot_id = $1`,
+        [slotId],
+      );
+      const slot = rows[0];
+      if (!slot || slot.approval_status !== 'approved' || !slot.owner_active) throw notFound('That slot is no longer available.');
+      if (slot.owner_id === auth.userId) throw forbidden('You can’t book a court at your own facility.');
+
+      const rules = await ownerSettings(slot.owner_id, db);
+      if (!slot.within_window) {
+        throw new HttpError(422, `${slot.ground_name} accepts bookings up to ${rules.advanceBookingDays} days ahead.`);
+      }
+      if (body.payment_method === 'cash' && rules.requireAdvancePayment) {
+        throw new HttpError(422, 'This facility needs payment up front. Please pay from your wallet or by bank transfer.');
+      }
+      // Penalty for repeated no-shows: below the threshold a player must pay up front.
+      if (body.payment_method === 'cash') {
+        const mine = (await reliabilityOf([auth.userId], db))[auth.userId];
+        if (mine && mine.score < LOW_RELIABILITY) {
+          throw new HttpError(422, `Because of missed bookings your reliability score is ${mine.score}, so paying at the venue isn’t available. Please pay from your wallet or by bank transfer.`);
+        }
+      }
+
+      const { rows: clash } = await db.query<{ start_time: string; end_time: string; ground_name: string }>(
+        `SELECT s.start_time, s.end_time, g.ground_name
+           FROM bookings b JOIN slots s ON s.slot_id = b.slot_id JOIN courts c ON c.court_id = s.court_id JOIN grounds g ON g.ground_id = c.ground_id
+          WHERE b.user_id = $1 AND b.booking_status IN ('Pending', 'Confirmed') AND s.slot_date = $2
+            AND s.start_time < $4::time AND s.end_time > $3::time
+          LIMIT 1`,
+        [auth.userId, slot.slot_date, slot.start_time, slot.end_time],
+      );
+      if (clash[0]) {
+        throw new HttpError(422, `You already have a booking at ${clash[0].ground_name} from ${time12(clash[0].start_time)} to ${time12(clash[0].end_time)} that day.`);
+      }
+
+      // The database function locks the slot and re-checks availability, start time and court/ground status.
+      const { rows: created } = await db.query<{ booking_id: string }>('SELECT booking_id FROM create_booking($1, $2)', [auth.userId, slotId]);
+      const bookingId = created[0]!.booking_id;
+      await db.query('UPDATE bookings SET idempotency_key = $2 WHERE booking_id = $1', [bookingId, body.idempotency_key]);
+      const amount = (await loadBooking(bookingId, db)).amount;
+
+      if (body.payment_method === 'wallet') {
+        const { rows: tx } = await db.query<{ wallet_tx_id: string }>(
+          `SELECT wallet_tx_id FROM wallet_post($1, $2, 'booking_payment', $3, ledger_key($4), $5)`,
+          [auth.userId, -amount, bookingId, `pay:${bookingId}`, `Payment for booking ${reference(bookingId)}`],
+        );
+        await db.query(
+          `INSERT INTO payments (booking_id, user_id, amount, payment_method, payment_status, transaction_reference, paid_at)
+           VALUES ($1, $2, $3, 'Wallet', 'Paid', $4, CURRENT_TIMESTAMP)`,
+          [bookingId, auth.userId, amount, `WAL-${tx[0]!.wallet_tx_id}`],
+        );
+        await db.query(`UPDATE bookings SET payment_status = 'Paid' WHERE booking_id = $1`, [bookingId]);
+      } else {
+        await db.query(
+          `INSERT INTO payments (booking_id, user_id, amount, payment_method, payment_status) VALUES ($1, $2, $3, $4, 'Pending')`,
+          [bookingId, auth.userId, amount, methodToDb[body.payment_method]],
+        );
+      }
+
+      // Bank transfers wait for the money to arrive; otherwise the owner's auto-confirm rule decides.
+      if (body.payment_method !== 'bank_transfer' && rules.autoConfirm) {
+        // confirmed_at equal to booked_at marks an automatic confirmation.
+        await db.query(`UPDATE bookings SET booking_status = 'Confirmed', confirmed_at = booked_at AT TIME ZONE 'UTC' WHERE booking_id = $1`, [bookingId]);
+      }
+
+      const row = await loadBooking(bookingId, db);
+      const outcome = outcomeOf(row);
+      await notifyFacility(db, row, 'New booking received', `${row.first_name} booked ${describe(row)} (${reference(bookingId)}).`);
+      await notify(
+        db,
+        auth.userId,
+        outcome === 'confirmed' ? 'Booking confirmed' : 'Booking requested',
+        `${row.ground_name}: ${describe(row)} ${outcome === 'confirmed' ? 'is confirmed.' : outcome === 'awaiting_payment' ? `is held until your transfer arrives. Use ${reference(bookingId)} as the reference.` : 'is awaiting confirmation.'}`,
+        bookingId,
+      );
+      return { booking: toBooking(row), outcome };
+    });
+    res.status(201).json(result);
+    // AI checks run after the response: they never slow down or block a booking.
+    void onBookingCreated(String(result.booking.id), auth.userId);
+  } catch (error) {
+    // Two identical requests racing: the second one finds the first one's booking.
+    const again = await replay().catch(() => null);
+    if (again) return res.json(again);
+    if (error instanceof Error && 'code' in error) {
+      const msg = error.message;
+      if (/not available|already booked|uq_active_booking_per_slot/.test(msg)) throw conflict(SLOT_TAKEN);
+      if (/already started/.test(msg)) throw conflict('That slot has already started. Please choose a later time.');
+      if (/court is not currently|ground is not currently/.test(msg)) throw conflict('This court isn’t taking bookings right now.');
+      // A short wallet is the player's to fix (top up or pay another way), not a lost slot: 402, not 409.
+      if (/wallet balance/.test(msg)) throw new HttpError(402, msg);
+    }
+    throw error;
+  }
+});
+
+// ------------------------------------------------------------------ player's own
+bookingsRouter.get('/mine', async (req, res) => {
+  await settleDueBookings();
+  const { rows } = await pool.query<BookingRow>(
+    `SELECT ${BOOKING_COLUMNS} ${BOOKING_FROM} WHERE b.user_id = $1 ORDER BY s.slot_date DESC, s.start_time DESC`,
+    [authOf(req).userId],
+  );
+  res.json(rows.map(toBooking));
+});
+
+// ------------------------------------------------------------------ owner list
+const listQuery = z.object({
+  search: z.string().max(100).optional(),
+  status: z.enum(['pending', 'confirmed', 'completed', 'cancelled', 'all']).optional(),
+  payment_status: z.enum(['pending', 'paid', 'failed', 'refunded', 'void', 'all']).optional(),
+  ground_id: z.string().optional(),
+  court_id: z.string().optional(),
+  sport_id: z.string().optional(),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  sort: z.enum(['date_desc', 'date_asc', 'amount_desc', 'amount_asc']).optional(),
+  page: z.coerce.number().int().min(1).optional(),
+  page_size: z.coerce.number().int().min(1).transform((n) => Math.min(n, 500)).optional(), // larger asks are capped, not refused
+});
+
+const SORTS = {
+  date_desc: 's.slot_date DESC, s.start_time DESC, b.booking_id DESC',
+  date_asc: 's.slot_date ASC, s.start_time ASC, b.booking_id ASC',
+  amount_desc: 'b.amount DESC, s.slot_date DESC, s.start_time DESC',
+  amount_asc: 'b.amount ASC, s.slot_date DESC, s.start_time DESC',
+} as const;
+
+bookingsRouter.get('/', requireRole('ground_owner', 'facility_staff', 'admin'), async (req, res) => {
+  const auth = authOf(req);
+  const q = listQuery.parse(req.query);
+  await settleDueBookings();
+
+  const where: string[] = [];
+  const params: unknown[] = [];
+  const add = (sql: (n: string) => string, value: unknown) => {
+    params.push(value);
+    where.push(sql(`$${params.length}`));
+  };
+  if (auth.role !== 'admin') add((n) => `manages_ground(g.ground_id, ${n})`, auth.userId);
+  if (q.payment_status && q.payment_status !== 'all') {
+    const status = paymentStatusToDb[q.payment_status as WebPaymentStatus];
+    add((n) => `coalesce(p.payment_status, CASE b.payment_status WHEN 'Paid' THEN 'Paid' WHEN 'Refunded' THEN 'Refunded' ELSE 'Pending' END) = ${n}`, status);
+  }
+  if (q.ground_id && q.ground_id !== 'all') add((n) => `c.ground_id::text = ${n}`, q.ground_id);
+  if (q.court_id && q.court_id !== 'all') add((n) => `s.court_id::text = ${n}`, q.court_id);
+  if (q.sport_id && q.sport_id !== 'all') {
+    const sport = (await listSports()).find((s) => s.id === q.sport_id);
+    add((n) => `c.sport_id = ${n}`, sport?.dbId ?? -1);
+  }
+  if (q.from) add((n) => `s.slot_date >= ${n}::date`, q.from);
+  if (q.to) add((n) => `s.slot_date <= ${n}::date`, q.to);
+  if (q.search?.trim()) {
+    const text = q.search.trim();
+    const id = bookingIdFromReference(text);
+    const digits = text.replace(/\D/g, '');
+    params.push(`%${text.replace(/[%_\\]/g, (c) => `\\${c}`)}%`);
+    const like = `$${params.length}`;
+    const parts = [`concat_ws(' ', u.first_name, u.last_name, g.ground_name, c.court_name, sp.sport_name) ILIKE ${like}`];
+    if (id) {
+      params.push(id);
+      parts.push(`b.booking_id = $${params.length}`);
+    }
+    if (digits.length >= 3) {
+      params.push(`%${digits}%`);
+      parts.push(`regexp_replace(coalesce(u.phone, ''), '\\D', '', 'g') LIKE $${params.length}`);
+    }
+    where.push(`(${parts.join(' OR ')})`);
+  }
+
+  const baseWhere = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const { rows: countRows } = await pool.query<{ booking_status: string; n: number }>(
+    `SELECT b.booking_status, count(*)::int AS n ${BOOKING_FROM} ${baseWhere} GROUP BY b.booking_status`,
+    params,
+  );
+  const counts: Record<WebBookingStatus | 'all', number> = { all: 0, pending: 0, confirmed: 0, completed: 0, cancelled: 0 };
+  for (const r of countRows) {
+    const key = (Object.keys(bookingStatusToDb) as WebBookingStatus[]).find((k) => bookingStatusToDb[k].includes(r.booking_status));
+    if (key) counts[key] += r.n;
+    counts.all += r.n;
+  }
+
+  const statusWhere = [...where];
+  const statusParams = [...params];
+  if (q.status && q.status !== 'all') {
+    statusParams.push(bookingStatusToDb[q.status]);
+    statusWhere.push(`b.booking_status = ANY($${statusParams.length}::text[])`);
+  }
+  const fullWhere = statusWhere.length ? `WHERE ${statusWhere.join(' AND ')}` : '';
+  const total = q.status && q.status !== 'all' ? counts[q.status] : counts.all;
+  const pageSize = q.page_size ?? 10;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(q.page ?? 1, totalPages);
+
+  const { rows } = await pool.query<BookingRow>(
+    `SELECT ${BOOKING_COLUMNS} ${BOOKING_FROM} ${fullWhere} ORDER BY ${SORTS[q.sort ?? 'date_desc']}
+     LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
+    statusParams,
+  );
+  res.json({ data: rows.map(toBooking), page, pageSize, total, totalPages, counts });
+});
+
+bookingsRouter.get('/by-slot', requireRole('ground_owner', 'facility_staff', 'admin'), async (req, res) => {
+  const auth = authOf(req);
+  const slotId = parseId(String(req.query.slot_id ?? ''), 'Slot');
+  const { rows } = await pool.query<BookingRow>(
+    `SELECT ${BOOKING_COLUMNS} ${BOOKING_FROM}
+      WHERE b.slot_id = $1 AND ($2::boolean OR manages_ground(g.ground_id, $3))
+      ORDER BY (b.booking_status IN ('Pending', 'Confirmed')) DESC, (b.booking_status = 'Completed') DESC, b.booking_id DESC
+      LIMIT 1`,
+    [slotId, auth.role === 'admin', auth.userId],
+  );
+  if (!rows[0]) throw notFound('No booking was found for this slot.');
+  res.json(toBooking(rows[0]));
+});
+
+bookingsRouter.get('/:id', async (req, res) => {
+  const id = parseId(req.params.id, 'Booking');
+  res.json(toBooking(await visibleBooking(req, id)));
+});
+
+// ------------------------------------------------------------------ owner actions
+async function ownedForUpdate(req: Request, db: Parameters<typeof lockBooking>[0], id: string) {
+  const row = await lockBooking(db, id);
+  const me = authOf(req).userId;
+  if (row.owner_id !== me && !(await managesGround(db, row.ground_id, me))) throw notFound('Booking not found. It may have been removed.');
+  return row;
+}
+
+bookingsRouter.patch('/:id/confirm', requireRole('ground_owner', 'facility_staff'), async (req, res) => {
+  const id = parseId(req.params.id, 'Booking');
+  const row = await withTransaction(async (db) => {
+    const b = await ownedForUpdate(req, db, id);
+    if (b.booking_status !== 'Pending') throw conflict('Only pending requests can be confirmed.');
+    if (b.payment_status === 'Failed') throw conflict('The payment for this booking failed, so it can’t be confirmed. Reject it, or ask the player to pay again.');
+    const { rows } = await db.query<{ started: boolean }>('SELECT ($1::date + $2::time) <= app_now() AS started', [b.slot_date, b.start_time]);
+    if (rows[0]!.started) throw conflict('This slot has already started, so the request can no longer be confirmed.');
+    await db.query(`UPDATE bookings SET booking_status = 'Confirmed', confirmed_at = now() WHERE booking_id = $1`, [id]);
+    await notify(db, b.user_id, 'Booking confirmed', `${b.ground_name} confirmed ${describe(b)}.`, id);
+    return loadBooking(id, db);
+  });
+  res.json(toBooking(row));
+});
+
+const cancelBody = z.object({ reason: z.string().trim().max(500).optional() }).optional();
+
+/** The player cancels their own booking (inside the free-cancellation window); the owner cancels or rejects any of theirs. */
+bookingsRouter.patch('/:id/cancel', async (req, res) => {
+  const auth = authOf(req);
+  const id = parseId(req.params.id, 'Booking');
+  const reason = cancelBody.parse(req.body ?? {})?.reason || null;
+
+  const row = await withTransaction(async (db) => {
+    const b = await lockBooking(db, id);
+    if (b.user_id === auth.userId) {
+      if (b.booking_status !== 'Pending' && b.booking_status !== 'Confirmed') {
+        throw conflict(`This booking is ${b.booking_status === 'Rejected' ? 'cancelled' : b.booking_status.toLowerCase()}, so it can’t be cancelled.`);
+      }
+      const rules = await ownerSettings(b.owner_id, db);
+      if (rules.freeCancellationHours === 0) {
+        throw conflict('This facility doesn’t offer free cancellation. Please contact them directly.');
+      }
+      const { rows } = await db.query<{ hours: number }>(
+        `SELECT extract(epoch FROM (($1::date + $2::time) - app_now())) / 3600 AS hours`,
+        [b.slot_date, b.start_time],
+      );
+      if (Number(rows[0]!.hours) < rules.freeCancellationHours) {
+        throw conflict(`Free cancellation ended ${rules.freeCancellationHours} hours before the session. Please contact the facility.`);
+      }
+      await cancelBooking(db, b, 'player', reason);
+    } else if (b.owner_id === auth.userId || (auth.role === 'facility_staff' && (await managesGround(db, b.ground_id, auth.userId)))) {
+      await cancelBooking(db, b, 'owner', reason);
+    } else {
+      throw notFound('Booking not found. It may have been removed.');
+    }
+    return loadBooking(id, db);
+  });
+  res.json(toBooking(row));
+});
+
+const markPaidBody = z.object({ reference: z.string().trim().max(100).optional() }).optional();
+
+/** The owner records a cash or bank-transfer payment as received. */
+bookingsRouter.post('/:id/mark-paid', requireRole('ground_owner', 'facility_staff'), async (req, res) => {
+  const id = parseId(req.params.id, 'Booking');
+  const ref = markPaidBody.parse(req.body ?? {})?.reference || null;
+  const row = await withTransaction(async (db) => {
+    const b = await ownedForUpdate(req, db, id);
+    if (b.booking_status === 'Cancelled' || b.booking_status === 'Rejected') throw conflict('This booking was cancelled, so there is no payment to collect.');
+    if (!b.payment_id || b.payment_status !== 'Pending') throw conflict('This booking has no payment waiting to be collected.');
+    if (b.payment_method !== 'Cash' && b.payment_method !== 'Bank Transfer') throw conflict('Only cash and bank-transfer payments are marked as received by the facility.');
+    await db.query(
+      `UPDATE payments SET payment_status = 'Paid', paid_at = CURRENT_TIMESTAMP, transaction_reference = coalesce($2, transaction_reference),
+              updated_at = CURRENT_TIMESTAMP WHERE payment_id = $1`,
+      [b.payment_id, ref],
+    );
+    await db.query(`UPDATE bookings SET payment_status = 'Paid' WHERE booking_id = $1`, [id]);
+    await notify(db, b.user_id, 'Payment received', `${b.ground_name} received your ${pkr(b.payment_amount ?? b.amount)} for ${describe(b)}.`, id);
+    return loadBooking(id, db);
+  });
+  res.json(toBooking(row));
+});
+
+
+// ------------------------------------------------------------------ attendance (owner)
+const attendanceBody = z.object({ status: z.enum(['present', 'absent'], { error: 'Choose present or no-show.' }) });
+/** How long after a session the owner may still record or correct attendance. */
+const ATTENDANCE_WINDOW_DAYS = 7;
+
+/**
+ * The owner records whether the player turned up. A no-show lowers the player's reliability score
+ * (logged in penalty_log); correcting it restores the score. Allowed from the session's start until
+ * 7 days after it ended, for confirmed or completed bookings.
+ */
+bookingsRouter.put('/:id/attendance', requireRole('ground_owner', 'facility_staff'), async (req, res) => {
+  const id = parseId(req.params.id, 'Booking');
+  const { status } = attendanceBody.parse(req.body);
+  const dbStatus = status === 'present' ? 'Present' : 'Absent';
+  const row = await withTransaction(async (db) => {
+    const b = await ownedForUpdate(req, db, id);
+    if (b.booking_status !== 'Confirmed' && b.booking_status !== 'Completed') {
+      throw conflict('Attendance is recorded for confirmed bookings only.');
+    }
+    const { rows: timing } = await db.query<{ started: boolean; too_late: boolean }>(
+      `SELECT ($1::date + $2::time) <= app_now() AS started,
+              ($1::date + $3::time) + make_interval(days => $4) < app_now() AS too_late`,
+      [b.slot_date, b.start_time, b.end_time, ATTENDANCE_WINDOW_DAYS],
+    );
+    if (!timing[0]!.started) throw conflict('You can record attendance once the session has started.');
+    if (timing[0]!.too_late) throw conflict(`Attendance can only be recorded up to ${ATTENDANCE_WINDOW_DAYS} days after the session.`);
+    if (b.attendance_status === dbStatus) return loadBooking(id, db);
+
+    const { rows: before } = await db.query<{ score: number }>('SELECT coalesce(reliability_score, 100) AS score FROM users WHERE user_id = $1', [b.user_id]);
+    await db.query(
+      `INSERT INTO booking_attendance (booking_id, status, marked_at, marked_by, no_show_processed)
+       VALUES ($1, $2, now(), $3, $4)
+       ON CONFLICT (booking_id) DO UPDATE SET status = $2, marked_at = now(), marked_by = $3, no_show_processed = $4, updated_at = now()`,
+      [id, dbStatus, authOf(req).userId, dbStatus === 'Absent'],
+    );
+    const after = await refreshReliability(b.user_id, db);
+    const scoreBefore = Number(before[0]!.score);
+
+    if (dbStatus === 'Absent' || b.attendance_status === 'Absent') {
+      const reason = dbStatus === 'Absent' ? 'no_show' : 'no_show_reversed';
+      await db.query(
+        `INSERT INTO penalty_log (user_id, booking_id, reason, score_before, score_after, delta, source)
+         VALUES ($1, $2, $3, $4, $5, $6, 'owner')`,
+        [b.user_id, id, reason, scoreBefore, after, after - scoreBefore],
+      );
+      if (dbStatus === 'Absent') {
+        await notify(
+          db,
+          b.user_id,
+          'Marked as a no-show',
+          `${b.ground_name} recorded that you didn’t turn up for ${describe(b)}. Your reliability score is now ${after}.${after < LOW_RELIABILITY ? ' Until it improves, bookings must be paid up front.' : ''}`,
+          id,
+        );
+      } else {
+        await notify(db, b.user_id, 'No-show removed', `${b.ground_name} corrected your attendance for ${describe(b)}. Your reliability score is now ${after}.`, id);
+      }
+    }
+    return loadBooking(id, db);
+  });
+  res.json(toBooking(row));
+});

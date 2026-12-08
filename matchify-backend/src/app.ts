@@ -1,0 +1,103 @@
+import cookieParser from 'cookie-parser';
+import cors from 'cors';
+import express from 'express';
+import helmet from 'helmet';
+import { adminFacilitiesRouter } from './admin/facilities.js';
+import { adminUsersRouter } from './admin/users.js';
+import { analyticsRouter } from './reports/analytics.js';
+import { ownerDashboardRouter } from './reports/dashboard.js';
+import { reportsRouter } from './reports/routes.js';
+import { pricingRouter } from './pricing/routes.js';
+import { staffRouter } from './staff/routes.js';
+import { authRouter } from './auth/routes.js';
+import { bookingsRouter } from './bookings/routes.js';
+import { ownerSettingsRouter } from './bookings/settings.js';
+import { config } from './config.js';
+import { pool } from './db.js';
+import { paymentsRouter } from './payments/routes.js';
+import { notificationPreferencesRouter, notificationsRouter } from './notifications/routes.js';
+import { playersRouter } from './people/reliability.js';
+import { mySportsRouter, profilesRouter } from './people/profiles.js';
+import { matchesRouter } from './matches/routes.js';
+import { teamsRouter } from './teams/routes.js';
+import { tournamentsRouter } from './tournaments/routes.js';
+import { adminReviewsRouter, groundReviewsRouter } from './reviews/routes.js';
+import { errorHandler, notFoundHandler } from './errors.js';
+import { sportsRouter } from './sports.js';
+import { statsRouter } from './stats/public.js';
+import { usersRouter } from './users/routes.js';
+import { courtsRouter } from './venues/courts.js';
+import { discoveryRouter } from './venues/discovery.js';
+import { facilitiesRouter } from './venues/facilities.js';
+import { slotsRouter } from './venues/slots.js';
+import { walletRouter } from './wallet/routes.js';
+import { assistantAdminRouter, assistantRouter, supportRouter } from './ai/assistant.js';
+import { matchInvitationsRouter } from './ai/matching.js';
+import { rivalsRouter } from './ai/rivals.js';
+import { aiRouter } from './ai/routes.js';
+
+import { serveWeb } from './web.js';
+
+export function createApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', config.TRUST_PROXY);
+
+  // The API's own responses get Helmet's defaults; the web app (if served from here) gets its own policy in web.ts.
+  app.use('/api', helmet());
+  app.use(
+    cors({
+      origin: (origin, done) => done(null, !origin || config.corsOrigins.includes(origin)),
+      credentials: true,
+    }),
+  );
+  app.use(express.json({ limit: '100kb' }));
+  app.use(cookieParser());
+
+  const api = express.Router();
+  api.get('/health', async (_req, res) => {
+    await pool.query('SELECT 1');
+    res.json({ status: 'ok' });
+  });
+  api.use('/auth', authRouter);
+  api.use('/users/me/notification-preferences', notificationPreferencesRouter);
+  api.use('/users/me/sports', mySportsRouter);
+  api.use('/users', usersRouter);
+  api.use('/sports', sportsRouter);
+  api.use('/stats', statsRouter);
+  api.use('/grounds', groundReviewsRouter); // POST /grounds/:id/reviews (players); everything else is the owner's
+  api.use('/grounds', facilitiesRouter);
+  api.use('/courts', courtsRouter);
+  api.use('/slots', slotsRouter);
+  api.use('/facilities', discoveryRouter);
+  api.use('/admin/facilities', adminFacilitiesRouter);
+  api.use('/bookings', bookingsRouter);
+  api.use('/payments', paymentsRouter);
+  api.use('/wallet', walletRouter);
+  api.use('/owners', ownerSettingsRouter);
+  api.use('/owner', ownerDashboardRouter);
+  api.use('/analytics', analyticsRouter);
+  api.use('/reports', reportsRouter);
+  api.use('/pricing', pricingRouter);
+  api.use('/staff', staffRouter);
+  api.use('/players', playersRouter); // /players/reliability first, then profiles at /players/:id
+  api.use('/players', profilesRouter);
+  api.use('/matches', matchInvitationsRouter); // invitations and suggested players, before /matches/:id
+  api.use('/matches', matchesRouter);
+  api.use('/teams', teamsRouter);
+  api.use('/tournaments', tournamentsRouter);
+  api.use('/notifications', notificationsRouter);
+  api.use('/admin', adminReviewsRouter);
+  api.use('/admin', adminUsersRouter);
+  api.use('/admin/assistant', assistantAdminRouter);
+  api.use('/rivals', rivalsRouter);
+  api.use('/assistant', assistantRouter);
+  api.use('/support', supportRouter);
+  api.use('/ai', aiRouter);
+
+  app.use('/api', api);
+  if (config.WEB_DIST) serveWeb(app, config.WEB_DIST);
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+  return app;
+}

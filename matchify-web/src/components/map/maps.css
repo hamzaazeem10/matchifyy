@@ -1,0 +1,76 @@
+/* Loaded after leaflet.css (same chunk), so these win over Leaflet's defaults. */
+.leaflet-container {
+  background: var(--color-surface-raised);
+  font-family: inherit;
+}
+.matchify-pin {
+  background: none;
+  border: 0;
+}
+.matchify-pin__dot {
+  display: block;
+  width: 22px;
+  height: 22px;
+  margin: 1px 3px;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  background: var(--color-brand);
+  border: 2px solid #ffffff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.45);
+}
+.matchify-pin__dot--selected {
+  background: #f0a43a;
+}
+.leaflet-marker-icon:focus-visible .matchify-pin__dot {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+.leaflet-popup-content-wrapper,
+.leaflet-popup-tip {
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.5);
+}
+.leaflet-bar a {
+  background: var(--color-surface-raised);
+  color: var(--color-text);
+  border-bottom-color: var(--color-border);
+}
+.leaflet-bar a:hover,
+.leaflet-bar a:focus-visible {
+  background: var(--color-surface-hover);
+  color: var(--color-text);
+}
+.leaflet-bar {
+  border: 1px solid var(--color-border) !important;
+}
+.leaflet-popup-content {
+  margin: 12px 14px;
+}
+.matchify-popup__title {
+  margin: 0 0 6px !important;
+  font-weight: 600;
+  color: var(--color-text);
+}
+.matchify-popup__meta {
+  margin: 0 0 2px !important;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+.matchify-popup__link {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--color-brand) !important;
+  font-size: 13px;
+}
+.leaflet-container a.leaflet-popup-close-button {
+  color: var(--color-text-muted);
+}
+.leaflet-control-attribution {
+  background: rgb(12 17 24 / 0.75) !important;
+  color: var(--color-text-faint);
+}
+.leaflet-control-attribution a {
+  color: var(--color-text-muted);
+}

@@ -1,0 +1,220 @@
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { CalendarX2 } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { ErrorState } from '@/components/ui/ErrorState';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { CreateMatchModal } from '@/components/matches/CreateMatchModal';
+import { Tabs } from '@/components/ui/Tabs';
+import { BookingStatusBadge } from '@/components/dashboard/BookingStatusBadge';
+import { PaymentStatusBadge } from '@/components/ui/PaymentStatusBadge';
+import { useAuth } from '@/hooks/useAuth';
+import { useToast } from '@/hooks/useToast';
+import { bookingService } from '@/services/bookingService';
+import { matchService } from '@/services/matchService';
+import { formatDateLabel, formatPKR, formatTimeRange } from '@/utils/formatters';
+import { hasTimePassed } from '@/utils/slotTime';
+import type { BookingWithDetails } from '@/types';
+
+type TabKey = 'upcoming' | 'past' | 'cancelled';
+type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; bookings: BookingWithDetails[] };
+
+const tabs: { key: TabKey; label: string }[] = [
+  { key: 'upcoming', label: 'Upcoming' },
+  { key: 'past', label: 'Past' },
+  { key: 'cancelled', label: 'Cancelled' },
+];
+
+function tabOf(b: BookingWithDetails): TabKey {
+  if (b.status === 'cancelled') return 'cancelled';
+  if (b.status === 'completed' || hasTimePassed(b.booking_date, b.end_time)) return 'past';
+  return 'upcoming';
+}
+
+function statusNote(b: BookingWithDetails): string | null {
+  if (tabOf(b) !== 'upcoming') return null;
+  if (b.status === 'pending' && b.payment.method === 'bank_transfer' && b.payment.status === 'pending') return `Awaiting your bank transfer. Use ${b.reference} as the reference.`;
+  if (b.status === 'pending') return 'Waiting for the facility to confirm.';
+  if (b.payment.status === 'pending') return b.payment.method === 'cash' ? 'Pay in cash at the venue.' : 'Payment still to be received.';
+  return null;
+}
+
+export function MyBookings() {
+  const { user } = useAuth();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const [matchIds, setMatchIds] = useState<Record<string, string>>({});
+  const [matchFor, setMatchFor] = useState<string | null>(null);
+  const [state, setState] = useState<State>({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+  const [tab, setTab] = useState<TabKey>('upcoming');
+  const [cancelTarget, setCancelTarget] = useState<BookingWithDetails | null>(null);
+  const [cancelling, setCancelling] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    bookingService
+      .listForPlayer(user)
+      .then((bookings) => {
+        if (!active) return;
+        setState({ status: 'ready', bookings });
+        matchService
+          .getMatchIdsForBookings(bookings.map((b) => b.id))
+          .then((ids) => active && setMatchIds(ids))
+          .catch(() => undefined); // the match buttons are a convenience; the list works without them
+      })
+      .catch(() => active && setState({ status: 'error' }));
+    return () => {
+      active = false;
+    };
+  }, [user, attempt]);
+
+  const cancel = useCallback(
+    async (booking: BookingWithDetails) => {
+      if (!user) return;
+      setCancelling(booking.id);
+      try {
+        const updated = await bookingService.cancelByPlayer(user, booking.id);
+        setState((prev) => (prev.status === 'ready' ? { status: 'ready', bookings: prev.bookings.map((b) => (b.id === updated.id ? updated : b)) } : prev));
+        toast({
+          title: 'Booking cancelled',
+          description:
+            updated.payment.status === 'refunded'
+              ? updated.payment.method === 'wallet'
+                ? `${formatPKR(updated.payment.amount)} is back in your wallet.`
+                : `${formatPKR(updated.payment.amount)} will be returned by the facility.`
+              : 'The slot has been released.',
+          tone: 'success',
+        });
+      } catch (err) {
+        toast({ title: 'We couldn’t cancel this booking', description: err instanceof Error ? err.message : 'Please try again.', tone: 'error' });
+      } finally {
+        setCancelling(null);
+      }
+    },
+    [user, toast]
+  );
+
+  const bookings = state.status === 'ready' ? state.bookings : [];
+  const counts = { upcoming: 0, past: 0, cancelled: 0 };
+  bookings.forEach((b) => counts[tabOf(b)]++);
+  const visible = bookings.filter((b) => tabOf(b) === tab);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <h1 className="text-2xl text-text">My bookings</h1>
+        <p className="mt-1 text-sm text-text-muted">Your upcoming games and booking history.</p>
+      </div>
+
+      {state.status === 'error' ? (
+        <ErrorState title="We couldn't load your bookings" onRetry={() => { setState({ status: 'loading' }); setAttempt((a) => a + 1); }} />
+      ) : state.status === 'loading' ? (
+        <div className="flex flex-col gap-3" aria-busy="true" aria-label="Loading your bookings">
+          {[0, 1, 2].map((i) => (
+            <Skeleton key={i} className="h-32" />
+          ))}
+        </div>
+      ) : bookings.length === 0 ? (
+        <EmptyState
+          icon={CalendarX2}
+          title="No bookings yet"
+          description="Find a court and book your first game."
+          action={
+            <Link to="/discover" className="inline-flex h-10 items-center rounded-lg bg-brand px-4 text-sm font-semibold text-ink hover:bg-brand-dim">
+              Find a court
+            </Link>
+          }
+        />
+      ) : (
+        <>
+          <Tabs label="Filter your bookings" tabs={tabs} value={tab} onChange={setTab} counts={counts} />
+          {visible.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-border px-4 py-10 text-center text-sm text-text-muted">Nothing in {tabs.find((t) => t.key === tab)?.label.toLowerCase()} right now.</p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {visible.map((b) => {
+                const note = statusNote(b);
+                return (
+                  <li key={b.id}>
+                    <Card aria-label={`Booking ${b.reference}`}>
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-brand">{b.reference}</p>
+                          <h2 className="mt-0.5 text-[15px] text-text">
+                            {b.sportName} at {b.facilityName}
+                          </h2>
+                          <p className="mt-1 text-sm text-text-muted">
+                            {b.courtName} · {formatDateLabel(b.booking_date)}, {formatTimeRange(b.start_time, b.end_time)}
+                          </p>
+                        </div>
+                        <p className="text-base font-semibold tabular-nums text-text">{formatPKR(b.total_amount)}</p>
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center gap-2">
+                        <BookingStatusBadge status={b.status} />
+                        <PaymentStatusBadge status={b.payment.status} />
+                      </div>
+                      {note && <p className="mt-3 text-xs text-text-muted">{note}</p>}
+                      {b.status === 'cancelled' && b.cancellationReason && <p className="mt-3 text-xs text-text-muted">Reason: {b.cancellationReason}</p>}
+                      {tabOf(b) === 'upcoming' && (
+                        <div className="mt-4 border-t border-border pt-4">
+                          <div className="flex flex-wrap gap-2">
+                            {matchIds[b.id] ? (
+                              <Link to={`/matches/${matchIds[b.id]}`} className="inline-flex h-8 items-center rounded-lg border border-border px-3 text-sm text-text hover:bg-surface-raised">
+                                View match
+                              </Link>
+                            ) : (
+                              <Button variant="secondary" size="sm" onClick={() => setMatchFor(b.id)}>
+                                Create match
+                              </Button>
+                            )}
+                            <Button variant="secondary" size="sm" disabled={cancelling === b.id} onClick={() => setCancelTarget(b)}>
+                              Cancel booking
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </Card>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      )}
+
+      {matchFor && (
+        <CreateMatchModal
+          initialBookingId={matchFor}
+          onClose={() => setMatchFor(null)}
+          onCreated={(match) => {
+            setMatchFor(null);
+            toast({ title: 'Match created', description: 'Players can now ask to join.', tone: 'success' });
+            navigate(`/matches/${match.id}`);
+          }}
+        />
+      )}
+
+      <ConfirmDialog
+        open={!!cancelTarget}
+        title="Cancel this booking?"
+        description={
+          cancelTarget
+            ? `${cancelTarget.courtName} at ${cancelTarget.facilityName} on ${formatDateLabel(cancelTarget.booking_date)} will be released for other players.${cancelTarget.payment.status === 'paid' ? ` Your ${formatPKR(cancelTarget.payment.amount)} payment will be refunded.` : ''} Free cancellation depends on the facility’s policy.`
+            : ''
+        }
+        confirmLabel="Cancel booking"
+        cancelLabel="Keep booking"
+        danger
+        onClose={() => setCancelTarget(null)}
+        onConfirm={() => {
+          if (cancelTarget) cancel(cancelTarget);
+        }}
+      />
+    </div>
+  );
+}
