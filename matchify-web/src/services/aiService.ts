@@ -2,10 +2,12 @@ import { api, ApiRequestError, isLive, mockDelay } from './api';
 import { discoveryService } from './discoveryService';
 import type {
   AiStatus,
+  AssistantLanguage,
   AssistantMessage,
   AssistantReply,
-
+  AssistantTopic,
   ChallengeAction,
+  GuestReply,
   DemandForecast,
   FacilityRecommendation,
   GeoPoint,
@@ -20,6 +22,8 @@ import type {
   SlotSuggestionsResult,
   SuggestedPlayersResult,
   SupportTicket,
+  TicketPriority,
+  TicketResult,
   TicketStatus,
 } from '@/types';
 
@@ -67,10 +71,32 @@ function demoAnswer(text: string): AssistantMessage {
     id: String(demoMessageId++),
     sender: 'assistant',
     text: hit ? hit[1] : 'I can only help with Matchify: bookings, payments, players, teams, tournaments and facilities. Could you rephrase that?',
-    actions: hit ? hit[2] : [{ label: 'Talk to support', handoff: { category: 'general', priority: 'low' } }],
+    actions: hit ? hit[2] : [{ label: 'Talk to support', handoff: { category: 'other', priority: 'low' } }],
     route: hit ? 'script' : 'fallback',
     createdAt: new Date().toISOString(),
   };
+}
+
+const DEMO_PRIORITY: Record<HandoffCategory, TicketPriority> = {
+  safety: 'critical', payment: 'high', booking: 'medium', owner: 'medium', player: 'medium', account: 'medium', technical: 'medium', other: 'low',
+};
+
+function demoTicket(category: HandoffCategory, subject: string, description: string, escalate = false): TicketResult {
+  const now = new Date().toISOString();
+  const priority = DEMO_PRIORITY[category];
+  const escalated = escalate || category === 'safety';
+  const t: SupportTicket = { id: String(demoTickets.length + 1), subject: subject.slice(0, 120), description, category, status: 'open', priority, escalated, createdAt: now, updatedAt: now };
+  demoTickets = [t, ...demoTickets];
+  demoConversation?.messages.push({
+    id: String(demoMessageId++),
+    sender: 'assistant',
+    text: escalated
+      ? `Ticket #${t.id} is waiting for a person on our support team (${priority} priority). They’ll reply in your notifications and on the Support page.`
+      : `Ticket #${t.id} is with our support team (${priority} priority). We’ll reply in your notifications.`,
+    route: 'handoff',
+    createdAt: now,
+  });
+  return { id: t.id, category, priority, escalated, updated: false, reason: 'demo' };
 }
 
 export const aiService = {
@@ -223,30 +249,53 @@ export const aiService = {
     return api.post<AssistantReply>('/assistant/messages', { message, conversationId: conversationId ?? undefined });
   },
 
+  /** A visitor's question (no account): general answers only, nothing stored on the server. */
+  async askAsGuest(message: string, history: { role: 'user' | 'assistant'; content: string }[], language?: AssistantLanguage | null, topic?: AssistantTopic | null): Promise<GuestReply> {
+    if (!live()) {
+      const q: AssistantMessage = { id: `g-${demoMessageId++}`, sender: 'user', text: message, createdAt: new Date().toISOString() };
+      const a = { ...demoAnswer(message), id: `g-${demoMessageId++}` };
+      return mockDelay({ messages: [q, a], language: language ?? 'en', topic: null, route: a.route, intent: null }, 300);
+    }
+    return api.post<GuestReply>('/assistant/guest/messages', { message, history: history.slice(-6), language: language ?? undefined, topic: topic ?? undefined });
+  },
+
+  /** Clears the signed-in user's conversation: it's no longer shown or used for answers. */
+  async clearConversation(): Promise<void> {
+    if (!live()) {
+      demoConversation = null;
+      return mockDelay(undefined, 100);
+    }
+    await api.delete('/assistant/conversation');
+  },
+
   async feedback(messageId: string, helpful: boolean): Promise<void> {
     if (!live()) return;
     await api.patch(`/assistant/messages/${messageId}/feedback`, { helpful });
   },
 
-  async handoff(conversationId: string, category: HandoffCategory, details?: string): Promise<{ id: string; priority: string; category: string }> {
-    if (!live()) {
-      const t: SupportTicket = {
-        id: String(demoTickets.length + 1),
-        subject: (details || 'Help needed').slice(0, 120),
-        description: details || 'Raised from the chat assistant.',
-        category,
-        status: 'open',
-        priority: category === 'payment' || category === 'complaint' || category === 'safety' ? 'high' : 'medium',
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
-      demoTickets = [t, ...demoTickets];
-      return mockDelay({ id: t.id, priority: t.priority, category }, 200);
-    }
-    return api.post('/assistant/handoff', { conversationId, category, details: details || undefined });
+  /** Raises a ticket from the chat; the conversation is attached and the backend sets the priority. */
+  async handoff(conversationId: string, category: HandoffCategory, details?: string): Promise<TicketResult> {
+    if (!live()) return mockDelay(demoTicket(category, details || 'Help needed', details || 'Raised from the chat assistant.'), 200);
+    return api.post<TicketResult>('/assistant/handoff', { conversationId, category, details: details || undefined });
+  },
+
+  /** "Talk to a person": escalates this conversation's open ticket, or opens one waiting for a person. */
+  async escalate(conversationId: string, category?: HandoffCategory, details?: string): Promise<TicketResult> {
+    if (!live()) return mockDelay(demoTicket(category ?? 'other', details || 'Wants to talk to a person', details || 'Raised from the chat assistant.', true), 200);
+    return api.post<TicketResult>('/assistant/escalate', { conversationId, category, details: details || undefined });
   },
 
   // ---------------------------------------------------------------- support tickets
+  /** A ticket from the Support page (outside the chat). */
+  async createTicket(input: { category: HandoffCategory; subject: string; description: string; bookingId?: string }): Promise<TicketResult> {
+    if (!live()) {
+      if (input.subject.trim().length < 5) throw new ApiRequestError('Give the problem a short title (at least 5 characters).', 400);
+      if (input.description.trim().length < 10) throw new ApiRequestError('Describe what happened (at least 10 characters).', 400);
+      return mockDelay(demoTicket(input.category, input.subject.trim(), input.description.trim()), 200);
+    }
+    return api.post<TicketResult>('/support/tickets', input);
+  },
+
   async tickets(status?: TicketStatus | 'all'): Promise<SupportTicket[]> {
     if (!live()) return mockDelay(demoTickets.filter((t) => !status || status === 'all' || t.status === status), 150);
     return api.get<SupportTicket[]>('/support/tickets', { params: { status } });

@@ -12,5 +12,7 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     css: false,
     testTimeout: 20000,
+    // Tests run in demo mode whatever the developer's .env.local says (live tests switch modules on with vi.stubEnv).
+    env: { VITE_LIVE_MODULES: '', VITE_API_BASE_URL: '/api' },
   },
 });

@@ -1,3 +1,4 @@
+import { ChatWidget } from '@/components/ai/ChatWidget';
 import { LandingNav } from '@/components/landing/LandingNav';
 import { Hero } from '@/components/landing/Hero';
 import {
@@ -26,6 +27,8 @@ export function Landing() {
         <FinalCta />
       </main>
       <LandingFooter />
+      {/* Visitors can ask general questions; signed-in users get their own chat here too. */}
+      <ChatWidget />
     </div>
   );
 }

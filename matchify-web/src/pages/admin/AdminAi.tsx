@@ -291,7 +291,15 @@ export function AdminAi() {
               <Badge tone={state.data.service.reachable ? 'brand' : state.data.service.configured ? 'danger' : 'neutral'} dot>
                 {state.data.service.reachable ? 'AI service connected' : state.data.service.configured ? 'AI service not answering' : 'AI service not set up'}
               </Badge>
-              {state.data.service.reachable && <Badge tone={state.data.llm ? 'brand' : 'neutral'}>{state.data.llm ? 'LLM fallback on' : 'No LLM (scripted answers only)'}</Badge>}
+              <Badge tone={state.data.llm ? 'brand' : 'neutral'}>{state.data.llm ? 'Chat model on' : 'No chat model (scripted answers only)'}</Badge>
+              {state.data.llmProviders?.providers
+                .filter((p) => p.configured && (p.name === state.data.llmProviders!.provider || p.name === state.data.llmProviders!.fallback))
+                .map((p) => (
+                  <Badge key={p.name} tone={p.resting ? 'warning' : 'neutral'}>
+                    {p.name === state.data.llmProviders!.provider ? 'Main' : 'Backup'}: {p.name} · {p.model}
+                    {p.resting ? ' (paused after an error)' : ''}
+                  </Badge>
+                ))}
               {state.data.data && (
                 <span className="text-xs text-text-muted">
                   Real data: {state.data.data.bookings} bookings by {state.data.data.players_who_booked} players, {state.data.data.labelled_sessions} sessions with attendance, {state.data.data.past_slots} past slots

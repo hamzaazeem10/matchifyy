@@ -155,13 +155,17 @@ export type ChallengeAction =
   | { action: 'dispute' };
 
 // ---------------------------------------------------------------- assistant and support
-export type HandoffCategory = 'general' | 'payment' | 'complaint' | 'safety' | 'account';
+/** What a support ticket is about (the backend decides safety/security from the words too). */
+export type HandoffCategory = 'booking' | 'payment' | 'account' | 'owner' | 'player' | 'technical' | 'safety' | 'other';
+export type TicketPriority = 'low' | 'medium' | 'high' | 'critical';
+export type AssistantLanguage = 'en' | 'ur' | 'ur-roman';
 
 export interface AssistantAction {
   label: string;
   path?: string;
   say?: string;
-  handoff?: { category: HandoffCategory; priority: 'low' | 'medium' | 'high' };
+  /** Opens the support form (escalate: straight to a person). */
+  handoff?: { category: HandoffCategory; priority: TicketPriority; details?: string; escalate?: boolean };
 }
 
 export interface AssistantMessage {
@@ -174,11 +178,49 @@ export interface AssistantMessage {
   createdAt: string;
 }
 
+/** How the backend understood a message (shown nowhere by default; useful for tests and debugging). */
+export interface AssistantClassification {
+  intent: string | null;
+  confidence: number;
+  source: string;
+  entities: Record<string, unknown>;
+  requiresAuth: boolean;
+  requiresLiveData: boolean;
+}
+
+/** The topic the assistant is on, so a visitor's follow-up ("and for cricket?") is understood. */
+export interface AssistantTopic {
+  intent?: string;
+  sport?: string;
+}
+
 export interface AssistantReply {
   conversationId: string;
   messages: AssistantMessage[];
   intent: string | null;
   route: AssistantMessage['route'];
+  language?: AssistantLanguage;
+  classification?: AssistantClassification;
+}
+
+/** A visitor's reply: nothing is stored on the server, so the browser keeps the history, language and topic. */
+export interface GuestReply {
+  messages: AssistantMessage[];
+  language: AssistantLanguage;
+  topic: AssistantTopic | null;
+  route: AssistantMessage['route'];
+  intent: string | null;
+}
+
+/** A ticket as the backend confirms it after storing it. */
+export interface TicketResult {
+  id: string;
+  category: HandoffCategory;
+  priority: TicketPriority;
+  escalated: boolean;
+  /** An existing open ticket was escalated instead of a new one created. */
+  updated: boolean;
+  reason: string;
 }
 
 export type TicketStatus = 'open' | 'in_progress' | 'resolved';
@@ -189,13 +231,18 @@ export interface SupportTicket {
   description: string;
   category: string;
   status: TicketStatus;
-  priority: 'low' | 'medium' | 'high';
+  priority: TicketPriority;
+  /** Waiting for a person on the support team. */
+  escalated?: boolean;
+  escalatedAt?: string;
+  bookingId?: string;
   resolutionNote?: string;
   createdAt: string;
   updatedAt: string;
   resolvedAt?: string;
   /** Admins only. */
   user?: { id: string; name: string; email: string };
+  assignedTo?: string;
   transcript?: AssistantMessage[];
 }
 
@@ -218,6 +265,8 @@ export interface AiStatus {
   data: Record<string, number> | null;
   realDataTarget: Record<string, number> | null;
   llm: boolean;
+  /** The chat model providers (configured: has a key; resting: paused for a while after an error). */
+  llmProviders?: { provider: string; fallback: string; providers: { name: string; model: string; configured: boolean; resting: boolean }[] };
   events: { kind: string; action: string; n: number }[];
   notifications: { kind: string; n: number }[];
   assistant: { questions: number; scripted: number; llm: number; unsure: number; helpful: number; unhelpful: number; handoffs: number; to_label: number };

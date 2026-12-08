@@ -1,11 +1,14 @@
 import { useState } from 'react';
-import { LifeBuoy } from 'lucide-react';
+import type { FormEvent } from 'react';
+import { LifeBuoy, Plus } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Drawer } from '@/components/ui/Drawer';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { Input } from '@/components/ui/Input';
+import { Modal } from '@/components/ui/Modal';
 import { Select } from '@/components/ui/Select';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { Tabs } from '@/components/ui/Tabs';
@@ -15,13 +18,94 @@ import { useLoad } from '@/hooks/useLoad';
 import { useToast } from '@/hooks/useToast';
 import { aiService } from '@/services/aiService';
 import { formatRelativeTime } from '@/utils/formatters';
-import type { SupportTicket, TicketStatus } from '@/types';
+import type { HandoffCategory, SupportTicket, TicketPriority, TicketStatus } from '@/types';
 
 type Filter = TicketStatus | 'all';
 const STATUS_LABEL: Record<TicketStatus, string> = { open: 'Open', in_progress: 'In progress', resolved: 'Resolved' };
 const STATUS_TONE = { open: 'warning', in_progress: 'info', resolved: 'brand' } as const;
-const PRIORITY_TONE = { high: 'danger', medium: 'warning', low: 'neutral' } as const;
-const CATEGORY_LABEL: Record<string, string> = { general: 'General', payment: 'Payment', complaint: 'Complaint', safety: 'Safety', account: 'Account' };
+const PRIORITY_TONE: Record<TicketPriority, 'danger' | 'warning' | 'neutral'> = { critical: 'danger', high: 'danger', medium: 'warning', low: 'neutral' };
+// Older tickets used general/complaint; they still show sensibly.
+const CATEGORY_LABEL: Record<string, string> = {
+  booking: 'Booking',
+  payment: 'Payment',
+  account: 'Account',
+  owner: 'Facility or owner',
+  player: 'Player',
+  technical: 'Technical',
+  safety: 'Safety',
+  other: 'Other',
+  general: 'General',
+  complaint: 'Complaint',
+};
+const NEW_CATEGORIES: HandoffCategory[] = ['booking', 'payment', 'owner', 'player', 'account', 'technical', 'safety', 'other'];
+
+/** A ticket from the Support page; the backend sets the priority from what it's about. */
+function NewTicket({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+  const toast = useToast();
+  const [category, setCategory] = useState<HandoffCategory>('booking');
+  const [subject, setSubject] = useState('');
+  const [description, setDescription] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (subject.trim().length < 5) return setError('Give the problem a short title (at least 5 characters).');
+    if (description.trim().length < 10) return setError('Describe what happened (at least 10 characters).');
+    setSaving(true);
+    setError(null);
+    try {
+      const t = await aiService.createTicket({ category, subject: subject.trim(), description: description.trim() });
+      toast({
+        title: `Ticket #${t.id} sent`,
+        description: t.escalated ? `${t.priority} priority · a person on our team will reply in your notifications.` : `${t.priority} priority · we’ll reply in your notifications.`,
+        tone: 'success',
+      });
+      onCreated();
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Please try again.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal
+      open
+      onClose={onClose}
+      title="New support ticket"
+      description="Our team replies in your notifications. Urgent problems (safety, payments) are looked at first."
+      footer={
+        <>
+          <Button variant="ghost" type="button" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form="new-ticket" disabled={saving}>
+            {saving ? 'Sending…' : 'Send'}
+          </Button>
+        </>
+      }
+    >
+      <form id="new-ticket" onSubmit={submit} aria-label="New support ticket" className="flex flex-col gap-4">
+        <Select label="What’s it about?" value={category} onChange={(e) => setCategory(e.target.value as HandoffCategory)}>
+          {NEW_CATEGORIES.map((c) => (
+            <option key={c} value={c}>
+              {CATEGORY_LABEL[c]}
+            </option>
+          ))}
+        </Select>
+        <Input label="Title" value={subject} maxLength={120} dir="auto" onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Charged twice for booking #452" />
+        <Textarea label="What happened?" rows={5} maxLength={2000} dir="auto" value={description} onChange={(e) => setDescription(e.target.value)} hint="Booking number, place and time help us most." />
+        {error && (
+          <p role="alert" className="text-sm text-danger">
+            {error}
+          </p>
+        )}
+      </form>
+    </Modal>
+  );
+}
 
 function TicketDrawer({ id, admin, onClose, onSaved }: { id: string; admin: boolean; onClose: () => void; onSaved: () => void }) {
   const toast = useToast();
@@ -81,7 +165,8 @@ function TicketDrawer({ id, admin, onClose, onSaved }: { id: string; admin: bool
           )}
           <div className="flex gap-2">
             <Badge tone={STATUS_TONE[t.status]}>{STATUS_LABEL[t.status]}</Badge>
-            <Badge tone={PRIORITY_TONE[t.priority]}>{t.priority} priority</Badge>
+            <Badge tone={PRIORITY_TONE[t.priority] ?? 'neutral'}>{t.priority} priority</Badge>
+            {t.escalated && t.status !== 'resolved' && <Badge tone="info">Waiting for a person</Badge>}
           </div>
           <p className="text-sm text-text">{t.description}</p>
           {t.resolutionNote && (
@@ -134,15 +219,25 @@ export function Support() {
   const admin = user?.role === 'admin';
   const [filter, setFilter] = useState<Filter>(admin ? 'open' : 'all');
   const [openId, setOpenId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
   const { state, reload } = useLoad(() => aiService.tickets(filter), filter);
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl text-text">Support</h1>
-        <p className="mt-1 text-sm text-text-muted">
-          {admin ? 'Tickets raised from the assistant, with the conversation attached. Urgent ones (safety, payments) first.' : 'Questions you’ve sent to our team. Start a new one from the assistant (the chat button).'}
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl text-text">Support</h1>
+          <p className="mt-1 text-sm text-text-muted">
+            {admin
+              ? 'Tickets from the assistant and the Support page. Critical and waiting-for-a-person tickets first.'
+              : 'Questions you’ve sent to our team. Start one here, or from the assistant (the chat button).'}
+          </p>
+        </div>
+        {!admin && (
+          <Button icon={<Plus size={15} />} onClick={() => setCreating(true)}>
+            New ticket
+          </Button>
+        )}
       </div>
       {admin && (
         <Tabs
@@ -162,7 +257,7 @@ export function Support() {
       ) : state.status === 'error' ? (
         <ErrorState title="We couldn’t load tickets" onRetry={reload} />
       ) : state.data.length === 0 ? (
-        <EmptyState icon={LifeBuoy} title={admin ? 'Nothing here' : 'No tickets'} description={admin ? 'No tickets with this status.' : 'If the assistant can’t help, it can pass your question to our team, and it appears here.'} />
+        <EmptyState icon={LifeBuoy} title={admin ? 'Nothing here' : 'No tickets'} description={admin ? 'No tickets with this status.' : 'Problems you send to our team (here or from the assistant) appear here.'} />
       ) : (
         <Card padding="none">
           <ul className="divide-y divide-border">
@@ -178,8 +273,9 @@ export function Support() {
                       {CATEGORY_LABEL[t.category] ?? t.category} · {formatRelativeTime(t.createdAt)}
                     </p>
                   </div>
-                  <span className="flex shrink-0 gap-1.5">
-                    {admin && <Badge tone={PRIORITY_TONE[t.priority]}>{t.priority}</Badge>}
+                  <span className="flex shrink-0 flex-wrap justify-end gap-1.5">
+                    {t.escalated && t.status !== 'resolved' && <Badge tone="info">Needs a person</Badge>}
+                    <Badge tone={PRIORITY_TONE[t.priority] ?? 'neutral'}>{t.priority}</Badge>
                     <Badge tone={STATUS_TONE[t.status]}>{STATUS_LABEL[t.status]}</Badge>
                   </span>
                 </button>
@@ -189,6 +285,7 @@ export function Support() {
         </Card>
       )}
       {openId && <TicketDrawer id={openId} admin={admin} onClose={() => setOpenId(null)} onSaved={reload} />}
+      {creating && <NewTicket onClose={() => setCreating(false)} onCreated={reload} />}
     </div>
   );
 }

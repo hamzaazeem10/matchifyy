@@ -154,7 +154,7 @@ describe('chat assistant', () => {
     renderApp('/dashboard');
     await user.click(await screen.findByRole('button', { name: 'Open the Matchify assistant' }, WAIT));
     const chat = await screen.findByRole('dialog', { name: 'Matchify assistant' });
-    await user.click(await within(chat).findByRole('button', { name: 'How do I book a court?' }, WAIT));
+    await user.click(await within(chat).findByRole('button', { name: 'How do I book a ground?' }, WAIT));
     expect(await within(chat).findByText(/Open Discover, pick a facility/, {}, WAIT)).toBeTruthy();
 
     await user.type(within(chat).getByLabelText('Message'), 'qwerty');
