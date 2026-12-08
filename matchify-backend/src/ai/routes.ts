@@ -6,6 +6,7 @@ import { conflict, forbidden, notFound } from '../errors.js';
 import { parseId } from '../venues/access.js';
 import { aiAvailable, aiCall, aiConfigured } from './client.js';
 import { injuryRisk } from './injury.js';
+import { llmAvailable, llmStatus } from './llm/index.js';
 import { logEvent } from './notify.js';
 import { demandFor, scoreBookings } from './predictions.js';
 import { recommendFor } from './recommendations.js';
@@ -145,7 +146,9 @@ aiRouter.get('/status', requireRole('admin'), async (_req, res) => {
     retraining: models?.retraining ?? null,
     data: models?.data ?? null,
     realDataTarget: models?.real_data_target ?? null,
-    llm: models?.llm ?? false,
+    // The chat assistant's language model runs in this backend (Groq or Gemini); keys are never included.
+    llm: llmAvailable(),
+    llmProviders: llmStatus(),
     events: events.rows,
     notifications: notes.rows,
     assistant: assistant.rows[0],

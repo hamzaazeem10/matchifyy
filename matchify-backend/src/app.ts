@@ -31,7 +31,7 @@ import { discoveryRouter } from './venues/discovery.js';
 import { facilitiesRouter } from './venues/facilities.js';
 import { slotsRouter } from './venues/slots.js';
 import { walletRouter } from './wallet/routes.js';
-import { assistantAdminRouter, assistantRouter, supportRouter } from './ai/assistant.js';
+import { assistantAdminRouter, assistantRouter, supportRouter } from './assistant/routes.js';
 import { matchInvitationsRouter } from './ai/matching.js';
 import { rivalsRouter } from './ai/rivals.js';
 import { aiRouter } from './ai/routes.js';

@@ -4,8 +4,10 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { detectLanguage, keywordIntent } from '../src/ai/assistant.js';
+import { keywordIntent } from '../src/assistant/intents.js';
+import { detectLanguage } from '../src/assistant/language.js';
 import { aiCall, resetAiClient } from '../src/ai/client.js';
+import { resetLlm } from '../src/ai/llm/index.js';
 import { scoreSessions, levelOf } from '../src/ai/injury.js';
 import { noShowSweep, weeklySlotSuggestions } from '../src/ai/jobs.js';
 import { locationScore, skillScore } from '../src/ai/matching.js';
@@ -183,7 +185,8 @@ describe('chat assistant (keyword fallback, no AI service)', () => {
     expect(note.rows).toEqual([{ link: '/support' }]);
 
     const list = await request(app).get('/api/support/tickets').set(as(admin));
-    expect(list.body[0]).toMatchObject({ id: h.body.id, priority: 'high', user: { name: 'Zara Iqbal' } });
+    // Other suites share the test database, so find this ticket rather than assume it's first.
+    expect(list.body.find((x: { id: string }) => x.id === h.body.id)).toMatchObject({ priority: 'high', user: { name: 'Zara Iqbal' } });
     const detail = await request(app).get(`/api/support/tickets/${h.body.id}`).set(as(admin));
     expect(detail.body.transcript.length).toBeGreaterThanOrEqual(10);
     expect((await request(app).get(`/api/support/tickets/${h.body.id}`).set(as(other))).status).toBe(404);
@@ -406,14 +409,21 @@ describe('with the AI service', () => {
       req.on('data', (c) => (body += c));
       req.on('end', () => {
         calls.push(req.url!);
-        if (req.headers['x-api-key'] !== 'test-key') return void res.writeHead(401).end();
+        const groq = req.url!.startsWith('/openai/');
+        if (groq ? req.headers.authorization !== 'Bearer test-groq-key' : req.headers['x-api-key'] !== 'test-key') return void res.writeHead(401).end();
         if (mode === 'down') return void res.writeHead(503).end();
         const json = (x: unknown) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(x));
         const b = body ? JSON.parse(body) : {};
         if (req.url === '/chatbot/classify') {
           return json(/court/.test(b.message) ? { intent: 'pricing', confidence: 0.91, alternatives: [] } : { intent: 'teams', confidence: 0.3, alternatives: [{ intent: 'tournaments', confidence: 0.2 }] });
         }
-        if (req.url === '/chatbot/reply') return json({ reply: /weather/.test(b.message) ? null : `LLM answer for ${b.name}` });
+        // A stand-in for Groq's chat API (the backend calls the language model itself now).
+        if (req.url === '/openai/v1/chat/completions') {
+          const last = b.messages.at(-1).content as string;
+          if (/weather/.test(last)) return void res.writeHead(500).end();
+          const name = /The user is (\w+)/.exec(b.messages[0].content)?.[1];
+          return json({ choices: [{ message: { content: `LLM answer for ${name}` } }] });
+        }
         if (req.url === '/predict/no-show') return json({ predictions: b.booking_ids.map((id: string) => ({ booking_id: id, probability: 0.42, reasons: ['booked at the last minute'] })) });
         json({});
       });
@@ -421,11 +431,15 @@ describe('with the AI service', () => {
     await new Promise<void>((r) => server.listen(0, r));
     (config as { AI_SERVICE_URL: string }).AI_SERVICE_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
     (config as { AI_API_KEY: string }).AI_API_KEY = 'test-key';
+    Object.assign(config, { AI_PROVIDER: 'groq', GROQ_API_KEY: 'test-groq-key', GROQ_BASE_URL: `${config.AI_SERVICE_URL}/openai/v1` });
     resetAiClient();
+    resetLlm();
   });
   afterAll(async () => {
     (config as { AI_SERVICE_URL: string }).AI_SERVICE_URL = '';
+    Object.assign(config, { AI_PROVIDER: 'none', GROQ_API_KEY: '' });
     resetAiClient();
+    resetLlm();
     await new Promise((r) => server.close(r));
   });
 

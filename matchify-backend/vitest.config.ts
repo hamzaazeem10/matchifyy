@@ -21,6 +21,15 @@ export default defineConfig({
       APP_URL: 'http://localhost:5173',
       MAIL_MODE: 'disabled',
       RATE_LIMIT: 'off',
+      // Never use a developer's .env for these: tests must not call a real AI service or spend LLM credits.
+      // Suites that need them start local fakes and set the values themselves.
+      AI_SERVICE_URL: '',
+      AI_API_KEY: '',
+      AI_JOBS: 'off',
+      AI_PROVIDER: 'none',
+      LLM_FALLBACK_PROVIDER: 'none',
+      GROQ_API_KEY: '',
+      GEMINI_API_KEY: '',
       TEST_PG_ADMIN_URL: adminUrl,
     },
   },

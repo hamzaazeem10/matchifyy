@@ -43,6 +43,21 @@ const schema = z.object({
   /** When the weekly retraining runs, Pakistan time: day 0 = Sunday ... 6 = Saturday. */
   AI_RETRAIN_DAY: z.coerce.number().int().min(0).max(6).default(0),
   AI_RETRAIN_HOUR: z.coerce.number().int().min(0).max(23).default(3),
+  /**
+   * The chat assistant's language model, for questions its scripted answers don't cover. "none" turns it off (the
+   * assistant then offers "did you mean" choices). Keys stay on the server and never reach the browser.
+   */
+  AI_PROVIDER: z.enum(['groq', 'gemini', 'none']).default('groq'),
+  /** Tried when the main provider fails (bad key, rate limit, timeout, outage). "none" = no second try. */
+  LLM_FALLBACK_PROVIDER: z.enum(['groq', 'gemini', 'none']).default('none'),
+  LLM_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60_000).default(15_000),
+  GROQ_API_KEY: z.string().default(''),
+  GROQ_MODEL: z.string().min(1).default('openai/gpt-oss-120b'),
+  GROQ_BASE_URL: z.string().url().default('https://api.groq.com/openai/v1'),
+  GEMINI_API_KEY: z.string().default(''),
+  /** "gemini-flash-latest" follows Google's current Flash model; pin one (e.g. gemini-3.8-flash) for fixed behaviour. */
+  GEMINI_MODEL: z.string().min(1).default('gemini-flash-latest'),
+  GEMINI_BASE_URL: z.string().url().default('https://generativelanguage.googleapis.com/v1beta'),
 });
 
 const parsed = schema
