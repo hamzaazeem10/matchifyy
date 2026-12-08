@@ -40,7 +40,8 @@ with simpler rules, so the site keeps working.
 5. **Email.** Any SMTP provider works (Brevo, SendGrid, Mailgun, Amazon SES; Gmail with an app password for testing).
    Verify your sending domain with the provider, then you'll need `SMTP_HOST`, `SMTP_PORT` (587), `SMTP_USER`,
    `SMTP_PASS` and `MAIL_FROM`. Password resets and staff invitations depend on this.
-6. **Optional:** a Groq API key (`GROQ_API_KEY`) for the assistant's free-text answers; a map tile provider for heavy
+6. **Optional:** a Groq API key (`GROQ_API_KEY`) and/or a Gemini API key (`GEMINI_API_KEY`, its Google project needs
+   billing) for the chat assistant's free-text answers, set on the **API**; a map tile provider for heavy
    traffic (`VITE_MAP_TILE_URL`, `VITE_MAP_ATTRIBUTION`; the default CARTO tiles are for light use, check their terms).
 
 ## 2a. Option A: Render (managed, simplest)
@@ -52,7 +53,8 @@ with simpler rules, so the site keeps working.
    Both are in Singapore (closest region to Pakistan). Use paid instances (the smallest size is enough): free
    ones sleep when idle, so smart notifications would stop, and they can't run the pre-deploy migration step.
 3. Fill in the values Render asks for: `DATABASE_URL`, `APP_URL` (e.g. `https://matchify.onrender.com`, later your
-   domain), the `SMTP_*` values and `MAIL_FROM`, `AI_DATABASE_URL`, optionally `GROQ_API_KEY` and `VITE_MAP_TILE_URL`.
+   domain), the `SMTP_*` values and `MAIL_FROM`, `AI_DATABASE_URL`, optionally `GROQ_API_KEY`, `GEMINI_API_KEY`
+   and `VITE_MAP_TILE_URL`. To use Gemini as the backup when Groq fails, set `LLM_FALLBACK_PROVIDER=gemini`.
    `JWT_SECRET` and the shared `AI_API_KEY` are generated for you.
 4. Deploy. The first build takes a few minutes; the AI service trains its models on first start (seconds).
 5. **Custom domain:** `matchify` → Settings → Custom Domains. Add it, set the DNS record Render shows, then change
@@ -99,7 +101,9 @@ run --rm migrate && docker compose up -d`. Logs: `docker compose logs -f api` (o
 | `AI_SERVICE_URL`, `AI_API_KEY` | API | `host:port` or URL of the AI service; the same key as the AI service |
 | `AI_JOBS` | API | `on` on exactly one API instance (smart notifications, no-show scoring, weekly retrain) |
 | `AI_API_KEY`, `AI_DATABASE_URL`, `AI_DATABASE_SSL`, `MATCHIFY_MODEL_DIR` | AI | Model folder on a persistent disk |
-| `GROQ_API_KEY`, `GROQ_MODEL` | AI | Optional; default model `openai/gpt-oss-120b` |
+| `AI_PROVIDER`, `LLM_FALLBACK_PROVIDER`, `LLM_TIMEOUT_MS` | API | Chat assistant model: `groq`, `gemini` or `none`; backup tried when the first fails; timeout (15000 ms) |
+| `GROQ_API_KEY`, `GROQ_MODEL` | API | Optional; default model `openai/gpt-oss-120b` |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | API | Optional; default model `gemini-flash-latest` |
 | `VITE_LIVE_MODULES` | web build | `auth,venues,bookings,people,community,reports,pricing,staff,ai` |
 | `VITE_MAP_TILE_URL`, `VITE_MAP_ATTRIBUTION` | web build | Optional tile provider |
 

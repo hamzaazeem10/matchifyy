@@ -39,7 +39,7 @@ the last 20 per model), and the admin AI page shows them.
 | No-show | Chance that a booking ends in a no-show, with up to three reasons ("not paid in advance", "missed earlier sessions", "booked in the last 3 hours") | Logistic regression on 12 features of the booking and the player's **earlier** sessions only (no leakage). Not class-weighted, so 0.6 really means about 60%. The backend reminds the player 2 hours before at ≥ 0.50 and tells the owner at ≥ 0.60 (proposal thresholds); Medium starts at 0.40. |
 | Demand | Chance each upcoming slot gets booked, expected bookings per day, a day × hour heat map, and a "busy day tomorrow" flag (≥ 1.3 × a usual day, and at least 3) | Logistic regression per slot on facility, sport, day, hour, length and price against the court's normal price. |
 | Recommendations | Facilities a player may like, with reasons | Item-item collaborative filtering (players who booked here also booked there) blended with content: their sports, distance, a Bayesian rating and their usual price. New players get content and popularity. Places they already play come after new ones. |
-| Chat assistant | Which of 22 topics a question is about (English, Roman Urdu and Urdu) | TF-IDF on words and character n-grams, logistic regression. At ≥ 0.65 confidence the backend answers with a scripted reply built from the user's own data; below that it asks the LLM (Groq, optional) or offers "did you mean" choices. Admins label uncertain questions, and those labels and answers marked helpful become training data. |
+| Chat assistant | Which of 31 topics a question is about (English, Roman Urdu and Urdu): bookings, payments, sports, Matchify's AI features, owner tools, complaints and more | TF-IDF on words and character n-grams, logistic regression; held-out accuracy 0.74 on hand-written questions. The backend combines it with its own rules: at ≥ 0.65 confidence it answers with a scripted reply built from the user's own data; below that it asks its language model (Groq or Gemini, configured in the **backend**) or offers "did you mean" choices. Admins label uncertain questions, and those labels and answers marked helpful become training data. |
 
 Reliability is not a model: the app uses one formula everywhere (the database computes it), and
 `POST /score/reliability` returns the same number.
@@ -78,7 +78,7 @@ All but `/health` need the `X-API-Key` header.
 | `POST /predict/demand` | `{ground_ids, days}` → per facility: slots, daily expected bookings, heat map, surge flag |
 | `POST /recommend/grounds` | `{user_id, candidates: [{ground_id, distance_km}], top_n}` → ranked, with reason codes |
 | `POST /chatbot/classify` | `{message}` → intent, confidence, whether to answer by script, alternatives, language |
-| `POST /chatbot/reply` | `{message, language, name, role, facts, history}` → the LLM's answer, limited to Matchify and to the facts given (null without an LLM) |
+| `POST /chatbot/reply` | `{message, language, name, role, facts, history}` → a Groq answer (null without `GROQ_API_KEY`). Kept for compatibility: the backend now calls Groq/Gemini itself and doesn't use this endpoint |
 | `POST /score/reliability` | `{present_count, absent_count, average_rating?}` → the app's reliability score |
 
 ## Tests

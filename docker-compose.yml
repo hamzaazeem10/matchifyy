@@ -40,6 +40,7 @@ services:
       APP_URL: https://${DOMAIN}
       TRUST_PROXY: "2" # Caddy, then nginx
       AI_SERVICE_URL: http://ai:8000
+      # The chat assistant's language model keys (AI_PROVIDER, GROQ_API_KEY, GEMINI_API_KEY...) come from .env.
     depends_on: [ai]
 
   migrate:
@@ -58,8 +59,6 @@ services:
       AI_API_KEY: ${AI_API_KEY}
       AI_DATABASE_URL: ${AI_DATABASE_URL}
       AI_DATABASE_SSL: "true"
-      GROQ_API_KEY: ${GROQ_API_KEY:-}
-      GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-120b}
     volumes:
       - ai_models:/data/models
 

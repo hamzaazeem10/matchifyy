@@ -38,6 +38,7 @@ The files in `db/migrations/` fix problems found in the schema review and add wh
 | `009_admin_pricing_staff.sql` | Account suspension (`suspended_at`, reason, by whom); `pricing_rules` with `pricing_rule_for` and `price_for_slot`; `slots.base_price` and `pricing_rule_id`; the `Facility Staff` role, `facility_staff` and `manages_ground`. |
 | `010_ai_features.sql` | No-show score on each booking (risk, reasons, when, reminder and owner-alert times); `notifications.link`; `ai_notification_log` (each smart notification once) and `ai_events` (were suggestions shown, opened, booked); `match_invitations`; `team_challenges` (rematches); `assistant_conversations` and `assistant_messages` (with intent, confidence, route, feedback and admin labels); `support_tickets.conversation_id`. |
 | `011_ai_noshow_source.sql` | Whether a stored no-show score came from the model or the rule-based estimate. |
+| `012_assistant_support.sql` | Chat assistant: the conversation's current topic (`last_topic`, for follow-up questions) and `cleared_at` ("Clear conversation"); `support_tickets.escalated_at` (waiting for a person). Additive only. |
 
 `db/tests/migrations_001_003.test.sql` checks all of the above on a **throwaway copy** of the database (it rolls everything back).
 
@@ -60,6 +61,8 @@ node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"
 For full TLS verification, download Supabase's CA certificate (Project Settings → Database → SSL) and set `DATABASE_CA_CERT` to its path.
 
 **AI service (optional but recommended).** Run `matchify-ai` (see its README) and set `AI_SERVICE_URL` and the same `AI_API_KEY` in both. Without it every AI feature still works with simpler rule-based answers. `AI_JOBS=on` runs the smart notifications and no-show scoring every 5 minutes and asks the AI service to retrain weekly (`AI_RETRAIN_DAY`, 0 = Sunday, at `AI_RETRAIN_HOUR`, Pakistan time). Run the API as a single instance, or turn `AI_JOBS` off on all but one.
+
+**Chat assistant language model (optional).** Set `AI_PROVIDER=groq` with `GROQ_API_KEY`, or `AI_PROVIDER=gemini` with `GEMINI_API_KEY`; `LLM_FALLBACK_PROVIDER` names a backup tried when the first one fails. The keys stay on the server. Without a key the assistant still answers its scripted topics, from the user's own data, and offers "did you mean" choices for the rest.
 
 ## 3. Run
 
@@ -223,11 +226,15 @@ Every endpoint lives under `/api`. Errors are JSON: `{ "message": "...", "errors
 | POST | `/rivals/challenges` | captain | `teamId, rivalTeamId, slotIds (1–3 open slots), message?`. Only teams you've played |
 | PATCH | `/rivals/challenges/:id` | captains | `action`: `accept {slotId}`, `decline`, `counter {slotIds}`, `cancel`, `result {myScore, rivalScore}` (after the game, court booked by a captain), `confirm` / `dispute` (the other captain) |
 | GET | `/assistant/conversation` | any | The latest conversation (last 7 days) to reopen the chat |
-| POST | `/assistant/messages` | any | `message (≤ 500), conversationId?` → the question and the answer (`text`, `actions`: links, quick replies, or a support hand-over), `intent`, `route` (script / llm / clarify / fallback). 30 messages per 5 minutes |
+| POST | `/assistant/messages` | any | `message (≤ 500), conversationId?` → the question and the answer (`text`, `actions`: links, quick replies, or a support hand-over), `intent`, `route` (script / llm / clarify / fallback), `language` (en / ur / ur-roman), `classification` (intent, confidence, source, entities, whether it needs sign-in or live data). 30 messages per 5 minutes |
+| POST | `/assistant/guest/messages` | none | Visitors: `message, history? (≤ 6 turns), language?, topic?` → the same answer shape plus `language` and `topic` to send back next time. General questions only (account questions ask them to sign in); nothing is stored; 20 messages per 10 minutes per IP |
+| DELETE | `/assistant/conversation` | any | Clears the user's conversation: it isn't shown or used for answers again (kept only for support tickets' transcripts) |
 | PATCH | `/assistant/messages/:id/feedback` | owner of the chat | `helpful` |
-| POST | `/assistant/handoff` | owner of the chat | `conversationId, category (general / payment / complaint / safety / account), details?` → a support ticket with the transcript; priority from the category (safety words raise it). Admins are notified |
-| GET | `/support/tickets[?status]`, `/support/tickets/:id` | own, admin | Tickets (admins: all, urgent first) and the chat transcript |
-| PATCH | `/support/tickets/:id` | admin | `status (open / in_progress / resolved), note` (a reply is required to resolve). The user is notified |
+| POST | `/assistant/handoff` | owner of the chat | `conversationId, category (booking / payment / account / owner / player / technical / safety / other), details?, escalate?` → a support ticket with the transcript, once stored: `id, category, priority (low / medium / high / critical), escalated`. Priority comes from the words (a hacked account or a serious safety incident is critical; critical and safety tickets go straight to a person). One open ticket per conversation (409 otherwise). Admins are notified |
+| POST | `/assistant/escalate` | owner of the chat | "Talk to a person": escalates the conversation's open ticket (200) or opens one waiting for a person (201) |
+| GET | `/support/tickets[?status]`, `/support/tickets/:id` | own, admin | Tickets (admins: all; critical, then high…, escalated first) and the chat transcript |
+| POST | `/support/tickets` | any | From the Support page: `category?, subject (≥ 5), description (≥ 10), bookingId?` (attached only if it's the user's own). The same problem isn't filed twice in a day |
+| PATCH | `/support/tickets/:id` | admin | `status (open / in_progress / resolved), note, priority?` (a reply is required to resolve). The user is notified |
 | GET / PATCH | `/admin/assistant/questions[/:id]` | admin | Questions the assistant wasn't sure about; label one with a topic (or `ignore`) and it becomes training data |
 
 Players only see facilities that an admin has approved, that are open, and that have at least one active court, and only slots that are free and haven't started. Editing a rejected facility sends it back for review.
@@ -263,8 +270,20 @@ The AI service (`matchify-ai`) learns from Matchify's own bookings, attendance a
 | No-show risk | Model probability and reasons | Estimate from reliability, prepayment and lead time |
 | Demand forecast | Model, per slot | Each day and hour's booking rate over the last 8 weeks |
 | Recommendations | Collaborative + content-based | Content-based (sport, distance, rating) |
-| Chat assistant | Intent classifier, LLM for the rest | Keyword matching, "did you mean" |
+| Chat assistant | Intent classifier combined with the backend's rules | The backend's rules alone (with a real confidence, not a fixed one) |
 | Slot suggestions, alternatives, injury risk, player matching, rivals | Rule-based in the backend (explainable, from the player's own history) | Same |
+
+### The chat assistant
+
+Code in `src/assistant/` (one file per job) and `src/ai/llm/` (the language-model providers).
+
+1. **Language** (`language.ts`): English, Urdu script or Roman Urdu, detected per message; a conversation keeps its language until the user clearly switches.
+2. **Intent** (`intents.ts`, `service.ts`): 31 topics in 7 groups (platform, booking, account and payments, sports, AI features, owners, support). The AI service's classifier and the backend's weighted rules are combined; each result has a confidence, entities (sport, day, time, booking number, amount) and whether it needs sign-in or live data. Short follow-ups ("and for cricket?") keep the previous topic.
+3. **Answer**: at confidence ≥ 0.65 a scripted answer (`handlers.ts`), built from the user's own data (`context.ts`: their bookings and why one was cancelled, payments, wallet, invitations, open tickets; owners: today's bookings and this month's figures for their own facilities). Nothing about another user is ever read. Below 0.65, or for open questions, the language model answers with only the relevant knowledge-base sections (`knowledge.ts`), checked sports facts (`sports.ts`) and the user's own facts, each fenced off as data (`prompt.ts`). A reply that claims an action the assistant can't take ("I've cancelled your booking"), or repeats its instructions, is replaced with a safe answer. Without a model, it offers "did you mean" choices.
+4. **Complaints** (`complaints.ts`, `tickets.ts`): 8 categories and 4 priorities from the words. Critical: a hacked or taken-over account, or a serious safety incident (assault, a weapon, a serious injury, fire). High: other safety concerns (threats, harassment, injury), money taken without the booking, fraud, repeated failures. The assistant asks for details first, then confirms the ticket only after it's stored. Critical and safety tickets, and "talk to a person", are escalated: they go to the top of the admins' queue. Admins are notified of every new ticket. There is no live chat; a person replies to the ticket in the user's notifications.
+5. **Providers** (`src/ai/llm/`): Groq (OpenAI-compatible API) and Gemini behind one interface. A failed provider (bad key, rate limit, down, too slow) rests for a while and the backup, if set, answers. Keys are sent only in request headers and never logged.
+
+Tests: `tests/assistant.test.ts` (a fake Groq/Gemini server, so no real calls or credits) and `tests/ai.test.ts`.
 
 **Smart notifications** (`AI_JOBS=on`, every 5 minutes; each sent once, the optional ones only when "Smart suggestions" is on in notification settings):
 

@@ -68,6 +68,19 @@ services:
           envVarKey: AI_API_KEY
       - key: AI_JOBS
         value: "on"
+      # Chat assistant language model. Empty keys = scripted answers only.
+      - key: AI_PROVIDER # groq | gemini | none
+        value: groq
+      - key: LLM_FALLBACK_PROVIDER # tried when the first fails: groq | gemini | none
+        value: none
+      - key: GROQ_API_KEY # https://console.groq.com/keys
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: GEMINI_API_KEY # optional backup; https://aistudio.google.com/apikey
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-flash-latest
       - key: VITE_MAP_TILE_URL # optional: a production tile provider's URL template
         sync: false
 
@@ -94,7 +107,3 @@ services:
         value: "true"
       - key: MATCHIFY_MODEL_DIR
         value: /data/models
-      - key: GROQ_API_KEY # optional: the assistant's free-text answers
-        sync: false
-      - key: GROQ_MODEL
-        value: openai/gpt-oss-120b
