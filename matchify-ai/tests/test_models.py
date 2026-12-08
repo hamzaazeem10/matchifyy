@@ -135,6 +135,13 @@ def test_chatbot_understands_held_out_questions(bot):
     ("mujhe refund chahiye", "refund_payment"),
     ("what's my wallet balance", "wallet"),
     ("I want to talk to a real person", "human_agent"),
+    ("what is matchify", "platform_info"),
+    ("what are the rules of futsal", "sports_info"),
+    ("cricket team mein kitne players hote hain", "sports_info"),
+    ("how does player matching work", "ai_features"),
+    ("why was my booking cancelled", "booking_cancelled"),
+    ("I want to report a player", "report_user"),
+    ("the app is not working", "technical_issue"),
 ])
 def test_chatbot_routes_common_questions(bot, text, intent):
     r = chatbot.classify(bot[0], text)

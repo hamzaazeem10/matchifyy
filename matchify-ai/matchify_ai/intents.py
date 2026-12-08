@@ -113,8 +113,9 @@ INTENTS: dict[str, list[str]] = {
     "complaint": [
         "I want to complain", "the ground was closed when I arrived", "the owner was rude", "the court was in bad condition",
         "a player was abusive", "I was charged wrongly", "report a problem", "something went wrong with my booking",
-        "shikayat karni hai", "ground band tha", "owner ne booking cancel kar di bina wajah", "report a player",
-        "the lights were not working", "facility was dirty",
+        "shikayat karni hai", "ground band tha", "owner ne booking cancel kar di bina wajah",
+        "the lights were not working", "facility was dirty", "my payment was deducted but booking failed",
+        "I have a problem with my account", "someone hacked my account", "money was taken twice",
     ],
     "human_agent": [
         "talk to a human", "I want to speak to support", "connect me to an agent", "customer service", "real person please",
@@ -124,7 +125,63 @@ INTENTS: dict[str, list[str]] = {
     "account_help": [
         "I forgot my password", "reset my password", "change my email", "update my profile", "how do I change my phone number",
         "delete my account", "log out of all devices", "password bhool gaya", "account band karna hai", "change my name",
-        "my account is suspended", "verify my email",
+        "my account is suspended", "verify my email", "how do I create an account", "sign up", "how can I manage my account",
+    ],
+    # ---- added with the chatbot's second version (platform, sports, AI features, owner analytics, support types)
+    "platform_info": [
+        "what is matchify", "what does matchify do", "what services does matchify offer", "how does the platform work",
+        "who can use matchify", "tell me about matchify", "what can I do on this app", "is matchify only for futsal",
+        "matchify kya hai", "matchify kya karta hai", "yeh app kis liye hai", "matchify kaise kaam karta hai",
+        "میچیفائی کیا ہے", "what features does matchify have", "which cities is matchify in", "explain this platform",
+    ],
+    "sports_info": [
+        "what are the rules of futsal", "how many players in a football team", "what is padel", "how does cricket scoring work",
+        "what equipment do I need for basketball", "difference between futsal and football", "how long is a futsal match",
+        "explain basketball scoring", "what is offside", "how many overs in a t20", "singles vs doubles in padel",
+        "how can beginners improve at football", "badminton scoring rules", "what size ball is used in futsal",
+        "futsal ke rules kya hain", "cricket team mein kitne players hote hain", "padel kya hota hai", "basketball kaise khelte hain",
+        "فٹسال کے قوانین کیا ہیں", "what is lbw in cricket", "how is a padel court different from tennis",
+        "tips to get better at cricket batting", "what position should a beginner play in futsal",
+    ],
+    "ai_features": [
+        "explain matchify's ai features", "what is player matching", "how does smart matching work", "what is no-show prediction",
+        "how do recommendations work", "how does ground recommendation work", "what are demand forecasts", "what is a match quality score",
+        "how are slots suggested to me", "how does matchify use ai", "what are smart notifications", "what is dynamic booking suggestion",
+        "ai features kya hain", "player matching kaise hoti hai", "demand forecast kya hai", "اے آئی فیچرز کیا ہیں",
+    ],
+    "booking_cancelled": [
+        "why was my booking cancelled", "why did my booking get rejected", "who cancelled my booking", "my booking was declined why",
+        "why did my booking fail", "why is my booking expired", "owner cancelled my booking why", "my reservation was cancelled",
+        "meri booking cancel kyun hui", "booking reject kyun hui", "kis ne meri booking cancel ki", "میری بکنگ کیوں منسوخ ہوئی",
+        "why did the facility decline my request", "booking cancelled without reason",
+    ],
+    "payment_history": [
+        "show my payment history", "my payments", "do I have any pending payments", "how much have I paid this month",
+        "list my transactions", "payment history", "what do I owe", "unpaid bookings", "my last payment",
+        "meri payments dikhao", "pending payment hai kya", "میری ادائیگیاں", "receipt of my last payment",
+    ],
+    "match_invites": [
+        "have I received any match invitations", "my match invites", "any invitations for me", "who invited me to a match",
+        "did anyone invite me", "show my invitations", "accept a match invitation", "pending invites",
+        "mujhe koi invite aaya hai", "match ki dawat", "invitation kahan hai", "دعوت نامے",
+    ],
+    "owner_analytics": [
+        "show my booking analytics", "how many bookings did my facility get this month", "my occupancy rate",
+        "which hours are busiest at my ground", "analytics", "booking stats for my courts", "download monthly report",
+        "how is my facility doing", "revenue report for last month", "meri facility ki analytics", "kitni bookings aayi is mahine",
+        "busiest day at my facility",
+    ],
+    "report_user": [
+        "I want to report a player", "report a ground owner", "report this facility", "report another player",
+        "a player was abusive, I want to report him", "report a team for cheating", "how do I report someone",
+        "player ki shikayat karni hai", "owner ko report karna hai", "block this user", "report a fake account",
+        "I want to report the facility",
+    ],
+    "technical_issue": [
+        "the app is not working", "the website is not loading", "I cannot book a ground", "the map is blank",
+        "I get an error when I pay", "the page keeps crashing", "the button does nothing", "app is very slow",
+        "can't log in, it shows an error", "the booking page is stuck", "app nahi chal raha", "website kaam nahi kar rahi",
+        "error aa raha hai", "ایپ کام نہیں کر رہی",
     ],
 }
 
@@ -139,13 +196,47 @@ SCOPE_TOPICS = [
 
 # More hand-written phrasings (kept separate so they're easy to review).
 MORE: dict[str, list[str]] = {
-    "greeting": ["hello there", "hiya", "morning", "salam bhai", "assalamualaikum", "helo", "hey matchify bot", "hello anyone there"],
-    "thanks_bye": ["thx", "ty", "thanks bro", "ok bye", "that's all", "nothing else thanks", "ok shukriya bhai", "done thanks"],
+    "thanks_bye": [
+        "thx", "ty", "thanks bro", "ok bye", "that's all", "nothing else thanks", "ok shukriya bhai", "done thanks",
+        "thank u", "thanks for the help", "appreciate it", "got it thanks", "bye bye", "see you later", "talk later", "good night",
+        "ok got it", "that is all i needed", "no more questions", "theek hai shukriya", "acha theek hai", "chalo bye", "mehrbani",
+    ],
+    "owner_analytics": [
+        "how many bookings this week at my ground", "occupancy of my courts", "busiest hours report", "my facility stats",
+        "how full were my slots last month", "which court gets the most bookings", "owner dashboard numbers", "show my facility performance",
+        "is my ground getting more bookings", "meri ground pe kitni bookings hui", "facility ka report dikhao", "peak hours at my facility",
+    ],
+    "match_invites": [
+        "did I get invited", "invitation to play", "someone invited me to play", "decline an invitation", "my invitations",
+        "match invitation received", "invite aaya hai kya", "kisi ne bulaya hai match ke liye", "show invites", "open invitations",
+    ],
+    "report_user": [
+        "report this player", "report user", "flag this account", "I want to report the owner", "this player is a scammer",
+        "report someone for bad behaviour", "is player ko report karo", "facility ko report karna hai", "report a fake facility",
+    ],
+    "booking_cancelled": [
+        "my booking was cancelled by the owner", "why was my request rejected", "the owner rejected my booking",
+        "why did my booking disappear", "reason for cancellation", "booking cancel ho gayi kyun", "meri request reject kyun hui",
+        "who rejected my booking", "my slot got cancelled",
+    ],
+    "owner_staff": [
+        "add a receptionist", "staff account", "invite staff member", "front desk staff access", "employee login",
+        "remove staff access", "staff add karna hai", "receptionist ko access do", "what can my staff do",
+    ],
+    "wallet": [
+        "wallet", "my wallet", "check wallet", "wallet mein kitne paise hain", "load money into wallet", "wallet top up failed",
+    ],
+    "sports_info": [
+        "what is a penalty in futsal", "what is a no ball", "what is a wide in cricket", "how does a padel serve work",
+        "what is a free throw", "what is a hat trick", "football ke rules", "cricket ke rules batao", "how big is a futsal goal",
+        "what does a goalkeeper do",
+    ],
     "book_venue": [
         "I want to play futsal tonight where can I book", "book a court at 8pm", "need a ground for 6 people tomorrow evening",
         "how do I pay and book a slot", "can I book for next friday", "i want to book badminton court", "reserve tennis court tomorrow morning",
         "any court free at 10", "kal raat 9 baje ground chahiye", "aaj shaam ko court mil sakta hai", "book squash court",
-        "how far ahead can I book", "book the same slot every week",
+        "how far ahead can I book", "book the same slot every week", "new booking", "make a reservation", "I want to book",
+        "help me book a court", "booking process", "how does booking work", "court chahiye", "ground book karwa do",
     ],
     "my_bookings": [
         "what time is my game", "which court did I book", "show my reservation details", "did my payment go through for my booking",
@@ -155,17 +246,12 @@ MORE: dict[str, list[str]] = {
     "cancel_booking": [
         "how late can I cancel", "will I lose money if I cancel", "cancel tonight's game", "I won't come cancel it",
         "is there a cancellation fee", "booking cancel karne pe paise katenge", "mujhe cancel karna hai", "cancel my futsal booking",
-        "owner cancelled my booking why",
     ],
     "refund_payment": [
         "money not received back", "refund to wallet or bank", "how long does a refund take", "paid by bank transfer but still pending",
         "payment pending", "how to pay online", "which payment methods do you accept", "easypaisa payment", "wallet se pay kaise karoon",
-        "mera refund nahi aaya",
-    ],
-    "pricing": [
-        "is it cheaper in the morning", "off peak prices", "price of padel court", "how much is badminton per hour",
-        "cricket net price", "student discount", "group discount", "is the price per person or per court", "night rate",
-        "evening rate kitna hai", "sab se sasta court",
+        "mera refund nahi aaya", "money deducted but no booking", "when will I get my refund", "refund not received",
+        "how do refunds work", "i want my money back", "paisay wapas chahiye", "payment stuck", "my payment did not go through",
     ],
     "find_match": [
         "join a cricket match tonight", "looking for a padel partner", "need a goalkeeper", "find people to play futsal with",
@@ -182,7 +268,11 @@ MORE: dict[str, list[str]] = {
         "why does it say consider a rest day", "overtraining", "back to back games safe", "main roz khelta hoon theek hai",
     ],
     "tournaments": ["sign up for a league", "tournament entry", "when does the tournament start", "tournament results", "points table", "knockout bracket", "league fixtures kab hain"],
-    "teams": ["create my squad", "add friends to my team", "team captain", "my team", "delete my team", "rename my team", "team invite nahi aaya"],
+    "teams": [
+        "create my squad", "add friends to my team", "team captain", "my team", "delete my team", "rename my team", "team invite nahi aaya",
+        "make a new team", "start a team", "who is in my team", "make someone captain of my team", "transfer captaincy",
+        "team ka captain kaise banoon", "apni team banani hai", "team members add karne hain", "team logo", "team page",
+    ],
     "rivals": ["play them again", "challenge my rival", "who beat us", "rival", "rivalry", "our record against them", "rematch challenge aaya hai"],
     "recommend_venue": [
         "where is a good place to play cricket", "any nice padel court nearby", "recommend something close to F-7",
@@ -196,18 +286,62 @@ MORE: dict[str, list[str]] = {
     "owner_slots": [
         "how to make weekly slots", "change price for evening", "make slots for next month", "my slots are not showing",
         "how do I close my court for a day", "apply pricing rules", "require advance payment", "slot ka rate kaise badlun",
+        "edit my slots", "delete a slot", "set opening hours for my court", "close my ground on eid", "slot timing change karni hai",
+        "how do I set a different price for weekends", "manage my slots",
     ],
-    "owner_payouts": ["how much did I earn this month", "transfer money to my bank", "payout pending", "earnings report", "cash out", "monthly revenue", "paisa bank mein kaise aayega"],
+    "owner_payouts": [
+        "how much did I earn this month", "transfer money to my bank", "payout pending", "earnings report", "cash out", "monthly revenue",
+        "paisa bank mein kaise aayega", "when will my payout arrive", "payout status", "my payout is late", "payout schedule for owners",
+        "where is my payout", "owner earnings withdrawal", "how do I get paid as an owner", "send my earnings to my account",
+        "meri earnings kab aayengi", "payout kab hoga", "owner payment kab milti hai",
+    ],
     "owner_staff": ["receptionist login", "employee account", "staff cannot log in", "how many staff can I add", "staff permissions", "manager access"],
     "complaint": [
         "the venue cancelled on me", "bad experience at the ground", "unsafe court", "they asked for extra money",
-        "the court was double booked", "I want to report the facility", "player did not pay his share", "bura tajurba hua",
-        "ground walon ne extra paise maange",
+        "the court was double booked", "player did not pay his share", "bura tajurba hua",
+        "ground walon ne extra paise maange", "I am not happy with the service", "I want to file a complaint",
+        "the staff behaved badly", "the facility did not match the photos", "I had a terrible experience", "make a complaint about my booking",
+        "the ground was flooded and they still charged me", "mujhe complaint darj karni hai", "bohat bura experience tha",
+        "service bohat kharab thi", "complain about the venue", "my booking went wrong and nobody helped",
     ],
-    "human_agent": ["agent please", "live chat with support", "I need a human", "speak to someone", "support team", "insaan se baat", "escalate this"],
+    "human_agent": [
+        "agent please", "live chat with support", "I need a human", "speak to someone", "support team", "insaan se baat", "escalate this",
+        "customer support", "customer care", "contact number", "support phone number", "can a person help me", "transfer me to a human",
+        "kisi bande se baat karao", "support wale se baat karni hai", "is there a helpline",
+    ],
+    "pricing": [
+        "is it cheaper in the morning", "off peak prices", "price of padel court", "how much is badminton per hour",
+        "cricket net price", "student discount", "group discount", "is the price per person or per court", "night rate",
+        "evening rate kitna hai", "sab se sasta court", "why are prices higher at night", "why is the price different on weekends",
+        "morning rates are lower?", "cheapest time to play", "how is the price calculated", "kis waqt sasta hota hai",
+        "sasta slot kab milta hai", "peak hours price", "price list",
+    ],
+    "ai_features": [
+        "what does the ai do", "is there ai in this app", "smart suggestions", "how do you suggest slots", "why was this slot suggested",
+        "how are players matched", "what is the matching score", "how does the app predict no shows", "booking suggestion kya hai",
+        "ai kaise kaam karti hai", "artificial intelligence features", "what is the demand heatmap",
+    ],
+    "platform_info": [
+        "what is this app", "what is this website", "about matchify", "what is matchify for", "is matchify free",
+        "how do I use matchify", "matchify ke bare mein batao", "yeh kya app hai", "what sports does matchify support",
+        "who made matchify",
+    ],
+    "technical_issue": [
+        "page not loading", "app crashed", "it keeps showing an error", "nothing happens when I click book", "the site is down",
+        "screen is blank", "bug in the app", "the app froze", "notifications not working", "ایپ نہیں چل رہی", "app hang ho gayi",
+        "page khul nahi raha", "something is broken on the site",
+    ],
+    "payment_history": [
+        "show my transactions", "transaction history", "past payments", "what did I pay last time", "payments I made",
+        "how much did I spend", "my spending", "pichli payments", "maine kitne paise diye", "payment record",
+    ],
+    "greeting": [
+        "hello there", "hiya", "morning", "salam bhai", "assalamualaikum", "helo", "hey matchify bot", "hello anyone there",
+        "good afternoon", "hello bot", "hey there matchify", "hi matchify", "salam matchify", "hello assistant"],
     "account_help": [
         "can't log in", "login problem", "change password", "update my profile picture", "how do I log out", "edit my phone number",
-        "login nahi ho raha", "account settings",
+        "login nahi ho raha", "account settings", "change my phone number", "forgot password", "update my email address",
+        "mera account", "password change karna hai", "profile edit", "how do I delete my profile",
     ],
 }
 
@@ -220,6 +354,7 @@ TEMPLATES: dict[str, list[str]] = {
     "find_match": ["need players for {sport} {when}", "join a {sport} match {when}", "{sport} ke liye players chahiye", "anyone up for {sport} {when}"],
     "recommend_venue": ["best {sport} ground near me", "suggest a {sport} court", "good {sport} venue nearby", "{sport} ke liye acha ground batao"],
     "cancel_booking": ["cancel my {sport} booking {when}", "I can't come to {sport} {when}, cancel it"],
+    "sports_info": ["what are the rules of {sport}", "how many players in {sport}", "{sport} ke rules kya hain", "what equipment do I need for {sport}"],
 }
 
 
