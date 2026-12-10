@@ -10,6 +10,7 @@ import { authService } from '@/services/authService';
 import { sessionStore } from '@/services/sessionStore';
 import { useToast } from '@/hooks/useToast';
 import { isValidEmail } from '@/utils/validation';
+import { routeAccess } from '@/utils/routeAccess';
 import { demoRoleOrder, roleDescriptions, roleLabels } from '@/utils/roles';
 import type { RoleName } from '@/types';
 
@@ -30,7 +31,8 @@ export function Login() {
   const [sessionExpired] = useState(() => sessionStore.consumeExpiredFlag());
   const demoMode = authService.isDemoMode();
 
-  if (user) return <Navigate to={from} replace />;
+  // Back where they were going, if this account can open it (an owner who followed a player's link gets the dashboard).
+  if (user) return <Navigate to={routeAccess(from, user.role) === 'open' ? from : '/dashboard'} replace />;
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -63,7 +65,7 @@ export function Login() {
 
   return (
     <div>
-      <h1 className="mb-1 text-xl text-text">Welcome back</h1>
+      <h1 className="page-title mb-1">Welcome back</h1>
       <p className="mb-6 text-sm text-text-muted">Sign in to book courts, join matches or manage your facility.</p>
 
       {sessionExpired && (

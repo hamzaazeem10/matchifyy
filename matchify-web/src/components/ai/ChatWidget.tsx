@@ -1,13 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { LifeBuoy, MessageCircle, Send, ThumbsDown, ThumbsUp, Trash2, X } from 'lucide-react';
-import { Button } from '@/components/ui/Button';
+import { LifeBuoy, Lock, MessageCircle, Send, ThumbsDown, ThumbsUp, Trash2, X } from 'lucide-react';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { useAuth } from '@/hooks/useAuth';
 import { aiService } from '@/services/aiService';
-import type { AssistantAction, AssistantLanguage, AssistantMessage, AssistantTopic, HandoffCategory } from '@/types';
+import { ApiRequestError } from '@/services/api';
+import { guestChatStore } from '@/services/assistantGuestStore';
+import type { GuestChat } from '@/services/assistantGuestStore';
+import type { AssistantAction, AssistantLanguage, AssistantMessage, HandoffCategory } from '@/types';
+import { routeAccess } from '@/utils/routeAccess';
 
 const WELCOME = 'Hi! I’m Matchify AI Assistant. I can help you with sports, ground bookings, payments, Matchify features, and general questions. How can I help you today?';
 
@@ -29,33 +32,137 @@ const CATEGORIES: { value: HandoffCategory; label: string }[] = [
   { value: 'other', label: 'Something else' },
 ];
 
-/** A visitor's chat lives in this browser tab only (the server stores nothing for visitors). */
-const GUEST_KEY = 'matchify_assistant_guest';
-interface GuestState {
-  messages: AssistantMessage[];
-  language: AssistantLanguage | null;
-  topic: AssistantTopic | null;
+const UNAVAILABLE = 'The assistant isn’t available right now. Please try again in a moment.';
+
+/**
+ * What to tell the user when a request fails. The backend's own messages for things the user can act on (a message
+ * that's too long, sending too fast, signing in) are shown; anything else (network down, server error, an answer the
+ * page can't read) gets a plain sentence, never a status code, stack trace or browser error text.
+ */
+function chatError(err: unknown, fallback = UNAVAILABLE): string {
+  if (err instanceof ApiRequestError && err.statusCode !== undefined && err.statusCode < 500 && err.message && !/^Request failed with status/.test(err.message)) return err.message;
+  return fallback;
 }
 
-function loadGuest(): GuestState {
-  try {
-    const raw = sessionStorage.getItem(GUEST_KEY);
-    if (raw) {
-      const s = JSON.parse(raw) as GuestState;
-      if (Array.isArray(s.messages)) return { messages: s.messages.slice(-40), language: s.language ?? null, topic: s.topic ?? null };
-    }
-  } catch {
-    // A damaged entry just starts a new chat.
-  }
-  return { messages: [], language: null, topic: null };
+/** The messages of a reply, or an error if the answer isn't what the API promises (nothing half-read is shown). */
+function replyMessages(reply: unknown): AssistantMessage[] {
+  const list = (reply as { messages?: unknown } | null | undefined)?.messages;
+  const ok =
+    Array.isArray(list) &&
+    list.length > 0 &&
+    list.every((m: Partial<AssistantMessage> | null) => m && (typeof m.id === 'string' || typeof m.id === 'number') && (m.sender === 'user' || m.sender === 'assistant') && typeof m.text === 'string');
+  if (!ok) throw new Error('Unreadable assistant reply');
+  return (list as AssistantMessage[]).map((m) => ({ ...m, id: String(m.id) }));
 }
 
-function saveGuest(s: GuestState) {
-  try {
-    sessionStorage.setItem(GUEST_KEY, JSON.stringify({ ...s, messages: s.messages.slice(-40) }));
-  } catch {
-    // Storage full or blocked: the chat still works for this page view.
+/** Signed in: message ids come from the database, so one already on the list is the same message (never shown twice). */
+function withNew(list: AssistantMessage[], add: AssistantMessage[]): AssistantMessage[] {
+  const seen = new Set(list.map((m) => m.id));
+  return [...list, ...add.filter((m) => !seen.has(m.id))];
+}
+
+/**
+ * A visitor's message ids are made up per request (and restart after a reload in demo mode), so they can repeat a
+ * stored one. The message is still new: it gets an id of its own instead of being dropped or clashing.
+ */
+function appendGuest(list: AssistantMessage[], add: AssistantMessage[]): AssistantMessage[] {
+  const seen = new Set(list.map((m) => m.id));
+  return [
+    ...list,
+    ...add.map((m) => {
+      let id = m.id;
+      for (let n = 2; seen.has(id); n++) id = `${m.id}~${n}`;
+      seen.add(id);
+      return id === m.id ? m : { ...m, id };
+    }),
+  ];
+}
+
+const ARABIC_SCRIPT = /[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]/g;
+const LATIN = /[A-Za-z]/g;
+
+/**
+ * Text direction for a message. An answer in Urdu is right to left even when it starts with a venue name or "Matchify"
+ * (the browser's dir="auto" would go by that first word and lay the whole answer out left to right). Without a known
+ * language (your own messages, earlier messages loaded from the server) the letters decide: an Urdu answer often has
+ * more Latin letters than Urdu ones (venue names, sports, "PKR"), so a fair share of Urdu letters is enough. English
+ * and Roman Urdu have none, or only a stray name.
+ */
+function textDirection(text: string, language?: AssistantLanguage | null): 'rtl' | 'ltr' {
+  if (language === 'ur') return 'rtl';
+  if (language === 'en' || language === 'ur-roman') return 'ltr';
+  const arabic = text.match(ARABIC_SCRIPT)?.length ?? 0;
+  const latin = text.match(LATIN)?.length ?? 0;
+  return arabic > 0 && arabic >= (arabic + latin) * 0.3 ? 'rtl' : 'ltr';
+}
+
+/** The API's limit on one message (the box stops there; a counter shows near it). */
+const MAX_MESSAGE = 500;
+
+/** Every button in the chat: at least 44px to tap, with a visible keyboard focus ring. */
+const TAP = 'min-h-11 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand disabled:cursor-not-allowed disabled:opacity-60';
+const ICON_BASE = `inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg hover:bg-surface-raised ${TAP}`;
+const ICON_BUTTON = `${ICON_BASE} text-text-muted hover:text-text`;
+
+/**
+ * How far the on-screen keyboard reaches into the page, and how tall the visible part is. Phones that lay the keyboard
+ * over the page instead of shrinking it (Android Chrome by default, iOS Safari) would otherwise hide the bottom of a
+ * panel fixed to the bottom of the screen: the message box and the Send button. Uses the VisualViewport API where the
+ * browser has it; elsewhere (and with no keyboard open) nothing changes.
+ */
+function useKeyboardInset(active: boolean): { bottom: number; height: number } | null {
+  const [inset, setInset] = useState<{ bottom: number; height: number } | null>(null);
+  useEffect(() => {
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    if (!active || !vv) return;
+    const update = () => {
+      const bottom = Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop));
+      setInset(bottom > 0 ? { bottom, height: Math.round(vv.height) } : null);
+    };
+    // The keyboard opens after the panel does (when the message box gets focus), and that fires 'resize'.
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    return () => {
+      vv.removeEventListener('resize', update);
+      vv.removeEventListener('scroll', update);
+      setInset(null);
+    };
+  }, [active]);
+  return inset;
+}
+
+/** A run of Latin letters and digits: "8:00 PM–9:00 PM: Futsal A", "PKR 2,500", "12 Dec 2026", "Kickoff Arena". */
+const LTR_RUN = /[A-Za-z0-9](?:[A-Za-z0-9 .,:/'’&+\-–]*[A-Za-z0-9])?/g;
+
+/**
+ * Text laid out in its direction. In a right-to-left message each Latin/number run is kept together, left to right, in
+ * its own isolate: without that the bidi algorithm splits "• 8:00 PM–9:00 PM: Futsal A, PKR 2,500" so that "8:00"
+ * ends up beside "PKR" (reading as a price) and "12 Dec 2026" shows as "Dec 2026 12". Only the layout changes: the
+ * words, their order and what a screen reader or copy-paste gets are exactly the message.
+ */
+function BidiText({ text, dir }: { text: string; dir: 'rtl' | 'ltr' }) {
+  if (dir !== 'rtl') return <>{text}</>;
+  const parts: (string | { run: string })[] = [];
+  let at = 0;
+  for (const m of text.matchAll(LTR_RUN)) {
+    if (m.index > at) parts.push(text.slice(at, m.index));
+    parts.push({ run: m[0] });
+    at = m.index + m[0].length;
   }
+  if (at < text.length) parts.push(text.slice(at));
+  return (
+    <>
+      {parts.map((p, i) =>
+        typeof p === 'string' ? (
+          p
+        ) : (
+          <bdi key={i} dir="ltr">
+            {p.run}
+          </bdi>
+        ),
+      )}
+    </>
+  );
 }
 
 interface HandoffForm {
@@ -81,11 +188,22 @@ function ChatPanel() {
   const guest = !user;
   const [open, setOpen] = useState(false);
   // A visitor's chat is already in this tab's storage; a signed-in user's is loaded from the server when opened.
-  const [initialGuest] = useState(() => (guest ? loadGuest() : null));
+  const [initialGuest] = useState(() => (guest ? guestChatStore.load() : null));
   const [loaded, setLoaded] = useState(guest);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [messages, setMessages] = useState<AssistantMessage[]>(initialGuest?.messages ?? []);
-  const [guestState, setGuestState] = useState<Pick<GuestState, 'language' | 'topic'>>({ language: initialGuest?.language ?? null, topic: initialGuest?.topic ?? null });
+  const [guestState, setGuestState] = useState<Pick<GuestChat, 'language' | 'topic'>>({ language: initialGuest?.language ?? null, topic: initialGuest?.topic ?? null });
+  // One question at a time: set before the first await, so a double press, Enter twice or a button pressed while an
+  // answer is on its way never sends the message twice (state alone updates too late for that).
+  const inFlight = useRef(false);
+  // Signing in or out while an answer is on its way replaces this panel; the late answer must not be saved then.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -94,6 +212,7 @@ function ChatPanel() {
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
+  const keyboard = useKeyboardInset(open);
 
   useEffect(() => {
     if (!open || loaded || guest) return;
@@ -137,37 +256,56 @@ function ChatPanel() {
     returnFocus.current = true; // the launcher button comes back after this render
   }
 
-  async function send(message: string) {
+  /**
+   * Sends one message. From the message box (`typed`), the box empties and, if sending fails, gets the text back to
+   * retry. From a button, whatever the user is typing in the box stays untouched either way, and the button can simply
+   * be pressed again.
+   */
+  async function send(message: string, typed = false) {
     const body = message.trim();
-    if (!body || sending) return;
+    if (!body || inFlight.current) return;
+    inFlight.current = true;
     setSending(true);
     setError(null);
     setConfirmClear(false);
-    setText('');
+    if (typed) setText('');
     try {
       if (guest) {
         const history = messages.filter((m) => m.sender === 'user' || m.sender === 'assistant').slice(-6).map((m) => ({ role: m.sender, content: m.text }));
         const reply = await aiService.askAsGuest(body, history, guestState.language, guestState.topic);
-        const next = [...messages, ...reply.messages];
+        const language = reply.language ?? guestState.language ?? undefined;
+        const added = replyMessages(reply).map((m) => (m.sender === 'assistant' && language ? { ...m, language } : m));
+        if (!mounted.current) return;
+        const next = appendGuest(messages, added);
+        // The topic goes back to the server unchanged with the next question; the server checks it again.
+        const topic = reply.topic ?? null;
         setMessages(next);
-        setGuestState({ language: reply.language, topic: reply.topic });
-        saveGuest({ messages: next, language: reply.language, topic: reply.topic });
+        setGuestState({ language: language ?? null, topic });
+        guestChatStore.save({ messages: next, language: language ?? null, topic });
       } else {
         const reply = await aiService.ask(body, conversationId);
+        const added = replyMessages(reply).map((m) => (m.sender === 'assistant' && reply.language ? { ...m, language: reply.language } : m));
+        if (!mounted.current) return;
         setConversationId(reply.conversationId);
-        setMessages((m) => [...m, ...reply.messages]);
+        setMessages((m) => withNew(m, added));
       }
     } catch (err) {
-      setText(body);
-      setError(err instanceof Error ? err.message : 'The assistant isn’t available right now.');
+      if (!mounted.current) return;
+      if (typed) setText(body);
+      setError(chatError(err));
     } finally {
-      setSending(false);
+      inFlight.current = false;
+      if (mounted.current) setSending(false);
     }
   }
 
   function onAction(a: AssistantAction) {
     if (a.path) {
-      navigate(a.path);
+      const access = routeAccess(a.path, user?.role ?? null);
+      if (access === 'no-access') return; // not shown; never followed
+      // A visitor signs in first, then lands on the page (with its date or sort) the button pointed at.
+      if (access === 'sign-in') navigate('/login', { state: { from: a.path } });
+      else navigate(a.path);
       close();
     } else if (a.say) void send(a.say);
     else if (a.handoff) {
@@ -201,7 +339,7 @@ function ChatPanel() {
       const c = await aiService.conversation();
       if (c.conversationId === id) setMessages(c.messages);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Couldn’t reach the support team. Please try again.');
+      setError(chatError(err, 'Couldn’t reach the support team. Please try again.'));
     } finally {
       setSending(false);
     }
@@ -212,7 +350,7 @@ function ChatPanel() {
     setConfirmClear(false);
     setHandoff(null);
     if (guest) {
-      sessionStorage.removeItem(GUEST_KEY);
+      guestChatStore.clear();
       setMessages([]);
       setGuestState({ language: null, topic: null });
       inputRef.current?.focus();
@@ -225,7 +363,7 @@ function ChatPanel() {
       setConversationId(null);
       inputRef.current?.focus();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Couldn’t clear the conversation. Please try again.');
+      setError(chatError(err, 'Couldn’t clear the conversation. Please try again.'));
     } finally {
       setSending(false);
     }
@@ -244,7 +382,7 @@ function ChatPanel() {
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Open the Matchify assistant"
-          className="fixed bottom-5 right-5 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-brand text-ink shadow-lg hover:bg-brand-dim focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+          className="fixed bottom-5 right-5 z-40 flex h-12 w-12 items-center justify-center rounded-full bg-brand text-on-brand shadow-lg hover:bg-brand-dim focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
         >
           <MessageCircle size={22} aria-hidden="true" />
         </button>
@@ -254,48 +392,51 @@ function ChatPanel() {
           role="dialog"
           aria-label="Matchify assistant"
           onKeyDown={(e) => e.key === 'Escape' && close()}
-          className="fixed inset-x-3 bottom-3 z-50 flex max-h-[min(38rem,calc(100vh-1.5rem))] flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl sm:inset-x-auto sm:right-5 sm:bottom-5 sm:w-96"
+          data-keyboard-inset={keyboard?.bottom ?? 0}
+          // Above the on-screen keyboard while it is open (see useKeyboardInset); the classes place it otherwise.
+          style={keyboard ? { bottom: `calc(0.75rem + ${keyboard.bottom}px)`, maxHeight: `min(38rem, calc(${keyboard.height}px - 1.5rem))` } : undefined}
+          className="fixed inset-x-3 bottom-3 z-50 flex max-h-[min(38rem,calc(100vh-1.5rem))] supports-[height:100dvh]:max-h-[min(38rem,calc(100dvh-1.5rem))] flex-col overflow-hidden rounded-2xl border border-border bg-surface shadow-2xl sm:inset-x-auto sm:right-5 sm:bottom-5 sm:w-96"
         >
-          <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
-            <div>
+          <div className="flex items-center justify-between gap-1 border-b border-border py-1.5 ps-4 pe-1.5">
+            <div className="min-w-0">
               <h2 className="text-sm font-semibold text-text">Matchify AI Assistant</h2>
               <p className="text-xs text-text-muted">{guest ? 'English, اردو or Roman Urdu · sign in for your bookings' : 'English, اردو or Roman Urdu · answers from your account'}</p>
             </div>
-            <div className="flex items-center gap-1">
+            <div className="flex shrink-0 items-center">
               {messages.length > 0 && (
                 <button
                   type="button"
                   onClick={() => setConfirmClear((v) => !v)}
                   disabled={sending}
-                  className="rounded-lg p-1.5 text-text-muted hover:bg-surface-raised hover:text-text"
+                  className={ICON_BUTTON}
                   aria-label="Clear conversation"
                   aria-expanded={confirmClear}
                   title="Clear conversation"
                 >
-                  <Trash2 size={16} />
+                  <Trash2 size={18} aria-hidden="true" />
                 </button>
               )}
               {!guest && (
-                <Link to="/support" onClick={close} className="rounded-lg p-1.5 text-text-muted hover:bg-surface-raised hover:text-text" aria-label="Your support tickets" title="Your support tickets">
-                  <LifeBuoy size={16} />
+                <Link to="/support" onClick={close} className={ICON_BUTTON} aria-label="Your support tickets" title="Your support tickets">
+                  <LifeBuoy size={18} aria-hidden="true" />
                 </Link>
               )}
-              <button type="button" onClick={close} className="rounded-lg p-1.5 text-text-muted hover:bg-surface-raised hover:text-text" aria-label="Close the assistant">
-                <X size={16} />
+              <button type="button" onClick={close} className={ICON_BUTTON} aria-label="Close the assistant">
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
           </div>
 
           {confirmClear && (
-            <div role="group" aria-label="Clear conversation?" className="flex items-center justify-between gap-2 border-b border-border bg-surface-raised px-4 py-2 text-xs text-text">
+            <div role="group" aria-label="Clear conversation?" className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface-raised px-4 py-2 text-xs text-text">
               <span>{guest ? 'Clear this conversation?' : 'Clear this conversation? Open support tickets keep their copy.'}</span>
-              <span className="flex gap-1.5">
-                <Button size="sm" variant="ghost" type="button" onClick={() => setConfirmClear(false)}>
+              <span className="flex gap-2">
+                <button type="button" onClick={() => setConfirmClear(false)} className={`rounded-full px-4 text-sm font-medium text-text-muted hover:bg-surface hover:text-text ${TAP}`}>
                   Keep
-                </Button>
-                <Button size="sm" type="button" onClick={() => void clearConversation()}>
+                </button>
+                <button type="button" onClick={() => void clearConversation()} className={`rounded-full bg-brand px-4 text-sm font-semibold text-on-brand hover:bg-brand-dim ${TAP}`}>
                   Clear
-                </Button>
+                </button>
               </span>
             </div>
           )}
@@ -308,7 +449,7 @@ function ChatPanel() {
                 <p className="text-sm text-text">{firstName ? WELCOME.replace('Hi!', `Hi ${firstName}!`) : WELCOME}</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   {STARTERS[audience].map((s) => (
-                    <button key={s} type="button" onClick={() => void send(s)} disabled={sending} className="rounded-full border border-border px-3 py-1 text-xs text-text-muted hover:border-brand/40 hover:text-brand">
+                    <button key={s} type="button" onClick={() => void send(s)} disabled={sending} className={`max-w-full rounded-2xl border border-border px-3.5 py-2 text-start text-sm leading-snug text-text-muted hover:border-brand/40 hover:text-brand ${TAP}`}>
                       {s}
                     </button>
                   ))}
@@ -316,39 +457,60 @@ function ChatPanel() {
               </div>
             ) : (
               <ul className="flex flex-col gap-3">
-                {messages.map((m) => (
-                  <li key={m.id} className={m.sender === 'user' ? 'flex justify-end' : 'flex flex-col items-start'}>
-                    <p
-                      dir="auto"
-                      className={[
-                        'max-w-[85%] whitespace-pre-line rounded-2xl px-3 py-2 text-sm',
-                        m.sender === 'user' ? 'bg-brand text-ink' : m.route === 'handoff' ? 'border border-brand/30 bg-brand-soft text-text' : 'border border-border bg-surface-raised text-text',
-                      ].join(' ')}
-                    >
-                      <span className="sr-only">{m.sender === 'user' ? 'You: ' : 'Assistant: '}</span>
-                      {m.text}
-                    </p>
-                    {m.sender === 'assistant' && m.actions && m.actions.length > 0 && (
-                      <div className="mt-1.5 flex max-w-[85%] flex-wrap gap-1.5">
-                        {m.actions.map((a) => (
-                          <button key={a.label} type="button" dir="auto" onClick={() => onAction(a)} disabled={sending} className="rounded-full border border-brand/30 bg-brand-soft px-2.5 py-1 text-xs text-brand hover:border-brand/60">
-                            {a.label}
+                {messages.map((m) => {
+                  const dir = textDirection(m.text, m.sender === 'assistant' ? m.language : null);
+                  return (
+                    <li key={m.id} className={m.sender === 'user' ? 'flex justify-end' : 'flex flex-col items-start'}>
+                      <p
+                        dir={dir}
+                        className={[
+                          'max-w-[85%] whitespace-pre-line break-words [overflow-wrap:anywhere] rounded-2xl px-3 py-2 text-sm',
+                          m.sender === 'user' ? 'bg-brand text-on-brand' : m.route === 'handoff' ? 'border border-brand/30 bg-brand-soft text-text' : 'border border-border bg-surface-raised text-text',
+                        ].join(' ')}
+                      >
+                        <span className="sr-only">{m.sender === 'user' ? 'You: ' : 'Assistant: '}</span>
+                        <BidiText text={m.text} dir={dir} />
+                      </p>
+                      {m.sender === 'assistant' && m.actions && m.actions.length > 0 && (
+                        <div className="mt-2 flex max-w-full flex-wrap gap-2">
+                          {m.actions.map((a, i) => {
+                            // A link this person can't open isn't offered; a visitor's link says it needs an account.
+                            const access = a.path ? routeAccess(a.path, user?.role ?? null) : 'open';
+                            if (access === 'no-access') return null;
+                            const labelDir = textDirection(a.label);
+                            return (
+                              <button
+                                key={`${i}-${a.label}`}
+                                type="button"
+                                dir={labelDir}
+                                onClick={() => onAction(a)}
+                                disabled={sending}
+                                aria-label={access === 'sign-in' ? `${a.label} (sign in to open)` : undefined}
+                                title={access === 'sign-in' ? 'Sign in to open' : undefined}
+                                className={`inline-flex max-w-full items-center gap-1.5 break-words [overflow-wrap:anywhere] rounded-2xl border border-brand/30 bg-brand-soft px-3.5 py-2 text-start text-sm leading-snug text-brand hover:border-brand/60 ${TAP}`}
+                              >
+                                {access === 'sign-in' && <Lock size={13} aria-hidden="true" className="shrink-0" />}
+                                <span className="min-w-0">
+                                  <BidiText text={a.label} dir={labelDir} />
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                      {!guest && m.sender === 'assistant' && (m.route === 'script' || m.route === 'llm') && (
+                        <div className="mt-1 flex items-center gap-1 text-text-faint">
+                          <button type="button" aria-label="Helpful" aria-pressed={m.helpful === true} onClick={() => rate(m, true)} className={[ICON_BASE, 'hover:text-brand', m.helpful === true ? 'text-brand' : 'text-text-faint'].join(' ')}>
+                            <ThumbsUp size={15} aria-hidden="true" />
                           </button>
-                        ))}
-                      </div>
-                    )}
-                    {!guest && m.sender === 'assistant' && (m.route === 'script' || m.route === 'llm') && (
-                      <div className="mt-1 flex items-center gap-1 text-text-faint">
-                        <button type="button" aria-label="Helpful" aria-pressed={m.helpful === true} onClick={() => rate(m, true)} className={['rounded p-1 hover:text-brand', m.helpful === true ? 'text-brand' : ''].join(' ')}>
-                          <ThumbsUp size={12} />
-                        </button>
-                        <button type="button" aria-label="Not helpful" aria-pressed={m.helpful === false} onClick={() => rate(m, false)} className={['rounded p-1 hover:text-danger', m.helpful === false ? 'text-danger' : ''].join(' ')}>
-                          <ThumbsDown size={12} />
-                        </button>
-                      </div>
-                    )}
-                  </li>
-                ))}
+                          <button type="button" aria-label="Not helpful" aria-pressed={m.helpful === false} onClick={() => rate(m, false)} className={[ICON_BASE, 'hover:text-danger', m.helpful === false ? 'text-danger' : 'text-text-faint'].join(' ')}>
+                            <ThumbsDown size={15} aria-hidden="true" />
+                          </button>
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
             {sending && (
@@ -374,13 +536,13 @@ function ChatPanel() {
                   ))}
                 </Select>
                 <Textarea label="What happened?" rows={3} maxLength={1000} dir="auto" value={handoff.details} onChange={(e) => setHandoff({ ...handoff, details: e.target.value })} hint="Booking number, place and time help us most." />
-                <div className="flex gap-2">
-                  <Button size="sm" type="submit" disabled={sending}>
+                <div className="flex flex-wrap gap-2">
+                  <button type="submit" disabled={sending} className={`rounded-full bg-brand px-4 text-sm font-semibold text-on-brand hover:bg-brand-dim ${TAP}`}>
                     {handoff.escalate ? 'Send to a person' : 'Send to support'}
-                  </Button>
-                  <Button size="sm" variant="ghost" type="button" onClick={() => setHandoff(null)}>
+                  </button>
+                  <button type="button" onClick={() => setHandoff(null)} className={`rounded-full px-4 text-sm font-medium text-text-muted hover:bg-surface hover:text-text ${TAP}`}>
                     Cancel
-                  </Button>
+                  </button>
                 </div>
               </form>
             )}
@@ -392,10 +554,10 @@ function ChatPanel() {
           </div>
 
           <form
-            className="flex items-center gap-2 border-t border-border p-3"
+            className="flex flex-wrap items-center gap-2 border-t border-border p-3"
             onSubmit={(e) => {
               e.preventDefault();
-              void send(text);
+              void send(text, true);
             }}
           >
             <label htmlFor="assistant-input" className="sr-only">
@@ -407,12 +569,26 @@ function ChatPanel() {
               value={text}
               dir="auto"
               onChange={(e) => setText(e.target.value)}
-              maxLength={500}
+              maxLength={MAX_MESSAGE}
               autoComplete="off"
+              enterKeyHint="send"
+              aria-describedby={text.length >= MAX_MESSAGE - 50 ? 'assistant-input-count' : undefined}
               placeholder="Ask a question…"
-              className="h-10 flex-1 rounded-lg border border-border bg-surface-raised px-3 text-sm text-text placeholder:text-text-faint focus:border-brand/50 focus:outline-none"
+              className="h-11 min-w-0 flex-1 rounded-lg border border-border bg-surface-raised px-3 text-base text-text placeholder:text-text-faint focus:border-brand/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 sm:text-sm"
             />
-            <Button type="submit" size="md" aria-label="Send" disabled={sending || !text.trim()} icon={<Send size={15} />} />
+            <button
+              type="submit"
+              aria-label="Send"
+              disabled={sending || !text.trim()}
+              className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand text-on-brand hover:bg-brand-dim ${TAP}`}
+            >
+              <Send size={17} aria-hidden="true" />
+            </button>
+            {text.length >= MAX_MESSAGE - 50 && (
+              <p id="assistant-input-count" className="w-full text-end text-xs text-text-muted" aria-live="polite">
+                {text.length}/{MAX_MESSAGE} characters{text.length >= MAX_MESSAGE ? ' (the limit)' : ''}
+              </p>
+            )}
           </form>
         </div>
       )}

@@ -176,6 +176,14 @@ export interface AssistantMessage {
   route?: 'script' | 'llm' | 'clarify' | 'fallback' | 'handoff';
   helpful?: boolean;
   createdAt: string;
+  /** Kept by the browser from the reply's language, so an Urdu answer is laid out right to left. Not sent by the API. */
+  language?: AssistantLanguage;
+}
+
+/** What a live answer was looked up from (sent with answers about venues, prices and slots). */
+export interface AssistantRetrieval {
+  asOf: string;
+  lookups: string[];
 }
 
 /** How the backend understood a message (shown nowhere by default; useful for tests and debugging). */
@@ -188,10 +196,27 @@ export interface AssistantClassification {
   requiresLiveData: boolean;
 }
 
-/** The topic the assistant is on, so a visitor's follow-up ("and for cricket?") is understood. */
+/**
+ * The topic the assistant is on, so a visitor's follow-up ("and for cricket?", "the second one", "is it free tomorrow?")
+ * is understood. The browser sends it back exactly as received; the backend re-checks every field and looks venues up
+ * again, so these are references only, never facts to show.
+ */
 export interface AssistantTopic {
   intent?: string;
   sport?: string;
+  /** The venue being talked about. */
+  groundId?: string;
+  /** The city or area the conversation is about. */
+  place?: string;
+  /** What was last asked about (price, slots, …). */
+  ask?: string;
+  /** The venues of the last list shown, in order ("the second one"). */
+  groundIds?: string[];
+  /** The date range last asked about (YYYY-MM-DD). */
+  /** The days a "which day?" question offered (YYYY-MM-DD), for "what about the other day?". */
+  days?: string[];
+  from?: string;
+  to?: string;
 }
 
 export interface AssistantReply {
@@ -201,6 +226,7 @@ export interface AssistantReply {
   route: AssistantMessage['route'];
   language?: AssistantLanguage;
   classification?: AssistantClassification;
+  retrieval?: AssistantRetrieval;
 }
 
 /** A visitor's reply: nothing is stored on the server, so the browser keeps the history, language and topic. */
@@ -210,6 +236,8 @@ export interface GuestReply {
   topic: AssistantTopic | null;
   route: AssistantMessage['route'];
   intent: string | null;
+  classification?: AssistantClassification;
+  retrieval?: AssistantRetrieval;
 }
 
 /** A ticket as the backend confirms it after storing it. */

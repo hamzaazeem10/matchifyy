@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { AuthContext } from '@/context/authContext';
 import type { AuthContextValue } from '@/context/authContext';
 import { authService } from '@/services/authService';
+import { guestChatStore } from '@/services/assistantGuestStore';
 import { sessionStore } from '@/services/sessionStore';
 import type { AuthSession, AuthUser } from '@/types';
 
@@ -17,23 +18,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const login = useCallback<AuthContextValue['login']>(async (payload, remember) => {
     const next = await authService.login(payload, remember);
     authService.storeSession(next, remember);
+    guestChatStore.clear();
     setSession(next);
   }, []);
 
   const register = useCallback<AuthContextValue['register']>(async (payload) => {
     const next = await authService.register(payload);
     authService.storeSession(next, true);
+    guestChatStore.clear();
     setSession(next);
   }, []);
 
   const loginAsDemo = useCallback<AuthContextValue['loginAsDemo']>(async (role) => {
     const next = await authService.loginAsDemo(role);
     authService.storeSession(next, true);
+    guestChatStore.clear();
     setSession(next);
   }, []);
 
   const logout = useCallback(() => {
     authService.logout();
+    // A visitor's chat from before signing in must not reappear for whoever uses this tab next.
+    guestChatStore.clear();
     setSession(null);
   }, []);
 

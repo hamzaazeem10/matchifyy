@@ -10,7 +10,8 @@ import type { RoleName } from '@/types';
 export function ProtectedRoute() {
   const { user } = useAuth();
   const location = useLocation();
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  // After signing in, back to the whole address: "/discover/12?date=2026-12-12" keeps its day.
+  if (!user) return <Navigate to="/login" replace state={{ from: `${location.pathname}${location.search}${location.hash}` }} />;
   return <Outlet />;
 }
 

@@ -1,10 +1,11 @@
 // The chat assistant widget and the Support page, in demo mode (no backend) with the service mocked where a test needs
 // a particular answer. Nothing here reaches a server or a language model.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderApp, signInAs } from '@/test/renderApp';
 import { aiService } from '@/services/aiService';
+import { ApiRequestError } from '@/services/api';
 import type { AssistantMessage, AssistantReply, SupportTicket } from '@/types';
 
 const WAIT = { timeout: 8000 };
@@ -50,8 +51,8 @@ describe('chat widget', () => {
     answer(reply([msg('1', 'user', 'futsal ke rules kya hain'), msg('2', 'assistant', 'Futsal 5 players per team ke saath khela jata hai.')]));
     expect(await within(chat).findByText('Futsal 5 players per team ke saath khela jata hai.')).toBeTruthy();
     await waitFor(() => expect(within(chat).queryByText('Typing…')).toBeNull());
-    // Text direction follows the text (Urdu is right-to-left).
-    expect(within(chat).getByText('Futsal 5 players per team ke saath khela jata hai.').closest('p')?.getAttribute('dir')).toBe('auto');
+    // Text direction follows the text: Roman Urdu is left to right (Urdu right to left: see assistantIntegration.test).
+    expect(within(chat).getByText('Futsal 5 players per team ke saath khela jata hai.').closest('p')?.getAttribute('dir')).toBe('ltr');
     // The next message continues the same conversation.
     ask.mockResolvedValue(reply([msg('3', 'user', 'aur cricket?'), msg('4', 'assistant', 'Cricket mein 11 players hote hain.')]));
     await user.type(within(chat).getByLabelText('Message'), 'aur cricket?{Enter}');
@@ -70,7 +71,7 @@ describe('chat widget', () => {
 
   it('keeps the message and says so when sending fails', async () => {
     vi.spyOn(aiService, 'conversation').mockResolvedValue({ conversationId: null, messages: [] });
-    vi.spyOn(aiService, 'ask').mockRejectedValue(new Error('You’re sending messages very quickly. Wait a few minutes and try again.'));
+    vi.spyOn(aiService, 'ask').mockRejectedValue(new ApiRequestError('You’re sending messages very quickly. Wait a few minutes and try again.', 429));
     const user = userEvent.setup();
     signInAs('player');
     renderApp('/dashboard');
@@ -134,7 +135,7 @@ describe('chat widget', () => {
       conversationId: '11',
       messages: [msg('2', 'assistant', 'Sorry about that.', { actions: [{ label: 'Talk to support', handoff: { category: 'payment', priority: 'high' } }] })],
     });
-    vi.spyOn(aiService, 'handoff').mockRejectedValue(new Error('Ticket #30 for this conversation is already with our team.'));
+    vi.spyOn(aiService, 'handoff').mockRejectedValue(new ApiRequestError('Ticket #30 for this conversation is already with our team.', 409));
     const user = userEvent.setup();
     signInAs('player');
     renderApp('/dashboard');
@@ -208,6 +209,72 @@ describe('chat widget for visitors', () => {
     await user.click(within(chat).getByRole('button', { name: 'Clear conversation' }));
     await user.click(within(within(chat).getByRole('group', { name: 'Clear conversation?' })).getByRole('button', { name: 'Clear' }));
     expect(within(chat).queryByText('Hello!')).toBeNull();
+    expect(sessionStorage.getItem('matchify_assistant_guest')).toBeNull();
+  });
+});
+
+describe('chat privacy when the person changes', () => {
+  it('signing out removes the signed-in chat and any visitor chat kept in the tab; the next visitor starts fresh', async () => {
+    // A visitor chat from before signing in (same tab), then a signed-in chat.
+    sessionStorage.setItem('matchify_assistant_guest', JSON.stringify({ messages: [msg('g1', 'user', 'karachi futsal'), msg('g2', 'assistant', 'Approved venues (Futsal Karachi): …')], language: 'en', topic: { place: 'Karachi' } }));
+    vi.spyOn(aiService, 'conversation').mockResolvedValue({ conversationId: '5', messages: [msg('1', 'user', 'my bookings'), msg('2', 'assistant', 'You have 1 upcoming booking: Arena, Friday 7 PM.', { route: 'script' })] });
+    const user = userEvent.setup();
+    signInAs('player');
+    renderApp('/settings');
+    const chat = await openChat(user);
+    expect(await within(chat).findByText('You have 1 upcoming booking: Arena, Friday 7 PM.', {}, WAIT)).toBeTruthy();
+    expect(within(chat).queryByText(/Approved venues/)).toBeNull(); // the visitor chat isn't mixed into the account's
+    await user.click(within(chat).getByRole('button', { name: 'Close the assistant' }));
+    await user.click(screen.getByRole('button', { name: /Ahmed Khan/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'Sign out' }));
+    expect(await screen.findByRole('heading', { name: /sign in|welcome back|log in/i }, WAIT)).toBeTruthy();
+    expect(sessionStorage.getItem('matchify_assistant_guest')).toBeNull();
+
+    // The next person in this tab: a new chat, none of the earlier messages.
+    cleanup();
+    renderApp('/');
+    const fresh = await openChat(user);
+    expect(within(fresh).getByText(/I’m Matchify AI Assistant/)).toBeTruthy();
+    expect(within(fresh).queryByText(/upcoming booking|Approved venues/)).toBeNull();
+  });
+
+  it('switching account shows only the new account’s conversation (loaded again from the server)', async () => {
+    const conversation = vi
+      .spyOn(aiService, 'conversation')
+      .mockResolvedValueOnce({ conversationId: '5', messages: [msg('1', 'user', 'my bookings'), msg('2', 'assistant', 'You have 1 upcoming booking: Arena, Friday 7 PM.', { route: 'script' })] })
+      .mockResolvedValue({ conversationId: null, messages: [] });
+    const user = userEvent.setup();
+    signInAs('player');
+    renderApp('/settings');
+    let chat = await openChat(user);
+    expect(await within(chat).findByText('You have 1 upcoming booking: Arena, Friday 7 PM.', {}, WAIT)).toBeTruthy();
+    await user.click(within(chat).getByRole('button', { name: 'Close the assistant' }));
+    await user.click(screen.getByRole('button', { name: /Ahmed Khan/ }));
+    await user.click(screen.getByRole('menuitemradio', { name: 'Team Captain' }));
+    await screen.findByRole('button', { name: /Usman Malik/ }, WAIT);
+    chat = await openChat(user);
+    expect(await within(chat).findByText(/Hi Usman! I’m Matchify AI Assistant/, {}, WAIT)).toBeTruthy();
+    expect(within(chat).queryByText(/upcoming booking/)).toBeNull();
+    expect(conversation).toHaveBeenCalledTimes(2);
+  });
+
+  it('a late answer for the previous person is not shown or kept after they sign out', async () => {
+    let answer!: (r: AssistantReply) => void;
+    vi.spyOn(aiService, 'conversation').mockResolvedValue({ conversationId: null, messages: [] });
+    vi.spyOn(aiService, 'ask').mockReturnValue(new Promise((r) => (answer = r)));
+    const user = userEvent.setup();
+    signInAs('player');
+    renderApp('/settings');
+    const chat = await openChat(user);
+    await user.type(within(chat).getByLabelText('Message'), 'my bookings{Enter}');
+    expect(await within(chat).findByText('Typing…')).toBeTruthy();
+    await user.click(within(chat).getByRole('button', { name: 'Close the assistant' }));
+    await user.click(screen.getByRole('button', { name: /Ahmed Khan/ }));
+    await user.click(screen.getByRole('menuitem', { name: 'Sign out' }));
+    await screen.findByRole('heading', { name: /sign in|welcome back|log in/i }, WAIT);
+    answer(reply([msg('1', 'user', 'my bookings'), msg('2', 'assistant', 'You have 1 upcoming booking: Arena, Friday 7 PM.')]));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText(/upcoming booking/)).toBeNull();
     expect(sessionStorage.getItem('matchify_assistant_guest')).toBeNull();
   });
 });
