@@ -33,6 +33,77 @@ export interface FacilityRecommendation {
   score: number;
 }
 
+// ---------------------------------------------------------------- ground recommendations (Phase 3)
+export type TimeOfDay = 'morning' | 'afternoon' | 'evening' | 'night';
+
+/** What the player asks for on the "For you" page. Anything left out is not a filter. */
+export interface RecommendationQuery {
+  sport?: string;
+  city?: 'Islamabad' | 'Rawalpindi';
+  /** An area id from the areas list, or the device's position (lat/lng). */
+  area?: string;
+  lat?: number;
+  lng?: number;
+  radiusKm?: number;
+  maxPrice?: number;
+  minRating?: number;
+  amenities?: string[];
+  indoor?: 'indoor' | 'outdoor';
+  time?: TimeOfDay;
+  includeFull?: boolean;
+  page?: number;
+  pageSize?: number;
+}
+
+export type ExplanationCode =
+  | 'nearby' | 'sport' | 'budget' | 'usual_price' | 'rating' | 'amenities' | 'slots' | 'indoor' | 'outdoor'
+  | 'played_here' | 'similar_players' | 'similar_venue' | 'popular';
+
+export interface VenueRecommendation {
+  facility: DiscoverFacility;
+  score: number;
+  /** 0-100, or null when nothing personal was known to match against. */
+  matchScore: number | null;
+  reasons: string[];
+  explanations: { code: ExplanationCode; text: string }[];
+  openSlots: number;
+  openSlotsInTime: number | null;
+  distanceKm?: number;
+}
+
+/** A sports place on the map near the player that is not on Matchify: never bookable. */
+export interface NearbyPlace {
+  id: string;
+  name: string;
+  city: 'Islamabad' | 'Rawalpindi';
+  area: string | null;
+  sports: string[];
+  distanceKm: number;
+  verification: 'verified' | 'partially_verified' | 'unverified';
+  bookable: false;
+  path: string;
+}
+
+export interface RecommendationResult {
+  data: VenueRecommendation[];
+  page: number;
+  pageSize: number;
+  total: number;
+  totalPages: number;
+  location: { lat: number; lng: number; label: string; source: 'device' | 'area' | 'usual'; areaId?: string } | null;
+  preferences: { sports: string[]; sportSource: 'asked' | 'profile' | null; usualPricePerHour: number | null; hasHistory: boolean };
+  fullyBooked: number;
+  nearbyUnlisted: { places: NearbyPlace[]; radiusKm: number; attribution: string } | null;
+}
+
+export interface RecommendationArea {
+  id: string;
+  name: string;
+  city: 'Islamabad' | 'Rawalpindi';
+  lat: number;
+  lng: number;
+}
+
 export type InjuryLevel = 'Low' | 'Moderate' | 'High' | 'Critical';
 
 export interface InjuryRisk {

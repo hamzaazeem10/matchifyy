@@ -33,6 +33,7 @@ export const ROUTE_RULES: Record<string, Rule> = {
   teams: PLAYERS,
   'my-bookings': PLAYERS,
   rivals: PLAYERS,
+  recommendations: PLAYERS,
   admin: ['admin'],
   facilities: ['ground_owner'],
   courts: ['ground_owner'],

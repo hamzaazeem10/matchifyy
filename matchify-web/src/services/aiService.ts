@@ -1,5 +1,6 @@
 import { api, ApiRequestError, isLive, mockDelay } from './api';
 import { discoveryService } from './discoveryService';
+import { demoAreas, demoRecommendations } from './recommendDemo';
 import type {
   AiStatus,
   AssistantLanguage,
@@ -10,6 +11,9 @@ import type {
   GuestReply,
   DemandForecast,
   FacilityRecommendation,
+  RecommendationArea,
+  RecommendationQuery,
+  RecommendationResult,
   GeoPoint,
   HandoffCategory,
   InjuryRisk,
@@ -109,6 +113,38 @@ export const aiService = {
       return top.data.map((facility, i) => ({ facility, score: 0.8 - i * 0.1, reasons: ['Highly rated', ...(i === 0 ? ['Popular on Matchify'] : [])] }));
     }
     return api.get<FacilityRecommendation[]>('/ai/recommendations', { params: originParams(origin) });
+  },
+
+  /** Registered venues ranked for this player, with filters and a reason for each; plus map places nearby (not bookable). */
+  async recommendVenues(q: RecommendationQuery): Promise<RecommendationResult> {
+    if (!live()) return mockDelay(await demoRecommendations(q), 250);
+    return api.get<RecommendationResult>('/ai/recommendations/venues', {
+      params: {
+        sport: q.sport,
+        city: q.city,
+        area: q.lat === undefined ? q.area : undefined,
+        lat: q.lat,
+        lng: q.lng,
+        radius_km: q.radiusKm,
+        max_price: q.maxPrice,
+        min_rating: q.minRating,
+        amenities: q.amenities?.length ? q.amenities.join(',') : undefined,
+        indoor: q.indoor,
+        time: q.time,
+        include_full: q.includeFull ? 'true' : undefined,
+        page: q.page,
+        page_size: q.pageSize,
+      },
+    });
+  },
+
+  /** Areas to pick as "where I am" (OpenStreetMap localities; featured ones without a search). */
+  async recommendationAreas(search?: string, city?: 'Islamabad' | 'Rawalpindi'): Promise<RecommendationArea[]> {
+    if (!live()) {
+      const words = (search ?? '').toLowerCase().split(/\s+/).filter(Boolean);
+      return mockDelay(demoAreas().filter((a) => (!city || a.city === city) && words.every((w) => a.name.toLowerCase().includes(w))), 100);
+    }
+    return api.get<RecommendationArea[]>('/ai/recommendations/areas', { params: { q: search?.trim() || undefined, city } });
   },
 
   async slotSuggestions(origin?: GeoPoint | null): Promise<SlotSuggestionsResult> {

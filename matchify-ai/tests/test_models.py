@@ -113,6 +113,9 @@ def test_recommendations_blend_similar_players_with_content():
     # A new player gets content and popularity, never an error.
     cold = recommend.rank(art, mine.iloc[0:0], candidates, {}, [], None, 2)
     assert len(cold) == 2
+    # The collaborative part on its own, for the backend's explainable ranking: there only with history.
+    assert 0 < first["cf"] <= 1
+    assert all(r["cf"] is None for r in cold)
 
 
 # ---------------------------------------------------------------- chatbot

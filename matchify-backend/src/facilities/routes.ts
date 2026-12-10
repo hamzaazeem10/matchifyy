@@ -61,7 +61,7 @@ const sorted = (list: StoredFacility[]) => [...list].sort((a, b) => rank(a.verif
  *  - registeredVenue: a person linked them (the table's ground_id), and that venue is still listed;
  *  - possibleVenue: a listed venue within 150 m with a similar name. Evidence for a person to check, not a link.
  */
-function relations(f: StoredFacility, venues: Summary[]) {
+export function relations(f: StoredFacility, venues: Summary[]) {
   const linked = f.groundId ? venues.find((v) => v.id === f.groundId) : undefined;
   if (linked) return { registeredVenue: { id: linked.id, name: linked.name }, possibleVenue: null };
   let best: { id: string; name: string; metres: number } | null = null;

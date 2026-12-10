@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { List, Map as MapIcon, SearchX } from 'lucide-react';
+import { List, Map as MapIcon, SearchX, Sparkles } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -12,6 +12,7 @@ import { FacilityCard } from '@/components/discover/FacilityCard';
 import { LocationPicker } from '@/components/discover/LocationPicker';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useUserLocation } from '@/hooks/useUserLocation';
+import { useAuth } from '@/hooks/useAuth';
 import { DEFAULT_DISCOVER_PAGE_SIZE, discoveryService } from '@/services/discoveryService';
 import type { DiscoverFilterState, DiscoverQuery, DiscoverResult, DiscoverSort } from '@/types';
 
@@ -31,6 +32,7 @@ const SORTS: readonly DiscoverSort[] = ['recommended', 'rating', 'price_asc', 'p
 const sortParam = (v: string | null): DiscoverSort | null => (v && (SORTS as readonly string[]).includes(v) ? (v as DiscoverSort) : null);
 
 export function Discover() {
+  const { user } = useAuth();
   const { location, locating, error: locationError, setLocation, locateDevice } = useUserLocation();
   // List or map; kept in the URL so the back button and shared links keep the view.
   const [params, setParams] = useSearchParams();
@@ -132,6 +134,11 @@ export function Discover() {
           </Link>{' '}
           (not bookable here).
         </p>
+        {(user?.role === 'player' || user?.role === 'team_captain') && (
+          <Link to="/recommendations" className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-text px-4 py-2 text-sm font-semibold text-surface hover:bg-brand hover:text-on-brand">
+            <Sparkles size={15} aria-hidden="true" /> Picked for you
+          </Link>
+        )}
       </div>
 
       <LocationPicker

@@ -60,6 +60,7 @@ const TournamentDetailPage = lazy(() =>
 const AdminUsers = lazy(() => import('@/pages/admin/AdminUsers').then((m) => ({ default: m.AdminUsers })));
 const AdminFacilities = lazy(() => import('@/pages/admin/AdminFacilities').then((m) => ({ default: m.AdminFacilities })));
 const AdminReviews = lazy(() => import('@/pages/admin/AdminReviews').then((m) => ({ default: m.AdminReviews })));
+const Recommendations = lazy(() => import('@/pages/recommendations/Recommendations').then((m) => ({ default: m.Recommendations })));
 const WalletPage = lazy(() => import('@/pages/wallet/WalletPage').then((m) => ({ default: m.WalletPage })));
 const Rivals = lazy(() => import('@/pages/rivals/Rivals').then((m) => ({ default: m.Rivals })));
 const Support = lazy(() => import('@/pages/support/Support').then((m) => ({ default: m.Support })));
@@ -110,6 +111,7 @@ export function AppRoutes() {
               <Route path="/teams/:id" element={<TeamDetailPage />} />
               <Route path="/my-bookings" element={<MyBookings />} />
               <Route path="/rivals" element={<Rivals />} />
+              <Route path="/recommendations" element={<Recommendations />} />
             </Route>
 
             <Route element={<RoleRoute allow={['admin']} />}>

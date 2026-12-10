@@ -106,7 +106,11 @@ def rank(
             reasons.append("your_price")
         if n_hist == 0 and popularity >= 0.5:
             reasons.append("popular")
-        scored.append({"ground_id": gid, "score": round(float(score), 4), "reasons": reasons, "already_played": gid in hist})
+        scored.append({
+            "ground_id": gid, "score": round(float(score), 4), "reasons": reasons, "already_played": gid in hist,
+            # The collaborative part alone (0..1), for the backend's explainable ranking; None when it couldn't apply.
+            "cf": round(float(min(1.0, cf * 3)), 4) if cf_weight else None,
+        })
 
     # Somewhere new first; places they already play are still listed after, as they're good suggestions too.
     scored.sort(key=lambda x: (x["already_played"], -x["score"]))

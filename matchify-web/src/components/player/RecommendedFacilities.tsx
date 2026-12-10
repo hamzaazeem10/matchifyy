@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { ArrowRight } from 'lucide-react';
 import { MapPin, Star } from 'lucide-react';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -10,7 +11,15 @@ import type { DiscoverFacility } from '@/types';
 export function RecommendedFacilities({ facilities, reasons }: { facilities: DiscoverFacility[]; reasons?: Record<string, string[]> }) {
   return (
     <Card>
-      <CardHeader title="Recommended facilities" description={reasons ? 'Picked for you from where players like you book' : 'Top-rated places to play'} />
+      <CardHeader
+        title="Recommended facilities"
+        description={reasons ? 'Picked for you from where players like you book' : 'Top-rated places to play'}
+        action={
+          <Link to="/recommendations" className="inline-flex shrink-0 items-center gap-1 text-sm font-semibold text-brand hover:underline">
+            All picks <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+        }
+      />
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         {facilities.map((f) => (
           <Link

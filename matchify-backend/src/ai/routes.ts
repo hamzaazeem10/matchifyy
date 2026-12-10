@@ -10,6 +10,10 @@ import { llmAvailable, llmStatus } from './llm/index.js';
 import { logEvent } from './notify.js';
 import { demandFor, scoreBookings } from './predictions.js';
 import { recommendFor } from './recommendations.js';
+import { searchAreas } from './areas.js';
+import { nearbyPlaces } from './nearbyPlaces.js';
+import { recommendQuery, recommendVenues } from './recommendEngine.js';
+import { findFacilities, searchQuery } from '../venues/discovery.js';
 import { alternatives, personalSuggestions } from './suggestions.js';
 import { TtlCache } from './cache.js';
 import { knowledgeStore, type KnowledgeStatus } from '../assistant/knowledgeStore.js';
@@ -38,6 +42,49 @@ aiRouter.get('/recommendations', async (req, res) => {
   const recs = (await suggestionCache.get(`${me}|recs|${place(o)}`, () => recommendFor(me, o, 5))) as Awaited<ReturnType<typeof recommendFor>>;
   if (recs.length) await logEvent('recommendation', 'shown', recs.length);
   res.json(recs.map((r) => ({ facility: r.facility, reasons: r.reasons, score: Math.round(r.score * 1000) / 1000 })));
+});
+
+/**
+ * GET /ai/recommendations/venues — registered venues ranked for this player, with filters (sport, area or device
+ * location, radius, budget, rating, amenities, indoor/outdoor, time of day) and a reason for each pick. Beside them,
+ * sports places on the map near the player that aren't on Matchify (never bookable, never scored).
+ */
+aiRouter.get('/recommendations/venues', async (req, res) => {
+  const me = authOf(req).userId;
+  const q = recommendQuery.parse(req.query);
+  const key = `${me}|venues|${JSON.stringify(q)}`;
+  const result = (await suggestionCache.get(key, async () => {
+    const recs = await recommendVenues(me, q);
+    const nearby = recs.location
+      ? await nearbyPlaces(
+          { lat: recs.location.lat, lng: recs.location.lng },
+          { sportId: q.sport, city: q.city, radiusKm: q.radius_km ?? 10, limit: 6, venues: await findFacilities(searchQuery.parse({})) },
+        ).catch(() => null)
+      : null;
+    return { ...recs, nearbyUnlisted: nearby };
+  })) as Awaited<ReturnType<typeof recommendVenues>> & { nearbyUnlisted: Awaited<ReturnType<typeof nearbyPlaces>> | null };
+  if (result.data.length) await logEvent('recommendation', 'shown', result.data.length);
+  res.json({
+    ...result,
+    data: result.data.map((r) => ({
+      facility: r.facility,
+      score: r.score,
+      matchScore: r.matchScore,
+      reasons: r.explanations.map((e) => e.text),
+      explanations: r.explanations,
+      openSlots: r.openSlots,
+      openSlotsInTime: r.openSlotsInTime,
+      ...(r.distanceKm !== null ? { distanceKm: r.distanceKm } : {}),
+    })),
+  });
+});
+
+/** GET /ai/recommendations/areas — OpenStreetMap localities to pick as "where I am" (featured first; ?q= to search). */
+aiRouter.get('/recommendations/areas', (req, res) => {
+  const q = z
+    .object({ q: z.string().max(60).optional(), city: z.enum(['Islamabad', 'Rawalpindi']).optional() })
+    .parse(req.query);
+  res.json(searchAreas(q.q, q.city, 30).map((a) => ({ id: a.id, name: a.name, city: a.city, lat: a.lat, lng: a.lng })));
 });
 
 /** Open slots that fit this player's routine. */
