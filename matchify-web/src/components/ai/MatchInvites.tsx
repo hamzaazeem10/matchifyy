@@ -8,9 +8,8 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/hooks/useToast';
 import { aiService } from '@/services/aiService';
 import { formatDateLabel, formatTimeRange } from '@/utils/formatters';
-import type { MatchDetail, SuggestedPlayersResult } from '@/types';
+import type { MatchCompletion, MatchDetail, SuggestedPlayersResult } from '@/types';
 
-const PART_LABEL = { location: 'Distance', skill: 'Skill', availability: 'Usual time', reliability: 'Reliability' } as const;
 
 /** For the organizer: players who fit this match (skill, distance, usual times, reliability), to invite. */
 export function SuggestedPlayersPanel({ match, onChanged }: { match: MatchDetail; onChanged: (m: MatchDetail) => void }) {
@@ -54,25 +53,41 @@ export function SuggestedPlayersPanel({ match, onChanged }: { match: MatchDetail
         <Skeleton className="h-24" />
       ) : (
         <>
+          {current.result.completion && <CompletionBar c={current.result.completion} />}
           {current.result.players.length === 0 ? (
-            <p className="text-sm text-text-muted">No one else fits right now. Players who play this sport and are free at this time appear here.</p>
+            <p className="text-sm text-text-muted">
+              {current.result.completion?.spotsLeft === 0 ? 'This match is full.' : 'No one else fits right now. Players who play this sport and are free at this time appear here.'}
+            </p>
           ) : (
-            <ul className="flex flex-col divide-y divide-border">
+            <ul className="flex flex-col divide-y divide-border" aria-label="Players to invite">
               {current.result.players.slice(0, 6).map((p) => (
                 <li key={p.userId} className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
                   <div className="min-w-0">
-                    <p className="text-sm text-text">
-                      <Link to={`/players/${p.userId}`} className="hover:text-brand">
+                    <p className="flex flex-wrap items-center gap-x-2 text-sm text-text">
+                      <Link to={`/players/${p.userId}`} className="font-medium hover:text-brand">
                         {p.name}
-                      </Link>{' '}
-                      <span className="text-xs text-text-muted">· {Math.round(p.score * 100)}% match</span>
+                      </Link>
+                      <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand">{p.compatibility ?? Math.round(p.score * 100)}% match</span>
                     </p>
-                    <p className="text-xs text-text-muted">
-                      {(Object.keys(PART_LABEL) as (keyof typeof PART_LABEL)[]).map((k) => `${PART_LABEL[k]} ${Math.round(p.breakdown[k] * 100)}%`).join(' · ')}
-                    </p>
-                    {p.reasons.length > 0 && <p className="text-xs text-text-faint">{p.reasons.join(' · ')}</p>}
+                    <dl className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-text-muted">
+                      <div className="flex gap-1"><dt>Skill</dt><dd className="text-text">{p.skillLevel ?? 'not set'}</dd></div>
+                      <div className="flex gap-1"><dt>Distance</dt><dd className="text-text">{p.distanceKm === null ? 'unknown' : p.distanceKm === 0 ? 'under 1 km' : `about ${p.distanceKm} km`}</dd></div>
+                      <div className="flex gap-1"><dt>Reliability</dt><dd className="text-text">{p.reliability === null ? 'new player' : `${p.reliability}%`}</dd></div>
+                    </dl>
+                    {p.reasons.length > 0 && (
+                      <ul className="mt-1 text-xs text-text-muted">
+                        {p.reasons.map((r) => <li key={r}>✓ {r}</li>)}
+                      </ul>
+                    )}
+                    {p.notes && p.notes.length > 0 && <p className="mt-1 text-xs text-text-faint">{p.notes.join(' · ')}</p>}
                   </div>
-                  <Button size="sm" variant="secondary" icon={<UserPlus size={13} />} disabled={busy !== null || match.spotsLeft === 0} onClick={() => act(p.userId, () => aiService.invite(match.id, p.userId), `${p.name} invited`)}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={<UserPlus size={13} />}
+                    disabled={busy !== null || match.spotsLeft === 0 || current.result?.completion?.canInviteMore === false}
+                    onClick={() => act(p.userId, () => aiService.invite(match.id, p.userId), `${p.name} invited`)}
+                  >
                     Invite
                   </Button>
                 </li>
@@ -105,6 +120,28 @@ export function SuggestedPlayersPanel({ match, onChanged }: { match: MatchDetail
         </>
       )}
     </Card>
+  );
+}
+
+/** How close the booking is to a full team. */
+function CompletionBar({ c }: { c: MatchCompletion }) {
+  const pct = c.maxPlayers ? Math.round((c.players / c.maxPlayers) * 100) : 0;
+  return (
+    <div className="mb-4 rounded-2xl bg-surface-raised p-3" aria-label="Team completion">
+      <div className="flex items-baseline justify-between gap-2 text-sm">
+        <span className="font-semibold text-text">{c.players} of {c.maxPlayers} players</span>
+        <span className="text-xs text-text-muted">{c.spotsLeft === 0 ? 'Full' : `${c.spotsLeft} ${c.spotsLeft === 1 ? 'spot' : 'spots'} left`}</span>
+      </div>
+      <div className="mt-2 h-2 overflow-hidden rounded-full bg-border" role="progressbar" aria-valuemin={0} aria-valuemax={c.maxPlayers} aria-valuenow={c.players} aria-label="Players joined">
+        <div className="h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
+      </div>
+      {(c.pendingInvitations > 0 || c.pendingRequests > 0) && (
+        <p className="mt-2 text-xs text-text-muted">
+          Waiting on {c.pendingInvitations} {c.pendingInvitations === 1 ? 'invitation' : 'invitations'} and {c.pendingRequests} join {c.pendingRequests === 1 ? 'request' : 'requests'}.
+        </p>
+      )}
+      {c.spotsLeft > 0 && !c.canInviteMore && <p className="mt-1 text-xs text-warning">You’ve invited enough people for the spots left. Wait for replies first.</p>}
+    </div>
   );
 }
 

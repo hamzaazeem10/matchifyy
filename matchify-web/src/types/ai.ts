@@ -138,17 +138,33 @@ export interface SuggestedPlayer {
   userId: string;
   name: string;
   skillLevel: string | null;
-  reliability: number;
+  /** 0-100 from recorded attendance; null when the player has no attendance record yet. */
+  reliability: number | null;
+  /** Whole km from the venue (0 = under 1 km); null when unknown. */
   distanceKm: number | null;
   score: number;
+  compatibility?: number;
   breakdown: { location: number; skill: number; availability: number; reliability: number };
   reasons: string[];
+  /** What isn't known about the player (no skill level, area or attendance record). */
+  notes?: string[];
+  playedTogether?: number;
+}
+
+export interface MatchCompletion {
+  maxPlayers: number;
+  players: number;
+  spotsLeft: number;
+  pendingInvitations: number;
+  pendingRequests: number;
+  canInviteMore: boolean;
 }
 
 export interface SuggestedPlayersResult {
   players: SuggestedPlayer[];
   weights: { location: number; skill: number; availability: number; reliability: number };
   spotsLeft?: number;
+  completion?: MatchCompletion;
 }
 
 export interface MatchInvitationView {

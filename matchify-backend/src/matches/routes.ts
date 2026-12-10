@@ -10,6 +10,7 @@ import { parseId } from '../venues/access.js';
 import { describe } from '../bookings/actions.js';
 import { BOOKING_COLUMNS, BOOKING_FROM, settleDueBookings, toBooking, type BookingRow } from '../bookings/view.js';
 import { refreshReliability, LOW_RELIABILITY } from '../people/reliability.js';
+import { clashFor, clashMessage } from './availability.js';
 import { MATCH_SELECT, SKILL_LEVELS, loadMatchRow, matchDetail, toSummary, type MatchRow } from './view.js';
 
 /**
@@ -223,13 +224,8 @@ matchesRouter.post('/:id/requests', requireRole(...PLAYERS), async (req, res) =>
     const { rows: prior } = await db.query<{ request_status: string }>('SELECT request_status FROM join_requests WHERE match_id = $1 AND user_id = $2', [id, me]);
     if (prior[0]?.request_status === 'Rejected') throw conflict('The organizer declined your earlier request for this match.');
     if (m.players_count >= m.max_players) throw conflict('This match is full.');
-    const { rows: clash } = await db.query<{ title: string }>(
-      `SELECT mt.title FROM match_players mp JOIN matches mt ON mt.match_id = mp.match_id JOIN bookings b ON b.booking_id = mt.booking_id JOIN slots s ON s.slot_id = b.slot_id
-        WHERE mp.user_id = $1 AND mp.player_status = 'Active' AND mt.match_status IN ('Open', 'Full') AND mt.match_id <> $2
-          AND s.slot_date = $3 AND s.start_time < $5::time AND s.end_time > $4::time LIMIT 1`,
-      [me, id, m.slot_date, m.start_time, m.end_time],
-    );
-    if (clash[0]) throw conflict(`You’re already playing in ${clash[0].title} at that time.`);
+    const clash = await clashFor(db, me, m);
+    if (clash) throw conflict(clashMessage(clash, 'you'));
 
     const { rows } = await db.query<{ request_id: string }>(
       `INSERT INTO join_requests (match_id, user_id, message, request_status) VALUES ($1, $2, $3, 'Pending')
@@ -274,6 +270,12 @@ matchesRouter.patch('/requests/:requestId', async (req, res) => {
     requireScheduled(m);
     if (status === 'accepted') {
       if (m.players_count >= m.max_players) throw conflict('The match is full. Decline this request, or free up a spot first.');
+      // Re-checked now: the player may have joined another match or booked a court since asking.
+      const clash = await clashFor(db, r.user_id, m);
+      if (clash) {
+        const { rows: who } = await db.query<{ name: string }>(`SELECT first_name AS name FROM users WHERE user_id = $1`, [r.user_id]);
+        throw conflict(`${clashMessage(clash, who[0]?.name ?? 'This player')} Decline the request instead.`);
+      }
       await db.query(
         `INSERT INTO match_players (match_id, user_id, is_captain, player_status) VALUES ($1, $2, false, 'Active')
          ON CONFLICT (match_id, user_id) DO UPDATE SET player_status = 'Active', joined_at = CURRENT_TIMESTAMP`,
@@ -281,6 +283,10 @@ matchesRouter.patch('/requests/:requestId', async (req, res) => {
       );
     }
     await db.query(`UPDATE join_requests SET request_status = $2, responded_at = CURRENT_TIMESTAMP WHERE request_id = $1`, [requestId, status === 'accepted' ? 'Accepted' : 'Rejected']);
+    // Joined through their request: an invitation still waiting for the same player is answered by that.
+    if (status === 'accepted') {
+      await db.query(`UPDATE match_invitations SET status = 'accepted', responded_at = now() WHERE match_id = $1 AND user_id = $2 AND status = 'pending'`, [m.match_id, r.user_id]);
+    }
     await notifyMatch(
       db,
       r.user_id,

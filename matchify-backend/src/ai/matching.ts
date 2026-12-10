@@ -7,6 +7,7 @@ import { parseId } from '../venues/access.js';
 import { describe } from '../bookings/actions.js';
 import { loadMatchRow, matchDetail } from '../matches/view.js';
 import { notifyMatch } from '../matches/routes.js';
+import { clashFor, clashMessage } from '../matches/availability.js';
 import { km } from './suggestions.js';
 import { logEvent, sendOnce } from './notify.js';
 
@@ -15,7 +16,10 @@ import { logEvent, sendOnce } from './notify.js';
  * players who could fill them with a weighted score:
  *   location 0.25 (within 5 km = 1, within 10 km = 0.5, further = 0) · skill 0.30 (same level = 1, one apart = 0.7, two
  *   apart = 0.3) · availability 0.25 (usually plays at that day and hour = 1, otherwise 0.5; busy then = left out) ·
- *   reliability 0.20 (score / 100).
+ *   reliability 0.20 (score / 100, from recorded attendance).
+ * Missing data is never filled in: no attendance record yet, no skill level or no known location each get a neutral
+ * value for ranking and are flagged in `notes`, never turned into a reason. Playing together before (with the organizer
+ * or anyone already in) is shown and breaks ties. Distances are rounded to whole km so a home can't be pinpointed.
  * Only players who play the sport (in their profile or from their bookings), aren't already in or asked, and are free
  * then. The organizer invites from the list; the top matches also get a "match found" notification.
  */
@@ -28,11 +32,20 @@ export interface Candidate {
   userId: string;
   name: string;
   skillLevel: string | null;
-  reliability: number;
+  /** 0-100 from recorded attendance; null for a player with no attendance record yet. */
+  reliability: number | null;
+  /** Whole km from the venue (0 = under 1 km); null when the player's area isn't known. */
   distanceKm: number | null;
   score: number;
+  /** score as a percentage, for display. */
+  compatibility: number;
   breakdown: { location: number; skill: number; availability: number; reliability: number };
+  /** Why they fit, each backed by data. */
   reasons: string[];
+  /** What isn't known about them (shown so a neutral value isn't mistaken for a fact). */
+  notes: string[];
+  /** Past matches played with the organizer or someone already in this match. */
+  playedTogether: number;
 }
 
 export function skillScore(matchLevel: string | null, playerLevel: string | null): number {
@@ -46,7 +59,7 @@ export const locationScore = (d: number | null) => (d === null ? 0.25 : d <= 5 ?
 
 export async function rankCandidates(matchId: string, limit = 10, db: Queryable = pool): Promise<Candidate[]> {
   const { rows } = await db.query<{
-    user_id: string; name: string; skill: string | null; reliability: string | null; habit: boolean;
+    user_id: string; name: string; skill: string | null; rel_score: number; attended: number; no_shows: number; played_together: number; habit: boolean;
     home_lat: number | null; home_lng: number | null; venue_lat: number | null; venue_lng: number | null; match_skill: string | null;
   }>(
     `WITH m AS (
@@ -71,7 +84,13 @@ export async function rankCandidates(matchId: string, limit = 10, db: Queryable 
                          AND s.slot_date >= app_now()::date - 180)
      )
      SELECT u.user_id, concat_ws(' ', u.first_name, u.last_name) AS name, coalesce(pl.sport_skill, u.skill_level) AS skill,
-            u.reliability_score AS reliability, m.skill_level AS match_skill, m.lat AS venue_lat, m.lng AS venue_lng,
+            rb.score AS rel_score, rb.attended, rb.no_shows, m.skill_level AS match_skill,
+            (SELECT count(DISTINCT mx.match_id)::int
+               FROM match_players a JOIN matches mx ON mx.match_id = a.match_id
+               JOIN match_players b2 ON b2.match_id = a.match_id AND b2.player_status = 'Active' AND b2.user_id <> u.user_id
+              WHERE a.user_id = u.user_id AND a.player_status = 'Active' AND mx.match_id <> m.match_id AND mx.match_status <> 'Cancelled'
+                AND (b2.user_id = m.creator_id
+                     OR b2.user_id IN (SELECT cur.user_id FROM match_players cur WHERE cur.match_id = m.match_id AND cur.player_status = 'Active'))) AS played_together, m.lat AS venue_lat, m.lng AS venue_lng,
             coalesce(u.latitude::float, fav.lat) AS home_lat, coalesce(u.longitude::float, fav.lng) AS home_lng,
             EXISTS (SELECT 1 FROM bookings b JOIN slots s ON s.slot_id = b.slot_id
                      WHERE b.user_id = u.user_id AND b.booking_status NOT IN ('Cancelled', 'Rejected')
@@ -80,6 +99,7 @@ export async function rankCandidates(matchId: string, limit = 10, db: Queryable 
        FROM plays pl
        JOIN users u ON u.user_id = pl.user_id
        CROSS JOIN m
+       CROSS JOIN LATERAL reliability_breakdown(u.user_id) rb
        LEFT JOIN LATERAL (
          SELECT g.latitude::float AS lat, g.longitude::float AS lng
            FROM bookings b JOIN slots s ON s.slot_id = b.slot_id JOIN courts c ON c.court_id = s.court_id JOIN grounds g ON g.ground_id = c.ground_id
@@ -100,25 +120,40 @@ export async function rankCandidates(matchId: string, limit = 10, db: Queryable 
                            AND s.slot_date = m.slot_date AND s.start_time < m.end_time AND m.start_time < s.end_time)`,
     [matchId],
   );
-  const scored = rows.map((r) => {
+  const scored = rows.map((r): Candidate => {
     const d = r.venue_lat !== null && r.venue_lng !== null && r.home_lat !== null && r.home_lng !== null ? km({ lat: r.venue_lat, lng: r.venue_lng }, { lat: r.home_lat, lng: r.home_lng }) : null;
-    const reliability = Math.round(Number(r.reliability ?? 80));
+    const marked = r.attended + r.no_shows;
+    const reliability = marked > 0 ? Math.round(Number(r.rel_score)) : null;
     const breakdown = {
       location: locationScore(d),
       skill: skillScore(r.match_skill, r.skill),
       availability: r.habit ? 1 : 0.5,
-      reliability: Math.max(0, Math.min(1, reliability / 100)),
+      // No attendance record yet: the middle of the scale, not the default score a new account starts with.
+      reliability: reliability === null ? 0.5 : Math.max(0, Math.min(1, reliability / 100)),
     };
     const score =
       WEIGHTS.location * breakdown.location + WEIGHTS.skill * breakdown.skill + WEIGHTS.availability * breakdown.availability + WEIGHTS.reliability * breakdown.reliability;
+    const near = d === null ? null : d < 1 ? 0 : Math.round(d);
     const reasons: string[] = [];
-    if (breakdown.skill === 1 && r.match_skill) reasons.push(`${r.skill ?? r.match_skill} level`);
-    if (d !== null && d <= 5) reasons.push(`${d} km away`);
-    if (r.habit) reasons.push('Usually plays at this time');
-    if (reliability >= 85) reasons.push('Very reliable');
-    return { userId: r.user_id, name: r.name, skillLevel: r.skill, reliability, distanceKm: d, score: Math.round(score * 1000) / 1000, breakdown, reasons };
+    const notes: string[] = [];
+    if (r.match_skill && r.skill && breakdown.skill === 1) reasons.push(`Plays at ${r.skill} level, as this match asks`);
+    else if (r.match_skill && r.skill && breakdown.skill >= 0.7) reasons.push(`${r.skill} level, one step from ${r.match_skill}`);
+    if (!r.skill) notes.push('Skill level not set');
+    if (near !== null && near <= 5) reasons.push(near === 0 ? 'Under 1 km from the venue' : `About ${near} km from the venue`);
+    if (near === null) notes.push('Area not known, so distance can’t be worked out');
+    reasons.push('Free at this time: no other booking or match');
+    if (r.habit) reasons.push('Usually plays on this day and time');
+    if (reliability !== null && reliability >= 85) reasons.push(`Reliable: turned up ${r.attended} of ${marked} times`);
+    if (reliability === null) notes.push('New player: no attendance record yet');
+    if (r.played_together > 0) reasons.push(`Has played with you or your players ${r.played_together === 1 ? 'once' : `${r.played_together} times`}`);
+    return {
+      userId: r.user_id, name: r.name, skillLevel: r.skill, reliability, distanceKm: near,
+      score: Math.round(score * 1000) / 1000, compatibility: Math.round(score * 100), breakdown, reasons, notes, playedTogether: r.played_together,
+    };
   });
-  return scored.sort((a, b) => b.score - a.score || b.reliability - a.reliability).slice(0, limit);
+  return scored
+    .sort((a, b) => b.score - a.score || b.playedTogether - a.playedTogether || (b.reliability ?? -1) - (a.reliability ?? -1) || a.name.localeCompare(b.name))
+    .slice(0, limit);
 }
 
 /** Smart notification: tell the best-matched players nearby that a match with open spots needs them. */
@@ -171,10 +206,25 @@ matchInvitationsRouter.get('/:id/suggested-players', async (req, res) => {
   const id = parseId(req.params.id, 'Match');
   const m = await loadMatchRow(id, me);
   if (m.relation !== 'organizer') throw forbidden('Only the organizer sees suggested players.');
-  if (m.lifecycle !== 'scheduled') return void res.json({ players: [], weights: WEIGHTS });
+  const { rows: pend } = await pool.query<{ invites: number; requests: number }>(
+    `SELECT (SELECT count(*)::int FROM match_invitations WHERE match_id = $1 AND status = 'pending') AS invites,
+            (SELECT count(*)::int FROM join_requests WHERE match_id = $1 AND request_status = 'Pending') AS requests`,
+    [id],
+  );
+  const spotsLeft = Math.max(0, m.max_players - m.players_count);
+  // How far the booking is from a full team, so the organizer knows how many more to ask.
+  const completion = {
+    maxPlayers: m.max_players,
+    players: m.players_count,
+    spotsLeft,
+    pendingInvitations: pend[0]!.invites,
+    pendingRequests: pend[0]!.requests,
+    canInviteMore: m.lifecycle === 'scheduled' && spotsLeft > 0 && pend[0]!.invites < spotsLeft * MAX_PENDING_PER_SPOT,
+  };
+  if (m.lifecycle !== 'scheduled' || spotsLeft === 0) return void res.json({ players: [], weights: WEIGHTS, spotsLeft, completion });
   const players = await rankCandidates(id, 10);
   await logEvent('player_suggestions', 'shown', players.length ? 1 : 0);
-  res.json({ players, weights: WEIGHTS, spotsLeft: Math.max(0, m.max_players - m.players_count) });
+  res.json({ players, weights: WEIGHTS, spotsLeft, completion });
 });
 
 matchInvitationsRouter.post('/:id/invitations', async (req, res) => {
@@ -219,13 +269,9 @@ matchInvitationsRouter.patch('/invitations/:invitationId', requireRole(...PLAYER
     }
     if (status === 'accepted') {
       if (m.players_count >= m.max_players) throw conflict('Sorry, the match filled up before you accepted.');
-      const { rows: clash } = await db.query(
-        `SELECT 1 FROM match_players mp JOIN matches mt ON mt.match_id = mp.match_id JOIN bookings b ON b.booking_id = mt.booking_id JOIN slots s ON s.slot_id = b.slot_id
-          WHERE mp.user_id = $1 AND mp.player_status = 'Active' AND mt.match_status IN ('Open', 'Full') AND mt.match_id <> $2
-            AND s.slot_date = $3 AND s.start_time < $5::time AND s.end_time > $4::time LIMIT 1`,
-        [me, m.match_id, m.slot_date, m.start_time, m.end_time],
-      );
-      if (clash.length) throw conflict('You’re already playing in another match at that time.');
+      // Re-checked now against other matches and the player's own bookings, not as it was when invited.
+      const clash = await clashFor(db, me, m);
+      if (clash) throw conflict(clashMessage(clash, 'you'));
       await db.query(
         `INSERT INTO match_players (match_id, user_id, is_captain, player_status) VALUES ($1, $2, false, 'Active')
          ON CONFLICT (match_id, user_id) DO UPDATE SET player_status = 'Active', joined_at = CURRENT_TIMESTAMP`,
