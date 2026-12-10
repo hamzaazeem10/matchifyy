@@ -11,6 +11,8 @@ const VenueMapImpl = lazy(() => load().then((m) => ({ default: m.VenueMap })));
 const FacilityMapImpl = lazy(() => load().then((m) => ({ default: m.FacilityMap })));
 // oxlint-disable-next-line react/only-export-components
 const PinPickerImpl = lazy(() => load().then((m) => ({ default: m.PinPicker })));
+// oxlint-disable-next-line react/only-export-components
+const ExploreMapImpl = lazy(() => load().then((m) => ({ default: m.ExploreMap })));
 
 /** If the map can't load (offline, blocked), show a short note instead of breaking the page. */
 class MapBoundary extends Component<{ children: ReactNode; height: string }, { failed: boolean }> {
@@ -50,6 +52,14 @@ export function FacilityMap(props: ComponentProps<typeof Maps.FacilityMap>) {
   return (
     <Frame height="h-56">
       <FacilityMapImpl {...props} />
+    </Frame>
+  );
+}
+
+export function ExploreMap(props: ComponentProps<typeof Maps.ExploreMap>) {
+  return (
+    <Frame height="h-[32rem]">
+      <ExploreMapImpl {...props} />
     </Frame>
   );
 }

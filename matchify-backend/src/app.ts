@@ -28,6 +28,7 @@ import { statsRouter } from './stats/public.js';
 import { usersRouter } from './users/routes.js';
 import { courtsRouter } from './venues/courts.js';
 import { discoveryRouter } from './venues/discovery.js';
+import { discoveredRouter } from './facilities/routes.js';
 import { facilitiesRouter } from './venues/facilities.js';
 import { slotsRouter } from './venues/slots.js';
 import { walletRouter } from './wallet/routes.js';
@@ -70,6 +71,7 @@ export function createApp() {
   api.use('/courts', courtsRouter);
   api.use('/slots', slotsRouter);
   api.use('/facilities', discoveryRouter);
+  api.use('/discovered-facilities', discoveredRouter); // places found on the map: read-only, never bookable
   api.use('/admin/facilities', adminFacilitiesRouter);
   api.use('/bookings', bookingsRouter);
   api.use('/payments', paymentsRouter);

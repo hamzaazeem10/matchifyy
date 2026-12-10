@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import L from 'leaflet';
 import { Circle, CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
@@ -6,8 +6,10 @@ import 'leaflet/dist/leaflet.css';
 import './maps.css';
 import { formatPKR } from '@/utils/formatters';
 import { formatDistance } from '@/utils/geo';
-import { DEFAULT_CENTER, DEFAULT_ZOOM, MAP_ATTRIBUTION, MAP_TILE_URL, directionsUrl } from '@/utils/mapConfig';
-import type { GeoPoint, MapPin } from '@/types';
+import { DEFAULT_CENTER, DEFAULT_ZOOM, MAP_ATTRIBUTION, directionsUrl, tileUrlFor } from '@/utils/mapConfig';
+import { currentTheme, onThemeChange } from '@/utils/theme';
+import type { DiscoveredPoint, GeoPoint, MapPin } from '@/types';
+import { VERIFICATION } from '@/utils/discovered';
 
 /*
  * Maps (Leaflet). This module is loaded on demand (see LazyMaps.tsx), so the map library only downloads when a
@@ -24,7 +26,10 @@ const pinIcon = (selected = false) =>
   });
 
 function Tiles() {
-  return <TileLayer url={MAP_TILE_URL} attribution={MAP_ATTRIBUTION} />;
+  const [theme, setTheme] = useState(() => currentTheme());
+  useEffect(() => onThemeChange(setTheme), []);
+  // key: a new layer when the theme changes, so Leaflet loads the other style.
+  return <TileLayer key={theme} url={tileUrlFor(theme)} attribution={MAP_ATTRIBUTION} />;
 }
 
 /** Fits the view to the points whenever they change. */
@@ -106,6 +111,70 @@ export function FacilityMap({ point, name }: { point: GeoPoint; name: string }) 
         </Popup>
       </Marker>
     </MapContainer>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Explore: discovered places, and registered venues
+/** Discovered places are hollow circles, coloured by how well they are confirmed (utils/discovered); venues keep their pin. */
+
+interface ExploreMapProps {
+  points: DiscoveredPoint[];
+  /** Registered Matchify venues (owner-listed, approved), drawn as pins. */
+  venues: MapPin[];
+}
+
+/**
+ * Both layers on one map. A discovered place that is already a registered venue (linked, or at the same spot under a
+ * similar name: see the API) is drawn once, as the venue.
+ */
+export function ExploreMap({ points, venues }: ExploreMapProps) {
+  const icon = useMemo(() => pinIcon(), []);
+  const shownVenueIds = new Set(venues.map((v) => v.id));
+  const discovered = points.filter((p) => !(p.sameAsVenueId && shownVenueIds.has(p.sameAsVenueId)));
+  const fit = useMemo(() => [...points.map((p) => ({ lat: p.lat, lng: p.lng })), ...venues], [points, venues]);
+  return (
+    <div role="region" aria-label="Map of sports facilities">
+      <MapContainer center={[DEFAULT_CENTER.lat, DEFAULT_CENTER.lng]} zoom={DEFAULT_ZOOM} scrollWheelZoom className="h-[32rem] w-full rounded-2xl">
+        <Tiles />
+        <FitTo points={fit} />
+        {discovered.map((p) => (
+          <CircleMarker
+            key={p.id}
+            center={[p.lat, p.lng]}
+            radius={7}
+            pathOptions={{ color: VERIFICATION[p.verification].color, weight: 3, fillColor: '#ffffff', fillOpacity: 0.85 }}
+          >
+            <Popup>
+              <div className="matchify-popup">
+                <p className="matchify-popup__title">{p.name}</p>
+                <p className="matchify-popup__meta">{[p.area, p.city].filter(Boolean).join(', ')}</p>
+                {p.sports.length > 0 && <p className="matchify-popup__meta">{p.sports.join(', ')}</p>}
+                <p className="matchify-popup__meta">Discovered place · {VERIFICATION[p.verification].label.toLowerCase()} · booking not confirmed</p>
+                <Link to={`/explore/${p.id}`} className="matchify-popup__link">
+                  View details
+                </Link>
+              </div>
+            </Popup>
+          </CircleMarker>
+        ))}
+        {venues.map((v) => (
+          <Marker key={`venue-${v.id}`} position={[v.lat, v.lng]} icon={icon} title={v.name} alt={v.name} keyboard>
+            <Popup>
+              <div className="matchify-popup">
+                <p className="matchify-popup__title">{v.name}</p>
+                <p className="matchify-popup__meta">
+                  {v.area}, {v.region}
+                </p>
+                <p className="matchify-popup__meta">Matchify venue · bookable</p>
+                <Link to={`/discover/${v.id}`} className="matchify-popup__link">
+                  View courts and times
+                </Link>
+              </div>
+            </Popup>
+          </Marker>
+        ))}
+      </MapContainer>
     </div>
   );
 }

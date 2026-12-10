@@ -10,6 +10,7 @@ import {
   Bell,
   Settings,
   Compass,
+  MapPinned,
   Users,
   Shield,
   Trophy,
@@ -110,7 +111,7 @@ export function getNavSections(role: RoleName): NavSection[] {
       return [{ items: [dashboard] }, staffSection, systemSection];
     case 'player':
     case 'team_captain':
-      return [{ items: [dashboard, { label: 'Discover', path: '/discover', icon: Compass }, { label: 'Matches', path: '/matches', icon: Users }, { label: 'Teams', path: '/teams', icon: Shield }, { label: 'Rivals', path: '/rivals', icon: Swords }, { label: 'Tournaments', path: '/tournaments', icon: Trophy }, { label: 'My bookings', path: '/my-bookings', icon: CalendarCheck }, { label: 'Wallet', path: '/wallet', icon: PiggyBank }] }, systemSection];
+      return [{ items: [dashboard, { label: 'Discover', path: '/discover', icon: Compass }, { label: 'Explore', path: '/explore', icon: MapPinned }, { label: 'Matches', path: '/matches', icon: Users }, { label: 'Teams', path: '/teams', icon: Shield }, { label: 'Rivals', path: '/rivals', icon: Swords }, { label: 'Tournaments', path: '/tournaments', icon: Trophy }, { label: 'My bookings', path: '/my-bookings', icon: CalendarCheck }, { label: 'Wallet', path: '/wallet', icon: PiggyBank }] }, systemSection];
     case 'admin':
       return [{ items: [dashboard] }, adminManageSection, adminInsightsSection, systemSection];
     default:

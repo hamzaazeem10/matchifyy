@@ -2,6 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import { AppLayout } from '@/layouts/AppLayout';
 import { AuthLayout } from '@/layouts/AuthLayout';
+import { VenueLayout } from '@/layouts/PublicLayout';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { ProtectedRoute, RoleRoute } from '@/components/auth/ProtectedRoute';
 import { DashboardRouter } from '@/pages/dashboard/DashboardRouter';
@@ -37,6 +38,8 @@ const Discover = lazy(() => import('@/pages/discover/Discover').then((m) => ({ d
 const FacilityDetail = lazy(() =>
   import('@/pages/discover/FacilityDetail').then((m) => ({ default: m.FacilityDetail }))
 );
+const Explore = lazy(() => import('@/pages/explore/Explore').then((m) => ({ default: m.Explore })));
+const ExploreDetail = lazy(() => import('@/pages/explore/ExploreDetail').then((m) => ({ default: m.ExploreDetail })));
 const BookFlow = lazy(() => import('@/pages/booking/BookFlow').then((m) => ({ default: m.BookFlow })));
 const MyBookings = lazy(() => import('@/pages/booking/MyBookings').then((m) => ({ default: m.MyBookings })));
 const Matches = lazy(() => import('@/pages/matches/Matches').then((m) => ({ default: m.Matches })));
@@ -76,6 +79,15 @@ export function AppRoutes() {
           <Route path="/reset-password" element={<ResetPassword />} />
         </Route>
 
+        {/* Venues are public and read-only for anyone: booking (/book), reviews and accounts stay behind sign-in. */}
+        <Route element={<VenueLayout />}>
+          <Route path="/discover" element={<Discover />} />
+          <Route path="/discover/:id" element={<FacilityDetail />} />
+          {/* Places found on public map data: read-only, never bookable, kept apart from venues. */}
+          <Route path="/explore" element={<Explore />} />
+          <Route path="/explore/:id" element={<ExploreDetail />} />
+        </Route>
+
         <Route element={<ProtectedRoute />}>
           <Route element={<AppLayout />}>
             <Route path="/dashboard" element={<DashboardRouter />} />
@@ -91,8 +103,6 @@ export function AppRoutes() {
             </Route>
 
             <Route element={<RoleRoute allow={['player', 'team_captain']} />}>
-              <Route path="/discover" element={<Discover />} />
-              <Route path="/discover/:id" element={<FacilityDetail />} />
               <Route path="/book/:id" element={<BookFlow />} />
               <Route path="/matches" element={<Matches />} />
               <Route path="/matches/:id" element={<MatchDetailPage />} />

@@ -12,6 +12,7 @@ export * from './payment';
 export * from './analytics';
 export * from './settings';
 export * from './discovery';
+export * from './discovered';
 export * from './match';
 export * from './team';
 export * from './profile';
