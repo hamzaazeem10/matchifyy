@@ -15,6 +15,10 @@ COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
 COPY package.json ./
 COPY db/migrations ./db/migrations
+# The assistant's knowledge base (read at runtime, next to dist/).
+COPY knowledge ./knowledge
+# Discovered sports facilities (read by /api/discovered-facilities until the database has them).
+COPY data/facilities ./data/facilities
 USER node
 EXPOSE 4000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"

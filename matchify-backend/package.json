@@ -13,6 +13,9 @@
     "typecheck": "tsc -p tsconfig.check.json",
     "migrate": "tsx src/cli/migrate.ts",
     "create-admin": "tsx src/cli/create-admin.ts",
+    "knowledge:check": "tsx src/cli/knowledge-check.ts",
+    "facilities:discover": "tsx src/cli/facilities-discover.ts",
+    "facilities:import": "tsx src/cli/facilities-import.ts",
     "test": "vitest run",
     "migrate:prod": "node dist/cli/migrate.js",
     "create-admin:prod": "node dist/cli/create-admin.js"

@@ -28,6 +28,8 @@ jobs:
           cache-dependency-path: matchify-backend/package-lock.json
       - run: npm ci
       - run: npm run typecheck
+      # The assistant's knowledge file: format, sources still in the code, nothing stale. Needs no database or env.
+      - run: npm run knowledge:check
       - run: npm run build
       - run: npm test
         env:
