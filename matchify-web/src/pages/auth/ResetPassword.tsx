@@ -34,7 +34,7 @@ export function ResetPassword() {
         <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-danger-soft text-danger">
           <ShieldAlert size={22} aria-hidden />
         </div>
-        <h1 className="mb-1 text-xl text-text">This reset link is incomplete</h1>
+        <h1 className="page-title mb-1">This reset link is incomplete</h1>
         <p className="mb-6 text-sm text-text-muted">
           Open the link from your email again, or request a new one. Reset links work for 30 minutes.
         </p>
@@ -72,7 +72,7 @@ export function ResetPassword() {
 
   return (
     <div>
-      <h1 className="mb-1 text-xl text-text">{invite ? 'Welcome to Matchify' : 'Set a new password'}</h1>
+      <h1 className="page-title mb-1">{invite ? 'Welcome to Matchify' : 'Set a new password'}</h1>
       <p className="mb-6 text-sm text-text-muted">
         {invite ? 'You’ve been added as facility staff. Choose a password to finish setting up your account.' : "Choose a new password. You'll be signed out on all your other devices."}
       </p>

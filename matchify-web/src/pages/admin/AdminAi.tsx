@@ -265,7 +265,7 @@ export function AdminAi() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl text-text">AI</h1>
+          <h1 className="page-title">AI</h1>
           <p className="mt-1 text-sm text-text-muted">Models learn from Matchify’s own bookings and questions, and only go live when they test at least as well as the current one.</p>
         </div>
         <div className="flex gap-2">

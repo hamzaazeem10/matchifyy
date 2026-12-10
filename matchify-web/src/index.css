@@ -1,36 +1,121 @@
 @import "tailwindcss";
 
+/* Dark mode follows the data-theme attribute on <html> (set by utils/theme.ts), not the OS setting directly. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @theme {
-  /* ---- Color tokens: deep charcoal-navy base + pitch-green accent ---- */
-  --color-ink: #0c1118;
-  --color-surface: #141b26;
-  --color-surface-raised: #1b2432;
-  --color-surface-hover: #212c3d;
-  --color-border: #263141;
-  --color-border-strong: #34405480;
+  /*
+   * ---- Color tokens: "matchday" ----
+   * Chalk-white pitch lines, field-olive ink and a burnt-orange kit colour (the logo's ball).
+   * Light is the default; [data-theme="dark"] below swaps every token, so components never name a theme.
+   * Text tokens are 4.5:1 or better on ink, surface and surface-raised in both themes (WCAG AA).
+   */
+  --color-ink: #efeee7;            /* page background */
+  --color-surface: #ffffff;        /* cards, panels */
+  --color-surface-raised: #f6f5f0; /* inputs, nested blocks */
+  --color-surface-hover: #ebeae1;
+  --color-border: #dfddd2;
+  --color-border-strong: #c9c6b6;
 
-  --color-text: #eef2f6;
-  --color-text-muted: #93a1b3;
-  --color-text-faint: #8090a3; /* 4.5:1 or better on surface and surface-raised (WCAG AA) */
+  --color-text: #0b0d07;
+  --color-text-muted: #474b3d;
+  --color-text-faint: #686c5e;
 
-  --color-brand: #29b673;
-  --color-brand-dim: #1e8c59;
-  --color-brand-soft: #12331f;
+  --color-brand: #b4471e;          /* kit orange */
+  --color-brand-dim: #933a18;      /* pressed / hover */
+  --color-brand-soft: #f7e4da;
+  --color-on-brand: #ffffff;       /* text and icons on brand (and other solid status) fills */
 
-  --color-warning: #e5a53a;
-  --color-warning-soft: #332612;
-  --color-danger: #ee5f5f;
-  --color-danger-soft: #351a1a;
-  --color-info: #4f8dff;
-  --color-info-soft: #16233d;
+  --color-pitch: #50593d;          /* field olive: secondary accent, chips, dark bands */
+  --color-pitch-deep: #1d2114;
+
+  --color-warning: #8a6a1f;
+  --color-warning-soft: #f6eccf;
+  --color-danger: #a51d09;
+  --color-danger-soft: #f8e0da;
+  --color-info: #2d5c9a;
+  --color-info-soft: #e1e9f5;
+
+  /* ---- Shape: rounder than Tailwind's defaults, like a kit badge ---- */
+  --radius-lg: 0.7rem;
+  --radius-xl: 0.95rem;
+  --radius-2xl: 1.4rem;
+  --radius-3xl: 1.75rem;
 
   /* ---- Typography ---- */
-  --font-display: "Manrope Variable", "Inter Variable", system-ui, sans-serif;
-  --font-body: "Inter Variable", system-ui, sans-serif;
+  --font-display: "Oswald Variable", "Archivo Variable", system-ui, sans-serif;
+  --font-body: "Archivo Variable", system-ui, sans-serif;
+}
+
+[data-theme="dark"] {
+  --color-ink: #0b0d07;
+  --color-surface: #14170f;
+  --color-surface-raised: #1c2015;
+  --color-surface-hover: #262b1d;
+  --color-border: #2e3324;
+  --color-border-strong: #454c36;
+
+  --color-text: #f2f1ea;
+  --color-text-muted: #b6b8a8;
+  --color-text-faint: #909383;
+
+  --color-brand: #e2713f;
+  --color-brand-dim: #c75f31;
+  --color-brand-soft: #3a1e10;
+  --color-on-brand: #140b05;
+
+  --color-pitch: #8e9a6c;
+  --color-pitch-deep: #0f120a;
+
+  --color-warning: #d9b66a;
+  --color-warning-soft: #2e2610;
+  --color-danger: #f0715c;
+  --color-danger-soft: #3a1510;
+  --color-info: #7ea8e8;
+  --color-info-soft: #142238;
 }
 
 html {
+  color-scheme: light;
+}
+html[data-theme="dark"] {
   color-scheme: dark;
+}
+
+/* Big condensed sports headline (hero, page titles): uppercase Oswald, tight leading. */
+.display {
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: -0.005em;
+  line-height: 0.95;
+}
+
+/* Inside-page titles: a short kit-orange bar, then a big condensed uppercase title. */
+.page-title {
+  font-family: var(--font-display);
+  font-weight: 700;
+  text-transform: uppercase;
+  font-size: 2rem;
+  line-height: 1;
+  color: var(--color-text);
+}
+.page-title::before {
+  content: '';
+  display: block;
+  width: 2.25rem;
+  height: 4px;
+  margin-bottom: 0.75rem;
+  border-radius: 2px;
+  background: var(--color-brand);
+}
+@media (min-width: 640px) {
+  .page-title { font-size: 2.5rem; }
+}
+
+/* Theme changes fade instead of flashing. */
+html.theme-switching *, html.theme-switching *::before, html.theme-switching *::after {
+  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease, fill 0.25s ease !important;
 }
 
 body {
@@ -45,8 +130,12 @@ body {
 
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--font-display);
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+}
+h1 {
+  text-transform: uppercase;
+  letter-spacing: 0;
 }
 
 /* Tabular numbers for stats and tables */
@@ -111,6 +200,11 @@ input::-webkit-calendar-picker-indicator:focus {
   50% { transform: translateY(-8px); }
 }
 .animate-fade-up { animation: fade-up 0.35s ease-out both; }
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.animate-marquee { animation: marquee 40s linear infinite; }
 .animate-toast-in { animation: toast-in 0.2s ease-out both; }
 .animate-float { animation: float-slow 6s ease-in-out infinite; }
 .animate-shimmer {

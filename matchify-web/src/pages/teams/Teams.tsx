@@ -118,7 +118,7 @@ export function Teams() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl text-text">Teams</h1>
+          <h1 className="page-title">Teams</h1>
           <p className="mt-1 text-sm text-text-muted">{canCreate ? 'Run your own team, or join one.' : 'Find a team to play with. Team captains can create new ones.'}</p>
         </div>
         {canCreate && (

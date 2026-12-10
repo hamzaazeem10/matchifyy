@@ -13,7 +13,7 @@ const blockStyles: Record<SlotStatus, string> = {
   available: 'border-brand/30 bg-brand-soft/70 text-brand hover:border-brand/60 hover:bg-brand-soft',
   booked: 'border-info/30 bg-info-soft text-info hover:border-info/60',
   blocked:
-    'border-border bg-surface-raised text-text-faint hover:border-border-strong bg-[repeating-linear-gradient(135deg,transparent_0_6px,rgba(255,255,255,0.03)_6px_12px)]',
+    'border-border bg-surface-raised text-text-faint hover:border-border-strong bg-[repeating-linear-gradient(135deg,transparent_0_6px,color-mix(in_srgb,var(--color-text)_5%,transparent)_6px_12px)]',
 };
 const labels: Record<SlotStatus, string> = { available: 'Available', booked: 'Booked', blocked: 'Blocked' };
 const icons = { available: CircleCheck, booked: Lock, blocked: Ban } as const;
@@ -202,7 +202,7 @@ export function ScheduleGrid({ date, rows, occupiedByCourt, facilityNameFor, onS
               className="pointer-events-none absolute bottom-0 top-0 z-[5] w-px bg-danger/70"
               style={{ left: 208 + x(now) }}
             >
-              <span className="absolute -left-[18px] top-1 rounded bg-danger px-1.5 py-0.5 text-[10px] font-semibold text-ink">Now</span>
+              <span className="absolute -left-[18px] top-1 rounded bg-danger px-1.5 py-0.5 text-[10px] font-semibold text-on-brand">Now</span>
             </div>
           )}
         </div>

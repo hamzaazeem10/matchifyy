@@ -106,7 +106,7 @@ export function TournamentDetailPage() {
           {t.relation === 'registered' && <Badge tone="brand">Your team is in</Badge>}
           {t.isOrganizer && <Badge>You’re hosting</Badge>}
         </div>
-        <h1 className="mt-3 text-2xl text-text">{t.name}</h1>
+        <h1 className="page-title mt-3">{t.name}</h1>
         <ul className="mt-3 flex flex-col gap-1.5 text-sm text-text-muted">
           <li className="flex items-center gap-2">
             <MapPin size={14} />

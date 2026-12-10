@@ -15,7 +15,7 @@ interface BookingsFiltersProps {
 }
 
 const dateInput =
-  'h-10 w-full rounded-lg border border-border bg-surface-raised px-3 text-sm text-text outline-none focus:border-brand/50 [color-scheme:dark]';
+  'h-10 w-full rounded-lg border border-border bg-surface-raised px-3 text-sm text-text outline-none focus:border-brand/50';
 
 export function BookingsFilters({ filters, onChange, facilities, courts, hasFilters, onClear }: BookingsFiltersProps) {
   const courtsInFacility = filters.facilityId === 'all' ? courts : courts.filter((c) => c.ground_id === filters.facilityId);

@@ -284,7 +284,7 @@ export function Bookings() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl text-text">Bookings</h1>
+        <h1 className="page-title">Bookings</h1>
         <p className="mt-1 text-sm text-text-muted">Review requests, confirm or cancel bookings, and track payments.</p>
       </div>
 
@@ -321,7 +321,7 @@ export function Bookings() {
             title="No bookings yet"
             description="Bookings will appear here when players reserve your courts."
             action={
-              <Link to="/slots" className="inline-flex h-10 items-center rounded-lg bg-brand px-4 text-sm font-semibold text-ink hover:bg-brand-dim">
+              <Link to="/slots" className="inline-flex h-10 items-center rounded-lg bg-brand px-4 text-sm font-semibold text-on-brand hover:bg-brand-dim">
                 Create a slot
               </Link>
             }

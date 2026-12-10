@@ -14,7 +14,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
 
     return (
       <div>
-        <label htmlFor={inputId} className="mb-1.5 block text-sm text-text-muted">
+        <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-text-muted">
           {label}
           {props.required && <span className="text-danger"> *</span>}
         </label>
@@ -22,8 +22,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           ref={ref}
           id={inputId}
           className={[
-            'h-10 w-full rounded-lg border bg-surface-raised px-3 text-sm text-text placeholder:text-text-faint outline-none transition-colors',
-            error ? 'border-danger focus:border-danger' : 'border-border focus:border-brand/50',
+            'h-11 w-full rounded-xl border bg-surface-raised px-3.5 text-sm text-text placeholder:text-text-faint outline-none transition-[border-color,box-shadow]',
+            error ? 'border-danger focus:border-danger focus:ring-4 focus:ring-danger/15' : 'border-border focus:border-brand focus:ring-4 focus:ring-brand/15',
             className,
           ].join(' ')}
           aria-invalid={!!error}

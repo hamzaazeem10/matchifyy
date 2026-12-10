@@ -1,65 +1,96 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, CheckCircle2, MapPin, Users } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, CalendarCheck, MapPin, Users } from 'lucide-react';
+import { HERO_IMAGE, sportImage } from '@/utils/sportImages';
 
+const quick = [
+  { sport: 'Futsal', note: '5-a-side turf' },
+  { sport: 'Cricket', note: 'Nets & box cricket' },
+  { sport: 'Padel', note: 'Glass courts' },
+  { sport: 'Badminton', note: 'Wooden floors' },
+];
+
+/**
+ * Full-bleed match photo in a rounded frame, a big condensed headline and orange pill actions; the sport cards sit on
+ * the bottom edge of the photo. The photo is the same in both themes, so the text on it is always white.
+ */
 export function Hero() {
   return (
-    <section className="relative overflow-hidden">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(41,182,115,0.16),transparent_55%),radial-gradient(ellipse_at_bottom_left,rgba(79,141,255,0.08),transparent_50%)]"
-      />
-      <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-5 py-20 lg:grid-cols-2 lg:py-28">
-        <div className="animate-fade-up">
-          <span className="inline-flex items-center gap-2 rounded-full border border-brand/25 bg-brand-soft px-3 py-1 text-xs font-medium text-brand">
-            <span className="h-1.5 w-1.5 rounded-full bg-brand" /> Indoor sports, simplified
-          </span>
-          <h1 className="mt-5 font-display text-5xl font-extrabold leading-[1.05] tracking-tight text-text sm:text-6xl">
-            Find. Play. <span className="text-brand">Compete.</span>
-          </h1>
-          <p className="mt-5 max-w-lg text-base leading-relaxed text-text-muted sm:text-lg">
-            Discover indoor courts near you, book a slot in seconds, and join matches with players at your level —
-            from futsal to padel, all in one place.
-          </p>
-          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <Link
-              to="/register?role=player"
-              className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-brand px-6 text-sm font-semibold text-ink transition-colors hover:bg-brand-dim"
-            >
-              Find a Game <ArrowRight size={16} />
-            </Link>
-            <Link
-              to="/register?role=ground_owner"
-              className="inline-flex h-12 items-center justify-center rounded-xl border border-border bg-surface px-6 text-sm font-medium text-text transition-colors hover:bg-surface-raised"
-            >
-              List Your Facility
-            </Link>
-          </div>
-          <p className="mt-6 text-xs text-text-faint">Free for players · Built for Pakistan&apos;s indoor sports community</p>
-        </div>
+    <section className="-mt-[76px] px-3 sm:px-5">
+      <div className="relative mx-auto max-w-[1400px] overflow-hidden rounded-b-[28px] rounded-t-[28px] bg-pitch-deep">
+        <img
+          src={HERO_IMAGE}
+          alt=""
+          aria-hidden="true"
+          className="absolute inset-0 h-full w-full object-cover object-[center_40%]"
+          fetchPriority="high"
+        />
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-black/80 via-black/45 to-black/10" />
+        <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-48 bg-gradient-to-t from-black/70 to-transparent" />
 
-        {/* Decorative product preview */}
-        <div className="relative mx-auto hidden h-[420px] w-full max-w-md lg:block" aria-hidden="true">
-          <div className="animate-float absolute left-0 top-4 w-72 rounded-2xl border border-border bg-surface p-5 shadow-2xl">
-            <div className="flex items-center justify-between">
-              <span className="rounded-full bg-warning-soft px-2.5 py-1 text-[11px] font-medium text-warning">Intermediate</span>
-              <span className="text-xs text-text-faint">Today · 8:00 PM</span>
+        <div className="relative mx-auto max-w-6xl px-5 pb-10 pt-36 sm:pt-40 lg:pb-12 lg:pt-44">
+          <div className="animate-fade-up max-w-2xl">
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/12 px-3 py-1.5 text-xs font-medium text-white ring-1 ring-white/25 backdrop-blur">
+              <span className="flex -space-x-1.5" aria-hidden="true">
+                {['futsal', 'cricket', 'padel'].map((s) => (
+                  <img key={s} src={sportImage(s)} alt="" className="h-5 w-5 rounded-full object-cover ring-2 ring-black/40" />
+                ))}
+              </span>
+              Indoor sports in Islamabad &amp; Rawalpindi
+            </span>
+            <h1 className="display mt-6 text-[52px] text-white sm:text-7xl lg:text-[88px]">
+              Find. Play.
+              <br />
+              <span className="text-[#f08a55]">Compete.</span>
+            </h1>
+            <p className="mt-6 max-w-lg text-base leading-relaxed text-white/80 sm:text-lg">
+              Discover indoor courts near you, book a slot in seconds, and join matches with players at your level, from
+              futsal to padel, all in one place.
+            </p>
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+              <Link
+                to="/register?role=player"
+                className="group inline-flex h-13 items-center justify-center gap-3 rounded-full bg-brand py-3.5 pl-7 pr-3 text-sm font-semibold uppercase tracking-wide text-white transition-colors hover:bg-brand-dim"
+              >
+                Find a Game
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-white/20 transition-transform group-hover:translate-x-0.5">
+                  <ArrowRight size={16} aria-hidden="true" />
+                </span>
+              </Link>
+              <Link
+                to="/register?role=ground_owner"
+                className="inline-flex items-center justify-center rounded-full px-7 py-3.5 text-sm font-semibold uppercase tracking-wide text-white ring-1 ring-white/45 transition-colors hover:bg-white hover:text-[#0b0d07]"
+              >
+                List Your Facility
+              </Link>
             </div>
-            <p className="mt-3 font-display text-lg font-bold text-text">Futsal</p>
-            <p className="flex items-center gap-1 text-sm text-text-muted"><MapPin size={13} /> Green Valley Arena, F-7</p>
-            <div className="mt-4 flex items-center justify-between text-xs">
-              <span className="flex items-center gap-1 text-text-muted"><Users size={13} /> 8 / 10 players</span>
-              <span className="font-medium text-warning">2 needed</span>
-            </div>
-            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-border"><div className="h-full w-[80%] rounded-full bg-brand" /></div>
-            <div className="mt-4 rounded-lg bg-brand py-2 text-center text-sm font-semibold text-ink">Join Match</div>
+            <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-xs font-medium text-white/70">
+              <li className="flex items-center gap-1.5"><CalendarCheck size={14} aria-hidden="true" /> Book without a phone call</li>
+              <li className="flex items-center gap-1.5"><Users size={14} aria-hidden="true" /> Players at your level</li>
+              <li className="flex items-center gap-1.5"><MapPin size={14} aria-hidden="true" /> Free for players</li>
+            </ul>
           </div>
 
-          <div className="absolute bottom-6 right-0 w-64 rounded-2xl border border-brand/25 bg-surface-raised p-4 shadow-2xl">
-            <div className="flex items-center gap-2 text-sm font-medium text-text">
-              <CheckCircle2 size={17} className="text-brand" /> Booking confirmed
+          {/* Sport cards on the photo's bottom edge, as in a shop's featured row. */}
+          <div className="mt-14 hidden items-end justify-between gap-6 lg:flex">
+            <p className="display max-w-[10ch] text-2xl text-white">Pick your game tonight</p>
+            <div className="grid grid-cols-4 gap-3">
+              {quick.map((q) => (
+                <a
+                  key={q.sport}
+                  href="#sports"
+                  className="group w-40 overflow-hidden rounded-2xl bg-surface p-2 shadow-lg transition-transform hover:-translate-y-1"
+                >
+                  <div className="relative h-24 overflow-hidden rounded-xl">
+                    <img src={sportImage(q.sport)} alt="" className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                    <span className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-surface text-text">
+                      <ArrowUpRight size={13} aria-hidden="true" />
+                    </span>
+                  </div>
+                  <p className="mt-2 px-1 font-display text-sm font-semibold uppercase text-text">{q.sport}</p>
+                  <p className="px-1 pb-1 text-[11px] text-text-faint">{q.note}</p>
+                </a>
+              ))}
             </div>
-            <p className="mt-2 text-xs text-text-muted">Court 2 · Tomorrow, 9:00 PM</p>
-            <p className="mt-0.5 text-xs text-text-muted">PKR 3,000 · Paid</p>
           </div>
         </div>
       </div>

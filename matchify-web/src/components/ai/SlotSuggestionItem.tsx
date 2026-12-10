@@ -10,7 +10,7 @@ export function SlotSuggestionItem({ s, kind }: { s: SlotSuggestion; kind: 'slot
   return (
     <li className="flex items-start justify-between gap-3 py-3 first:pt-0 last:pb-0">
       <div className="flex min-w-0 items-start gap-3">
-        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-soft text-brand">
+        <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft text-brand">
           <CalendarClock size={15} aria-hidden="true" />
         </span>
         <div className="min-w-0">

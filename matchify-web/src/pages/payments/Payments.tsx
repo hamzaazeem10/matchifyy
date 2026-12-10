@@ -185,7 +185,7 @@ export function Payments() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl text-text">Payments</h1>
+        <h1 className="page-title">Payments</h1>
         <p className="mt-1 text-sm text-text-muted">Track earnings, review transactions and issue refunds.</p>
       </div>
 

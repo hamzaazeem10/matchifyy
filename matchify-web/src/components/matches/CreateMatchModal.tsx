@@ -132,7 +132,7 @@ export function CreateMatchModal({ initialBookingId, onCreated, onClose }: Creat
         <div className="py-4 text-center">
           <p className="text-sm text-text">No bookings to host a match on</p>
           <p className="mt-1 text-xs text-text-muted">A match is played on a court you’ve booked. Book a court first, then come back.</p>
-          <Link to="/discover" className="mt-4 inline-flex h-10 items-center rounded-lg bg-brand px-4 text-sm font-semibold text-ink hover:bg-brand-dim">
+          <Link to="/discover" className="mt-4 inline-flex h-10 items-center rounded-lg bg-brand px-4 text-sm font-semibold text-on-brand hover:bg-brand-dim">
             Find a court
           </Link>
         </div>

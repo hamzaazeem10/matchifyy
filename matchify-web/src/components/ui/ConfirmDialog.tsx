@@ -50,7 +50,7 @@ export function ConfirmDialog({
     >
       <div className="flex items-start gap-3">
         {danger && (
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-danger-soft">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-danger-soft">
             <AlertTriangle size={17} className="text-danger" />
           </span>
         )}

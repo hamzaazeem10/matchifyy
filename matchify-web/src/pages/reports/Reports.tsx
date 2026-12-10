@@ -108,7 +108,7 @@ export function Reports() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl text-text">Reports</h1>
+        <h1 className="page-title">Reports</h1>
         <p className="mt-1 text-sm text-text-muted">
           {isAdmin ? 'Platform-wide reports to download as CSV (for Excel) or PDF.' : 'Reports on your facilities to download as CSV (for Excel) or PDF.'}
         </p>

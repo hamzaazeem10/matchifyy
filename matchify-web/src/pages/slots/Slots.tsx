@@ -12,7 +12,7 @@ export function Slots() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl text-text">Slots</h1>
+          <h1 className="page-title">Slots</h1>
           <p className="mt-1 text-sm text-text-muted">Create and manage the time slots players can book.</p>
         </div>
         <div className="flex flex-wrap gap-2">

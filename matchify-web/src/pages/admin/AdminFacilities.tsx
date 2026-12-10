@@ -109,7 +109,7 @@ export function AdminFacilities() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl text-text">Facilities</h1>
+        <h1 className="page-title">Facilities</h1>
         <p className="mt-1 text-sm text-text-muted">Approve new facilities before players can see or book them.</p>
       </div>
 

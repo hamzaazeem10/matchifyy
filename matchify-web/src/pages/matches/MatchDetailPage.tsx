@@ -104,7 +104,7 @@ export function MatchDetailPage() {
             {status.text}
           </Badge>
         </div>
-        <h1 className="mt-3 text-2xl text-text">{m.title}</h1>
+        <h1 className="page-title mt-3">{m.title}</h1>
         <ul className="mt-3 flex flex-col gap-1.5 text-sm text-text-muted">
           <li className="flex items-center gap-2">
             <CalendarDays size={14} /> {formatDateLabel(m.date)}

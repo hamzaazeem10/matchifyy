@@ -100,7 +100,7 @@ export function Register() {
 
   return (
     <div>
-      <h1 className="mb-1 text-xl text-text">Create your account</h1>
+      <h1 className="page-title mb-1">Create your account</h1>
       <p className="mb-6 text-sm text-text-muted">Join Matchify to find games, courts and players.</p>
 
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">

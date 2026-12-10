@@ -15,7 +15,7 @@ export function Card({ children, padding = 'md', className = '', ...props }: Car
   return (
     <div
       className={[
-        'rounded-2xl border border-border bg-surface',
+        'rounded-3xl border border-border bg-surface shadow-[0_1px_2px_rgba(11,13,7,0.04)]',
         paddingClasses[padding],
         className,
       ].join(' ')}
@@ -36,7 +36,7 @@ export function CardHeader({ title, description, action }: CardHeaderProps) {
   return (
     <div className="mb-5 flex items-start justify-between gap-4">
       <div>
-        <h2 className="text-[15px] text-text">{title}</h2>
+        <h2 className="text-[17px] font-semibold uppercase tracking-[0.02em] text-text">{title}</h2>
         {description && <p className="mt-0.5 text-sm text-text-muted">{description}</p>}
       </div>
       {action}

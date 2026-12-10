@@ -16,7 +16,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
     return (
       <div>
         {label && (
-          <label htmlFor={selectId} className="mb-1.5 block text-sm text-text-muted">
+          <label htmlFor={selectId} className="mb-1.5 block text-sm font-medium text-text-muted">
             {label}
             {props.required && <span className="text-danger"> *</span>}
           </label>
@@ -26,8 +26,8 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             ref={ref}
             id={selectId}
             className={[
-              'h-10 w-full appearance-none rounded-lg border bg-surface-raised px-3 pr-9 text-sm text-text outline-none transition-colors',
-              error ? 'border-danger focus:border-danger' : 'border-border focus:border-brand/50',
+              'h-11 w-full appearance-none rounded-xl border bg-surface-raised px-3.5 pr-9 text-sm text-text outline-none transition-[border-color,box-shadow]',
+              error ? 'border-danger focus:border-danger' : 'border-border focus:border-brand focus:ring-4 focus:ring-brand/15',
               className,
             ].join(' ')}
             aria-invalid={!!error}

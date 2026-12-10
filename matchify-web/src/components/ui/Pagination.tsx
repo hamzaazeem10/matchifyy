@@ -14,7 +14,7 @@ export function Pagination({ page, totalPages, total, pageSize, onPageChange, it
   const from = (page - 1) * pageSize + 1;
   const to = Math.min(page * pageSize, total);
   const button =
-    'flex h-9 items-center gap-1 rounded-lg border border-border px-3 text-sm text-text-muted transition-colors hover:bg-surface-raised hover:text-text disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent';
+    'flex h-9 items-center gap-1 rounded-full border border-border-strong px-4 text-sm font-medium text-text transition-colors hover:border-text hover:bg-text hover:text-surface disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-border-strong disabled:hover:bg-transparent disabled:hover:text-text';
 
   return (
     <nav className="flex flex-col items-center justify-between gap-3 sm:flex-row" aria-label="Pagination">

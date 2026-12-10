@@ -80,7 +80,7 @@ export function BookFlow() {
     <div className="flex flex-col gap-6">
       {step !== 'done' && back}
       <div>
-        <h1 className="text-2xl text-text">Book {facility.name}</h1>
+        <h1 className="page-title">Book {facility.name}</h1>
         <p className="mt-1 text-sm text-text-muted">
           {facility.area}, {facility.region}
         </p>

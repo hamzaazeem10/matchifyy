@@ -36,24 +36,24 @@ export function Drawer({ open, onClose, title, description, children, footer }: 
 
   return createPortal(
     <div className="fixed inset-0 z-[90]">
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
+      <div className="absolute inset-0 bg-[#0b0d07]/60 backdrop-blur-[2px]" onClick={onClose} />
       <aside
         ref={panelRef}
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="animate-fade-up absolute right-0 top-0 flex h-full w-full max-w-md flex-col border-l border-border bg-surface shadow-2xl"
+        className="animate-fade-up absolute bottom-2 right-2 top-2 flex w-[calc(100%-1rem)] max-w-md flex-col overflow-hidden rounded-3xl border border-border bg-surface shadow-2xl"
       >
         <div className="flex items-start justify-between gap-4 border-b border-border p-5">
           <div className="min-w-0">
-            <h2 className="truncate text-[17px] text-text">{title}</h2>
+            <h2 className="truncate text-xl font-semibold uppercase text-text">{title}</h2>
             {description && <p className="mt-1 text-sm text-text-muted">{description}</p>}
           </div>
           <button
             ref={closeRef}
             onClick={onClose}
             aria-label="Close"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted hover:bg-surface-raised hover:text-text"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border text-text-muted hover:border-text hover:text-text"
           >
             <X size={18} />
           </button>

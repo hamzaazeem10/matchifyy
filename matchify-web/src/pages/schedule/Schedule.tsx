@@ -20,7 +20,7 @@ export function Schedule() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl text-text">Schedule</h1>
+          <h1 className="page-title">Schedule</h1>
           <p className="mt-1 text-sm text-text-muted">
             Every court for <span className="text-text">{formatDateLabel(m.date)}</span>.{' '}
             {canEdit ? 'Select a slot to manage it, or an empty hour to add one.' : 'Select a slot to see it, block it or open its booking.'}

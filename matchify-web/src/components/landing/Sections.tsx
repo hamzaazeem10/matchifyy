@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Building2, CalendarCheck, MapPin, Search, Shield, Star, Trophy, Users, Zap } from 'lucide-react';
-import type { LucideIcon } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, MapPin, Star } from 'lucide-react';
+import { Logo } from '@/components/ui/Logo';
 import { Reveal } from '@/components/landing/Reveal';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useCountUp } from '@/hooks/useCountUp';
@@ -10,43 +10,78 @@ import { discoveryService } from '@/services/discoveryService';
 import { statsService } from '@/services/statsService';
 import type { PublicStats } from '@/services/statsService';
 import { formatPKR } from '@/utils/formatters';
+import { ACTION_IMAGE, sportImage } from '@/utils/sportImages';
 import type { DiscoverFacility } from '@/types';
 
-function SectionHeading({ eyebrow, title, subtitle }: { eyebrow: string; title: string; subtitle?: string }) {
+/** Left-aligned section title: a small orange kicker, then a big condensed headline. */
+function SectionHeading({ eyebrow, title, subtitle, action, invert }: { eyebrow: string; title: string; subtitle?: string; action?: React.ReactNode; invert?: boolean }) {
   return (
-    <div className="mx-auto mb-12 max-w-2xl text-center">
-      <p className="text-xs font-semibold uppercase tracking-wider text-brand">{eyebrow}</p>
-      <h2 className="mt-2 text-3xl text-text sm:text-4xl">{title}</h2>
-      {subtitle && <p className="mt-3 text-text-muted">{subtitle}</p>}
+    <div className="mb-10 flex flex-col justify-between gap-5 md:flex-row md:items-end">
+      <div className="max-w-2xl">
+        <p className={['flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em]', invert ? 'text-[#f08a55]' : 'text-brand'].join(' ')}>
+          <span aria-hidden="true" className="h-px w-8 bg-current" />
+          {eyebrow}
+        </p>
+        <h2 className={['display mt-3 text-4xl sm:text-5xl', invert ? 'text-white' : 'text-text'].join(' ')}>{title}</h2>
+        {subtitle && <p className={['mt-4 max-w-xl', invert ? 'text-white/70' : 'text-text-muted'].join(' ')}>{subtitle}</p>}
+      </div>
+      {action}
     </div>
   );
 }
 
-const features: { icon: LucideIcon; title: string; body: string }[] = [
-  { icon: Search, title: 'Find facilities', body: 'Browse indoor venues by sport, price and rating, with live availability.' },
-  { icon: CalendarCheck, title: 'Book courts', body: 'Pick a court and time slot and lock it in without a single phone call.' },
-  { icon: Zap, title: 'Join matches', body: 'Short a player? Join open matches that fit your skill level and schedule.' },
-  { icon: Users, title: 'Find players', body: 'Get matched with players near you who play at your level.' },
-  { icon: Users, title: 'Create teams', body: 'Build your squad, invite members and manage your roster as captain.' },
-  { icon: Trophy, title: 'Compete in tournaments', body: 'Register your team, follow brackets and track standings.' },
+const ticker = ['Futsal', 'Cricket', 'Padel', 'Badminton', 'Basketball', 'Table Tennis', 'Squash', 'Tournaments', 'Open matches'];
+
+/** A slow-moving strip of sports between the hero and the page (still when reduced motion is on). */
+export function SportsTicker() {
+  const row = [...ticker, ...ticker];
+  return (
+    <div className="overflow-hidden border-y border-border bg-surface py-4" aria-hidden="true">
+      <div className="animate-marquee flex w-max gap-10 whitespace-nowrap">
+        {row.map((t, i) => (
+          <span key={i} className="flex items-center gap-10 font-display text-2xl font-semibold uppercase text-text">
+            {t}
+            <span className="h-2.5 w-2.5 rotate-45 bg-brand" />
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+const features = [
+  { title: 'Find facilities', body: 'Browse indoor venues by sport, price and rating, with live availability.' },
+  { title: 'Book courts', body: 'Pick a court and a time and lock it in without a single phone call.' },
+  { title: 'Join matches', body: 'Short a player? Join open matches that fit your level and your evening.' },
+  { title: 'Find players', body: 'Get matched with players near you who play at your level.' },
+  { title: 'Create teams', body: 'Build your squad, invite members and run the roster as captain.' },
+  { title: 'Compete in tournaments', body: 'Register your team, follow the bracket and track the standings.' },
 ];
 
 export function Features() {
   return (
-    <section id="features" className="mx-auto max-w-6xl scroll-mt-20 px-5 py-20">
-      <SectionHeading eyebrow="Features" title="Everything you need to play" subtitle="One platform for players, captains and facility owners." />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {features.map((f, i) => (
-          <Reveal key={f.title} delayMs={i * 60}>
-            <div className="h-full rounded-2xl border border-border bg-surface p-6 transition-colors hover:border-brand/30">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-soft">
-                <f.icon size={20} className="text-brand" />
-              </span>
-              <h3 className="mt-4 text-base text-text">{f.title}</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-text-muted">{f.body}</p>
+    <section id="features" className="mx-auto max-w-6xl scroll-mt-24 px-5 py-24">
+      <div className="grid gap-12 lg:grid-cols-[0.9fr_1.1fr]">
+        <div>
+          <SectionHeading eyebrow="Features" title="Everything you need to play" subtitle="One platform for players, captains and facility owners, from the first search to the final whistle." />
+          <div className="relative hidden aspect-[4/5] overflow-hidden rounded-[28px] lg:block">
+            <img src={sportImage('badminton')} alt="" loading="lazy" className="h-full w-full object-cover" />
+            <div className="absolute bottom-4 left-4 right-4 rounded-2xl bg-surface/95 p-4 backdrop-blur">
+              <p className="text-xs font-semibold uppercase tracking-wider text-text-faint">Tonight, 8:00 PM</p>
+              <p className="mt-1 font-display text-lg font-semibold uppercase text-text">Badminton · Court 2</p>
+              <p className="mt-0.5 text-sm text-text-muted">Booked and paid from the wallet</p>
             </div>
-          </Reveal>
-        ))}
+          </div>
+        </div>
+        <ol className="grid content-start gap-px overflow-hidden rounded-[28px] border border-border bg-border sm:grid-cols-2">
+          {features.map((f, i) => (
+            <li key={f.title} className="group bg-surface p-7 transition-colors hover:bg-surface-raised">
+              <span className="font-display text-5xl font-bold text-border-strong transition-colors group-hover:text-brand">{String(i + 1).padStart(2, '0')}</span>
+              <h3 className="mt-5 text-lg font-semibold uppercase text-text">{f.title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-text-muted">{f.body}</p>
+            </li>
+          ))}
+        </ol>
       </div>
     </section>
   );
@@ -54,25 +89,38 @@ export function Features() {
 
 const steps = [
   { n: '01', title: 'Discover', body: 'Search nearby facilities and compare courts, prices and ratings.' },
-  { n: '02', title: 'Book', body: 'Choose a slot, review the price and confirm your booking.' },
-  { n: '03', title: 'Play', body: 'Show up, play, then rate the facility and the players you met.' },
+  { n: '02', title: 'Book', body: 'Choose a slot, check the price and confirm your booking.' },
+  { n: '03', title: 'Play', body: 'Show up and play, then rate the facility and the players you met.' },
 ];
 
+/** The dark "pitch" band: the same in both themes. */
 export function HowItWorks() {
   return (
-    <section id="how-it-works" className="scroll-mt-20 border-y border-border bg-surface/50 py-20">
-      <div className="mx-auto max-w-6xl px-5">
-        <SectionHeading eyebrow="How it works" title="From search to kick-off in three steps" />
-        <div className="grid gap-6 md:grid-cols-3">
-          {steps.map((s, i) => (
-            <Reveal key={s.n} delayMs={i * 100}>
-              <div className="rounded-2xl border border-border bg-surface p-6">
-                <span className="font-display text-4xl font-extrabold text-brand/30">{s.n}</span>
-                <h3 className="mt-2 text-lg text-text">{s.title}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-text-muted">{s.body}</p>
-              </div>
-            </Reveal>
-          ))}
+    <section id="how-it-works" className="scroll-mt-24 px-3 sm:px-5">
+      <div className="relative mx-auto max-w-[1400px] overflow-hidden rounded-[28px] bg-[#14170f] py-24">
+        {/* pitch markings */}
+        <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.07]" preserveAspectRatio="none" viewBox="0 0 1000 400">
+          <g fill="none" stroke="#fff" strokeWidth="2">
+            <rect x="20" y="20" width="960" height="360" />
+            <line x1="500" y1="20" x2="500" y2="380" />
+            <circle cx="500" cy="200" r="70" />
+            <rect x="20" y="110" width="110" height="180" />
+            <rect x="870" y="110" width="110" height="180" />
+          </g>
+        </svg>
+        <div className="relative mx-auto max-w-6xl px-5">
+          <SectionHeading invert eyebrow="How it works" title="From search to kick-off in three steps" />
+          <div className="grid gap-5 md:grid-cols-3">
+            {steps.map((s, i) => (
+              <Reveal key={s.n} delayMs={i * 100}>
+                <div className="h-full rounded-3xl border border-white/10 bg-white/[0.04] p-7">
+                  <span className="display text-7xl text-transparent [-webkit-text-stroke:1.5px_#f08a55]">{s.n}</span>
+                  <h3 className="mt-4 text-2xl font-semibold uppercase text-white">{s.title}</h3>
+                  <p className="mt-2 text-sm leading-relaxed text-white/65">{s.body}</p>
+                </div>
+              </Reveal>
+            ))}
+          </div>
         </div>
       </div>
     </section>
@@ -90,15 +138,29 @@ const sports = [
 
 export function PopularSports() {
   return (
-    <section id="sports" className="mx-auto max-w-6xl scroll-mt-20 px-5 py-20">
-      <SectionHeading eyebrow="Popular sports" title="Whatever you play, we've got a court" />
+    <section id="sports" className="mx-auto max-w-6xl scroll-mt-24 px-5 py-24">
+      <SectionHeading
+        eyebrow="Popular sports"
+        title="Whatever you play, we've got a court"
+        action={
+          <Link to="/register?role=player" className="inline-flex h-11 items-center gap-2 self-start rounded-full border border-text px-5 text-sm font-semibold uppercase tracking-wide text-text transition-colors hover:bg-text hover:text-surface md:self-auto">
+            Browse courts <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        }
+      />
       <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
         {sports.map((s, i) => (
           <Reveal key={s.name} delayMs={i * 50}>
-            <div className="group relative overflow-hidden rounded-2xl border border-border bg-gradient-to-br from-surface-raised to-surface p-6 transition-colors hover:border-brand/30">
-              <div aria-hidden="true" className="absolute -right-4 -top-4 h-20 w-20 rounded-full bg-brand/10 transition-transform duration-500 group-hover:scale-125" />
-              <h3 className="relative text-lg text-text">{s.name}</h3>
-              <p className="relative mt-1 text-sm text-text-muted">{s.blurb}</p>
+            <div className="group relative aspect-[4/3] overflow-hidden rounded-3xl bg-pitch-deep">
+              <img src={sportImage(s.name)} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
+              <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
+              <span aria-hidden="true" className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white text-[#0b0d07] transition-transform group-hover:rotate-45">
+                <ArrowUpRight size={16} />
+              </span>
+              <div className="absolute bottom-0 left-0 p-5">
+                <h3 className="display text-2xl text-white sm:text-3xl">{s.name}</h3>
+                <p className="mt-1 text-sm text-white/75">{s.blurb}</p>
+              </div>
             </div>
           </Reveal>
         ))}
@@ -124,31 +186,37 @@ export function FeaturedFacilities() {
 
   if (facilities && facilities.length === 0) return null;
   return (
-    <section id="facilities" className="scroll-mt-20 border-y border-border bg-surface/50 py-20">
+    <section id="facilities" className="scroll-mt-24 bg-surface py-24">
       <div className="mx-auto max-w-6xl px-5">
-        <SectionHeading eyebrow="Featured facilities" title="Top-rated places to play" />
+        <SectionHeading eyebrow="Featured facilities" title="Top-rated places to play" subtitle="Rated by players who booked and played there." />
         <div className="grid gap-5 md:grid-cols-3">
           {facilities === null
-            ? [0, 1, 2].map((i) => <Skeleton key={i} className="h-64" />)
+            ? [0, 1, 2].map((i) => <Skeleton key={i} className="h-80 rounded-3xl" />)
             : facilities.map((f, i) => (
                 <Reveal key={f.id} delayMs={i * 80}>
-                  <article className="overflow-hidden rounded-2xl border border-border bg-surface transition-colors hover:border-brand/30">
-                    <div className="flex h-32 items-end bg-gradient-to-br from-brand/25 via-surface-hover to-surface-raised p-4">
-                      <span className="flex items-center gap-1 rounded-full bg-ink/60 px-2.5 py-1 text-xs text-warning">
-                        <Star size={12} fill="currentColor" aria-hidden="true" />
+                  <article className="group overflow-hidden rounded-3xl border border-border bg-ink p-2 transition-shadow hover:shadow-[0_18px_40px_-20px_rgba(11,13,7,0.45)]">
+                    <div className="relative h-44 overflow-hidden rounded-[20px]">
+                      <img src={sportImage(f.sports[0]?.name)} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
+                      <span className="absolute left-3 top-3 flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-[#0b0d07]">
+                        <Star size={12} fill="#c9952b" stroke="#c9952b" aria-hidden="true" />
                         {f.reviewsCount > 0 ? `${f.rating.toFixed(1)} (${f.reviewsCount})` : 'New'}
                       </span>
                     </div>
-                    <div className="p-5">
-                      <h3 className="text-base text-text">{f.name}</h3>
+                    <div className="px-3 pb-3 pt-4">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-brand">{f.sports.map((s) => s.name).join(' · ')}</p>
+                      <h3 className="mt-1.5 font-display text-xl font-semibold uppercase text-text">{f.name}</h3>
                       <p className="mt-1 flex items-center gap-1 text-sm text-text-muted">
                         <MapPin size={13} aria-hidden="true" /> {f.area}, {f.region}
                       </p>
-                      <p className="mt-3 text-sm text-text-muted">{f.sports.map((s) => s.name).join(' · ')}</p>
-                      <p className="mt-3 text-sm">
-                        From <span className="font-semibold text-text">{formatPKR(f.startingPricePerHour)}</span>
-                        <span className="text-text-faint"> / hr</span>
-                      </p>
+                      <div className="mt-4 flex items-center justify-between border-t border-border pt-4">
+                        <p className="text-sm text-text-muted">
+                          From <span className="font-display text-lg font-semibold text-text">{formatPKR(f.startingPricePerHour)}</span>
+                          <span className="text-text-faint"> / hr</span>
+                        </p>
+                        <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-brand text-on-brand">
+                          <ArrowUpRight size={16} />
+                        </span>
+                      </div>
                     </div>
                   </article>
                 </Reveal>
@@ -163,11 +231,9 @@ function Counter({ target, label }: { target: number; label: string }) {
   const { ref, inView } = useInView<HTMLDivElement>(0.4);
   const value = useCountUp(target, inView, 1200);
   return (
-    <div ref={ref} className="text-center">
-      <p className="font-display text-4xl font-extrabold tabular-nums text-text sm:text-5xl">
-        {value.toLocaleString('en-PK')}
-      </p>
-      <p className="mt-1 text-sm text-text-muted">{label}</p>
+    <div ref={ref} className="border-l-2 border-brand pl-5">
+      <p className="display text-5xl tabular-nums text-text sm:text-6xl">{value.toLocaleString('en-PK')}</p>
+      <p className="mt-2 text-sm font-medium uppercase tracking-wider text-text-muted">{label}</p>
     </div>
   );
 }
@@ -195,8 +261,8 @@ export function Stats() {
     : [];
   if (items.length < 2) return null;
   return (
-    <section className="mx-auto max-w-6xl px-5 py-20" aria-label="Matchify in numbers">
-      <div className={['grid grid-cols-2 gap-8', items.length === 4 ? 'md:grid-cols-4' : 'md:grid-cols-3'].join(' ')}>
+    <section className="mx-auto max-w-6xl px-5 py-24" aria-label="Matchify in numbers">
+      <div className={['grid grid-cols-2 gap-10', items.length === 4 ? 'md:grid-cols-4' : 'md:grid-cols-3'].join(' ')}>
         {items.map((i) => (
           <Counter key={i.label} target={i.target} label={i.label} />
         ))}
@@ -205,29 +271,30 @@ export function Stats() {
   );
 }
 
-const audiences: { icon: LucideIcon; title: string; points: string[] }[] = [
-  { icon: Users, title: 'Players', points: ['Book a court in a minute, pay by wallet, bank transfer or at the venue', 'Join open matches near you, or open your own booking to others', 'Suggestions at the times and places you usually play'] },
-  { icon: Shield, title: 'Team captains', points: ['Build a squad and invite players', 'Enter tournaments and leagues', 'Track rivalries and arrange rematches'] },
-  { icon: Building2, title: 'Facility owners', points: ['Courts, slots and peak pricing in one schedule', 'Bookings, payments and attendance with front-desk staff', 'No-show alerts and a demand forecast for the week ahead'] },
+const audiences: { title: string; sport: string; points: string[] }[] = [
+  { title: 'Players', sport: 'futsal', points: ['Book a court in a minute, pay by wallet, bank transfer or at the venue', 'Join open matches near you, or open your own booking to others', 'Suggestions at the times and places you usually play'] },
+  { title: 'Team captains', sport: 'cricket', points: ['Build a squad and invite players', 'Enter tournaments and leagues', 'Track rivalries and arrange rematches'] },
+  { title: 'Facility owners', sport: 'basketball', points: ['Courts, slots and peak pricing in one schedule', 'Bookings, payments and attendance with front-desk staff', 'No-show alerts and a demand forecast for the week ahead'] },
 ];
 
 export function Audiences() {
   return (
-    <section className="border-y border-border bg-surface/50 py-20">
+    <section className="bg-surface py-24">
       <div className="mx-auto max-w-6xl px-5">
         <SectionHeading eyebrow="Built for everyone on the court" title="One place for players, captains and owners" />
         <div className="grid gap-5 md:grid-cols-3">
           {audiences.map((a, i) => (
             <Reveal key={a.title} delayMs={i * 80}>
-              <div className="h-full rounded-2xl border border-border bg-surface p-6">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-soft text-brand">
-                  <a.icon size={18} aria-hidden="true" />
-                </span>
-                <h3 className="mt-4 text-base text-text">{a.title}</h3>
-                <ul className="mt-3 flex flex-col gap-2 text-sm text-text-muted">
+              <div className="h-full overflow-hidden rounded-3xl border border-border bg-ink">
+                <div className="relative h-36">
+                  <img src={sportImage(a.sport)} alt="" loading="lazy" className="h-full w-full object-cover" />
+                  <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black/70 to-transparent" />
+                  <h3 className="display absolute bottom-4 left-5 text-3xl text-white">{a.title}</h3>
+                </div>
+                <ul className="flex flex-col gap-3 p-6 text-sm text-text-muted">
                   {a.points.map((p) => (
-                    <li key={p} className="flex gap-2">
-                      <span aria-hidden="true" className="mt-2 h-1 w-1 shrink-0 rounded-full bg-brand" />
+                    <li key={p} className="flex gap-3">
+                      <span aria-hidden="true" className="mt-1.5 h-2 w-2 shrink-0 rotate-45 bg-brand" />
                       {p}
                     </li>
                   ))}
@@ -243,17 +310,23 @@ export function Audiences() {
 
 export function FinalCta() {
   return (
-    <section className="mx-auto max-w-6xl px-5 py-20">
-      <div className="relative overflow-hidden rounded-3xl border border-brand/20 bg-gradient-to-br from-brand-soft to-surface p-10 text-center sm:p-14">
-        <h2 className="text-3xl text-text sm:text-4xl">Your next game starts here.</h2>
-        <p className="mx-auto mt-3 max-w-md text-text-muted">Create a free account and book your first court in minutes.</p>
-        <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-          <Link to="/register?role=player" className="inline-flex h-12 items-center justify-center rounded-xl bg-brand px-6 text-sm font-semibold text-ink hover:bg-brand-dim">
-            Find a Game
-          </Link>
-          <Link to="/register?role=ground_owner" className="inline-flex h-12 items-center justify-center rounded-xl border border-border bg-surface px-6 text-sm text-text hover:bg-surface-raised">
-            List Your Facility
-          </Link>
+    <section className="px-3 py-24 sm:px-5">
+      <div className="relative mx-auto grid max-w-6xl overflow-hidden rounded-[28px] bg-[#b4471e] md:grid-cols-[1.2fr_0.8fr]">
+        <div className="relative z-10 p-10 sm:p-14">
+          <h2 className="display text-5xl text-white sm:text-6xl">Your next game starts here.</h2>
+          <p className="mt-4 max-w-md text-white/85">Create a free account and book your first court in minutes.</p>
+          <div className="mt-8 flex flex-col gap-3 sm:flex-row">
+            <Link to="/register?role=player" className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-white px-7 text-sm font-semibold uppercase tracking-wide text-[#0b0d07] hover:bg-[#0b0d07] hover:text-white">
+              Find a Game <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+            <Link to="/register?role=ground_owner" className="inline-flex h-12 items-center justify-center rounded-full px-7 text-sm font-semibold uppercase tracking-wide text-white ring-1 ring-white/60 hover:bg-white/10">
+              List Your Facility
+            </Link>
+          </div>
+        </div>
+        <div className="relative hidden min-h-[320px] md:block">
+          <img src={ACTION_IMAGE} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+          <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-[#b4471e] via-[#b4471e]/20 to-transparent" />
         </div>
       </div>
     </section>
@@ -262,20 +335,16 @@ export function FinalCta() {
 
 export function LandingFooter() {
   return (
-    <footer className="border-t border-border">
-      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-5 py-8 sm:flex-row">
-        <div className="flex items-center gap-2.5">
-          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand text-[13px] font-bold text-ink">M</span>
-          <span className="font-display text-[15px] font-bold text-text">Matchify</span>
-          <span className="text-xs text-text-faint">· Find. Play. Compete.</span>
-        </div>
-        <nav className="flex gap-5 text-sm text-text-muted" aria-label="Footer">
-          <a href="#features" className="hover:text-text">Features</a>
-          <a href="#facilities" className="hover:text-text">Facilities</a>
-          <Link to="/login" className="hover:text-text">Sign in</Link>
-          <Link to="/register" className="hover:text-text">Register</Link>
+    <footer className="border-t border-border bg-surface">
+      <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-6 px-5 py-10 sm:flex-row">
+        <Logo size={30} tagline />
+        <nav className="flex flex-wrap justify-center gap-6 text-sm font-medium text-text-muted" aria-label="Footer">
+          <a href="#features" className="hover:text-brand">Features</a>
+          <a href="#facilities" className="hover:text-brand">Facilities</a>
+          <Link to="/login" className="hover:text-brand">Sign in</Link>
+          <Link to="/register" className="hover:text-brand">Register</Link>
         </nav>
-        <p className="text-xs text-text-faint">© 2026 Matchify. All rights reserved.</p>
+        <p className="text-xs text-text-faint">© 2026 Matchify. Photos: Unsplash.</p>
       </div>
     </footer>
   );

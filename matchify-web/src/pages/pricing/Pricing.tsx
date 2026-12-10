@@ -120,7 +120,7 @@ export function Pricing() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl text-text">Pricing</h1>
+          <h1 className="page-title">Pricing</h1>
           <p className="mt-1 max-w-2xl text-sm text-text-muted">
             Peak and off-peak prices. A rule changes the price of slots that start in its hours, on its days — for the whole facility or one court.
             Booked slots never change.

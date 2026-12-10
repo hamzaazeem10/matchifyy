@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { Logo } from '@/components/ui/Logo';
 import { ChevronsLeft, ChevronsRight } from 'lucide-react';
 import { NavSections } from '@/components/layout/NavSections';
 import { useAuth } from '@/hooks/useAuth';
@@ -27,14 +28,8 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
         className={['flex h-16 items-center gap-2.5', collapsed ? 'justify-center' : 'px-5'].join(' ')}
         aria-label={collapsed ? 'Matchify dashboard' : undefined}
       >
-        <span aria-hidden="true" className="flex h-7 w-7 items-center justify-center rounded-md bg-brand text-[13px] font-bold text-ink">
-          M
-        </span>
-        {!collapsed && (
-          <span className="font-display text-[15px] font-bold tracking-tight text-text">
-            Matchify<span className="sr-only"> dashboard</span>
-          </span>
-        )}
+        <Logo compact={collapsed} size={collapsed ? 32 : 30} />
+        {!collapsed && <span className="sr-only"> dashboard</span>}
       </Link>
 
       <nav className="flex-1 overflow-y-auto px-3 py-2" aria-label="Main navigation">

@@ -16,7 +16,7 @@ export function NavSections({ sections, collapsed = false, onNavigate }: NavSect
             (collapsed ? (
               <div className="mx-3 my-1 h-px bg-border" aria-hidden="true" />
             ) : (
-              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-text-faint">
+              <p className="px-3 pb-1 font-display text-[11.5px] font-semibold uppercase tracking-[0.16em] text-text-faint">
                 {section.title}
               </p>
             ))}
@@ -31,10 +31,10 @@ export function NavSections({ sections, collapsed = false, onNavigate }: NavSect
                 aria-label={collapsed ? item.label : undefined}
                 className={({ isActive }) =>
                   [
-                    'group flex h-9 items-center rounded-lg text-sm transition-colors',
+                    'group flex h-10 items-center rounded-full text-sm transition-colors',
                     collapsed ? 'justify-center px-0' : 'gap-3 px-3',
                     isActive
-                      ? 'bg-brand-soft font-medium text-brand'
+                      ? 'bg-text font-semibold text-surface'
                       : 'text-text-muted hover:bg-surface-raised hover:text-text',
                   ].join(' ')
                 }

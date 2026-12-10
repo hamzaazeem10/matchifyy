@@ -43,7 +43,7 @@ export function SlotDayLayout({ manager: m, children }: SlotDayLayoutProps) {
         title="Add a court first"
         description="Slots belong to courts. Add a court to one of your facilities, then come back to create its schedule."
         action={
-          <Link to="/courts" className="inline-flex h-10 items-center rounded-lg bg-brand px-4 text-sm font-semibold text-ink hover:bg-brand-dim">
+          <Link to="/courts" className="inline-flex h-10 items-center rounded-lg bg-brand px-4 text-sm font-semibold text-on-brand hover:bg-brand-dim">
             Go to Courts
           </Link>
         }

@@ -86,7 +86,7 @@ function ChallengeCard({ c, captain, onAct, busy }: { c: Challenge; captain: boo
       )}
       {captain && c.stage === 'awaiting_booking' && c.chosenSlot && (
         <div className="mt-3 flex gap-2">
-          <Link to={bookingLink(c.chosenSlot)} className="rounded-lg bg-brand px-3 py-1.5 text-xs font-medium text-ink hover:opacity-90">
+          <Link to={bookingLink(c.chosenSlot)} className="rounded-lg bg-brand px-3 py-1.5 text-xs font-medium text-on-brand hover:opacity-90">
             Book the court
           </Link>
           {c.direction === 'outgoing' && (
@@ -217,7 +217,7 @@ export function Rivals() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl text-text">Rivals</h1>
+        <h1 className="page-title">Rivals</h1>
         <p className="mt-1 text-sm text-text-muted">Teams you keep meeting, your head-to-head record, and rematches at times that suit both sides.</p>
       </div>
 

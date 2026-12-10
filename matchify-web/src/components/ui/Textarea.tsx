@@ -14,7 +14,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
 
     return (
       <div>
-        <label htmlFor={inputId} className="mb-1.5 block text-sm text-text-muted">
+        <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-text-muted">
           {label}
           {props.required && <span className="text-danger"> *</span>}
         </label>
@@ -23,8 +23,8 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           id={inputId}
           rows={rows}
           className={[
-            'w-full resize-none rounded-lg border bg-surface-raised px-3 py-2.5 text-sm text-text placeholder:text-text-faint outline-none transition-colors',
-            error ? 'border-danger focus:border-danger' : 'border-border focus:border-brand/50',
+            'w-full resize-none rounded-xl border bg-surface-raised px-3.5 py-3 text-sm text-text placeholder:text-text-faint outline-none transition-[border-color,box-shadow]',
+            error ? 'border-danger focus:border-danger' : 'border-border focus:border-brand focus:ring-4 focus:ring-brand/15',
             className,
           ].join(' ')}
           aria-invalid={!!error}

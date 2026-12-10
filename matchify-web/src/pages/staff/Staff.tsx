@@ -197,7 +197,7 @@ export function Staff() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl text-text">Staff</h1>
+          <h1 className="page-title">Staff</h1>
           <p className="mt-1 max-w-2xl text-sm text-text-muted">
             Give your front desk their own sign-in. They manage the schedule and bookings of the facilities you choose, and never see your money or settings.
           </p>

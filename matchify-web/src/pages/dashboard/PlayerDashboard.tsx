@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { Activity, CalendarCheck, Trophy, Users, Wallet } from 'lucide-react';
 import { AnimatedStatCard } from '@/components/ui/AnimatedStatCard';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { PageHero } from '@/components/ui/PageHero';
+import { HERO_IMAGE } from '@/utils/sportImages';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { UpcomingBookingCard } from '@/components/player/UpcomingBookingCard';
 import { UpcomingMatchCard } from '@/components/player/UpcomingMatchCard';
@@ -52,10 +54,16 @@ export function PlayerDashboard() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl text-text">Welcome back, {firstName}</h1>
-        <p className="mt-1 text-sm text-text-muted">Here&apos;s your game day overview.</p>
-      </div>
+      <PageHero
+        eyebrow="Game day"
+        title={<>Welcome back, {firstName}</>}
+        subtitle="Here’s your game day overview."
+        image={HERO_IMAGE}
+        actions={[
+          { label: 'Book a court', to: '/discover', primary: true },
+          { label: 'Join a match', to: '/matches' },
+        ]}
+      />
 
       {state.status === 'error' ? (
         <ErrorState title="We couldn't load your dashboard" onRetry={retry} />

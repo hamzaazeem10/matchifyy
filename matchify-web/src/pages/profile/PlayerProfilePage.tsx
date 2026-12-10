@@ -82,7 +82,7 @@ export function PlayerProfilePage() {
             {getInitials(p.name)}
           </span>
           <div className="min-w-0">
-            <h1 className="text-2xl text-text">{p.name}</h1>
+            <h1 className="page-title">{p.name}</h1>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <Badge tone="brand">{p.role ? roleLabels[p.role] : 'Player'}</Badge>
               {p.isSelf && <Badge>This is you</Badge>}

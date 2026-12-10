@@ -38,7 +38,7 @@ export function ForgotPassword() {
         <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-brand-soft text-brand">
           <MailCheck size={22} aria-hidden />
         </div>
-        <h1 className="mb-1 text-xl text-text">Check your email</h1>
+        <h1 className="page-title mb-1">Check your email</h1>
         <p role="status" className="mb-2 text-sm text-text-muted">
           {sentMessage}
         </p>
@@ -60,7 +60,7 @@ export function ForgotPassword() {
 
   return (
     <div>
-      <h1 className="mb-1 text-xl text-text">Reset your password</h1>
+      <h1 className="page-title mb-1">Reset your password</h1>
       <p className="mb-6 text-sm text-text-muted">Enter your email and we'll send you a link to choose a new password.</p>
 
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">

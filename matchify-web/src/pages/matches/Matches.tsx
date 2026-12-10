@@ -109,7 +109,7 @@ export function Matches() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl text-text">Matches</h1>
+          <h1 className="page-title">Matches</h1>
           <p className="mt-1 text-sm text-text-muted">Join a game that needs players, or open your own booking to others.</p>
         </div>
         <Button icon={<Plus size={16} />} onClick={() => setCreating(true)}>

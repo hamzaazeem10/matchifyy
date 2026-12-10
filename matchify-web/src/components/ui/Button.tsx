@@ -13,18 +13,16 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantClasses: Record<ButtonVariant, string> = {
-  primary:
-    'bg-brand text-ink hover:bg-brand-dim font-semibold shadow-[0_1px_0_0_rgba(255,255,255,0.08)_inset]',
-  secondary:
-    'bg-surface-raised text-text border border-border hover:bg-surface-hover',
-  ghost: 'bg-transparent text-text-muted hover:bg-surface-raised hover:text-text',
-  danger: 'bg-danger/10 text-danger border border-danger/30 hover:bg-danger/20',
+  primary: 'bg-brand text-on-brand hover:bg-brand-dim font-semibold active:translate-y-px',
+  secondary: 'bg-surface text-text font-medium border border-border-strong hover:border-text hover:bg-surface-raised',
+  ghost: 'bg-transparent text-text-muted font-medium hover:bg-surface-raised hover:text-text',
+  danger: 'bg-danger-soft text-danger font-medium border border-danger/30 hover:bg-danger hover:text-on-brand',
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: 'h-8 px-3 text-sm gap-1.5 rounded-lg',
-  md: 'h-10 px-4 text-sm gap-2 rounded-lg',
-  lg: 'h-11 px-5 text-base gap-2 rounded-xl',
+  sm: 'h-8 px-3.5 text-sm gap-1.5 rounded-full',
+  md: 'h-10 px-5 text-sm gap-2 rounded-full',
+  lg: 'h-12 px-6 text-[15px] gap-2 rounded-full',
 };
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(

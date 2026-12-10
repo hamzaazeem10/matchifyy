@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Bell, Menu, Search } from 'lucide-react';
 import { ProfileMenu } from '@/components/layout/ProfileMenu';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 import { SearchOverlay } from '@/components/layout/SearchOverlay';
 import { useNotifications } from '@/hooks/useNotifications';
 
@@ -38,22 +39,23 @@ export function Header({ onMenuClick }: HeaderProps) {
       <button
         onClick={() => setSearching(true)}
         aria-keyshortcuts="Control+K Meta+K"
-        className="flex h-9 items-center gap-2 rounded-lg border border-border bg-surface px-2.5 text-sm text-text-faint hover:border-brand/40 hover:text-text md:w-full md:max-w-xs md:px-3"
+        className="flex h-10 items-center gap-2 rounded-full border border-border bg-surface px-3 text-sm text-text-faint hover:border-brand/50 hover:text-text md:w-full md:max-w-sm md:px-4"
       >
         <Search size={16} aria-hidden="true" />
         <span className="sr-only md:not-sr-only md:flex-1 md:text-left">Search…</span>
-        <kbd aria-hidden="true" className="hidden rounded border border-border px-1.5 text-[10px] md:inline">Ctrl K</kbd>
+        <kbd aria-hidden="true" className="hidden rounded-full border border-border bg-surface-raised px-2 py-0.5 text-[10px] md:inline">Ctrl K</kbd>
       </button>
 
       <div className="ml-auto flex items-center gap-2">
+        <ThemeToggle />
         <Link
           to="/notifications"
-          className="relative flex h-9 w-9 items-center justify-center rounded-lg text-text-muted hover:bg-surface-raised hover:text-text"
+          className="relative flex h-9 w-9 items-center justify-center rounded-full text-text-muted hover:bg-surface-raised hover:text-text"
           aria-label={unreadCount > 0 ? `Notifications, ${unreadCount} unread` : 'Notifications'}
         >
           <Bell size={18} />
           {unreadCount > 0 && (
-            <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-ink">
+            <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[10px] font-bold text-on-brand">
               {unreadCount > 9 ? '9+' : unreadCount}
             </span>
           )}

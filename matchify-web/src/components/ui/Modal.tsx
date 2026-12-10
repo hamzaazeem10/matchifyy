@@ -50,7 +50,7 @@ export function Modal({
 
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/70" onClick={onClose} />
+      <div className="absolute inset-0 bg-[#0b0d07]/70 backdrop-blur-[2px]" onClick={onClose} />
 
       <div
         ref={panelRef}
@@ -58,18 +58,18 @@ export function Modal({
         aria-modal="true"
         aria-label={title}
         className={[
-          'relative flex w-full max-h-[88vh] flex-col rounded-2xl border border-border bg-surface shadow-2xl',
+          'animate-fade-up relative flex w-full max-h-[88vh] flex-col overflow-hidden rounded-3xl border border-border bg-surface shadow-2xl',
           sizeClasses[size],
         ].join(' ')}
       >
         <div className="flex items-start justify-between gap-4 border-b border-border p-5">
           <div>
-            <h2 className="text-[17px] text-text">{title}</h2>
+            <h2 className="text-xl font-semibold uppercase text-text">{title}</h2>
             {description && <p className="mt-1 text-sm text-text-muted">{description}</p>}
           </div>
           <button
             onClick={onClose}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-text-muted hover:bg-surface-raised hover:text-text"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border text-text-muted hover:border-text hover:text-text"
             aria-label="Close"
           >
             <X size={18} />

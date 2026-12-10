@@ -9,7 +9,7 @@ import type { AnalyticsFilterState, CourtWithDetails, FacilityWithDetails, Range
 
 const presets: RangePreset[] = ['today', 'last7', 'week', 'month', 'custom'];
 const dateInput =
-  'h-10 w-full rounded-lg border border-border bg-surface-raised px-3 text-sm text-text outline-none focus:border-brand/50 [color-scheme:dark]';
+  'h-10 w-full rounded-lg border border-border bg-surface-raised px-3 text-sm text-text outline-none focus:border-brand/50';
 
 interface AnalyticsFiltersProps {
   filters: AnalyticsFilterState;

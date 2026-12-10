@@ -116,7 +116,7 @@ export function Analytics() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl text-text">Analytics</h1>
+          <h1 className="page-title">Analytics</h1>
           <p className="mt-1 text-sm text-text-muted">
             {isAdmin ? 'How the whole platform is doing' : 'How your courts are performing'}
             {periodLabel ? ` · ${periodLabel}` : ''}.

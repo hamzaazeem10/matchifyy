@@ -44,7 +44,7 @@ export function Dropdown({ items, align = 'right' }: DropdownProps) {
     <div ref={containerRef} className="relative">
       <button
         onClick={() => setOpen((o) => !o)}
-        className="flex h-8 w-8 items-center justify-center rounded-lg text-text-muted hover:bg-surface-hover hover:text-text"
+        className="flex h-8 w-8 items-center justify-center rounded-full text-text-muted hover:bg-surface-hover hover:text-text"
         aria-label="Open actions menu"
         aria-expanded={open}
       >
@@ -54,7 +54,7 @@ export function Dropdown({ items, align = 'right' }: DropdownProps) {
       {open && (
         <div
           className={[
-            'absolute z-20 mt-1.5 w-52 overflow-hidden rounded-xl border border-border bg-surface-raised p-1.5 shadow-2xl',
+            'absolute z-20 mt-1.5 w-52 overflow-hidden rounded-2xl border border-border bg-surface p-1.5 shadow-2xl',
             align === 'right' ? 'right-0' : 'left-0',
           ].join(' ')}
         >

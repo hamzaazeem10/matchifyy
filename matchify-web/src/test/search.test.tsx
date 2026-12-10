@@ -139,6 +139,19 @@ describe('search overlay', () => {
     expect(await within(dialog).findByText(/Nothing found for/, {}, WAIT)).toBeTruthy();
   });
 
+  it('never leaves the previous results on screen while a new search is pending', async () => {
+    const user = userEvent.setup();
+    await openApp();
+    await user.click(screen.getByRole('button', { name: /^Search/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Search Matchify' });
+    expect(await within(dialog).findByRole('heading', { name: 'Quick links' }, WAIT)).toBeTruthy();
+    await user.type(within(dialog).getByRole('searchbox', { name: 'Search Matchify' }), 'margalla');
+    // Straight after typing (before the debounce): no quick links and no links at all, only "Searching…".
+    expect(within(dialog).queryByRole('heading', { name: 'Quick links' })).toBeNull();
+    expect(within(dialog).queryAllByRole('link')).toHaveLength(0);
+    expect(await within(dialog).findByRole('heading', { name: 'Teams' }, WAIT)).toBeTruthy();
+  });
+
   it('moves between results with the arrow keys, and back to the box', async () => {
     const user = userEvent.setup();
     await openApp();

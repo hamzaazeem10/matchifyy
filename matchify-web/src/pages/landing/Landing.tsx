@@ -10,6 +10,7 @@ import {
   PopularSports,
   Stats,
   Audiences,
+  SportsTicker,
 } from '@/components/landing/Sections';
 
 export function Landing() {
@@ -18,6 +19,7 @@ export function Landing() {
       <LandingNav />
       <main>
         <Hero />
+        <div className="mt-6"><SportsTicker /></div>
         <Features />
         <HowItWorks />
         <PopularSports />

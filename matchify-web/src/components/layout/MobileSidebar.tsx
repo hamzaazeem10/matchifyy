@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { Logo } from '@/components/ui/Logo';
 import { useDialogFocus } from '@/hooks/useDialogFocus';
 import { X } from 'lucide-react';
 import { NavSections } from '@/components/layout/NavSections';
@@ -39,10 +40,7 @@ export function MobileSidebar({ open, onClose }: MobileSidebarProps) {
       >
         <div className="flex h-16 items-center justify-between px-5">
           <div className="flex items-center gap-2.5">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand text-[13px] font-bold text-ink">
-              M
-            </span>
-            <span className="font-display text-[15px] font-bold tracking-tight text-text">Matchify</span>
+            <Logo size={28} />
           </div>
           <button
             onClick={onClose}

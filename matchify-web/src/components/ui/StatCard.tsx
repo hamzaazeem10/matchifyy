@@ -4,16 +4,17 @@ import type { DashboardStat } from '@/types';
 
 export function StatCard({ label, value, change, helperText, icon: Icon }: DashboardStat) {
   return (
-    <Card padding="md" className="flex flex-col gap-4">
+    <Card padding="md" className="group relative flex flex-col gap-4 overflow-hidden">
+      <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 origin-left scale-x-0 bg-brand transition-transform duration-300 group-hover:scale-x-100" />
       <div className="flex items-center justify-between">
-        <span className="text-sm text-text-muted">{label}</span>
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-soft">
-          <Icon size={17} className="text-brand" strokeWidth={1.9} />
+        <span className="text-xs font-semibold uppercase tracking-[0.12em] text-text-muted">{label}</span>
+        <span className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-text-muted transition-colors group-hover:border-brand group-hover:bg-brand group-hover:text-on-brand">
+          <Icon size={16} strokeWidth={2} />
         </span>
       </div>
 
       <div>
-        <p className="font-display text-[26px] font-bold text-text tabular-nums leading-none">
+        <p className="font-display text-[34px] font-bold text-text tabular-nums leading-none">
           {value}
         </p>
 

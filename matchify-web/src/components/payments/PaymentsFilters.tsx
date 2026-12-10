@@ -13,7 +13,7 @@ interface PaymentsFiltersProps {
 }
 
 const dateInput =
-  'h-10 w-full rounded-lg border border-border bg-surface-raised px-3 text-sm text-text outline-none focus:border-brand/50 [color-scheme:dark]';
+  'h-10 w-full rounded-lg border border-border bg-surface-raised px-3 text-sm text-text outline-none focus:border-brand/50';
 
 export function PaymentsFilters({ filters, onChange, hasFilters, onClear }: PaymentsFiltersProps) {
   return (

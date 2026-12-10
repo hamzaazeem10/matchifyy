@@ -53,7 +53,7 @@ export function AdminDashboard() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl text-text">Platform overview</h1>
+        <h1 className="page-title">Platform overview</h1>
         <p className="mt-1 text-sm text-text-muted">Users, facilities and activity across Matchify.</p>
       </div>
 

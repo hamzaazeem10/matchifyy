@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Menu, X } from 'lucide-react';
+import { ArrowRight, Menu, X } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { Logo } from '@/components/ui/Logo';
+import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 const links = [
   { label: 'Features', href: '#features' },
@@ -10,75 +12,95 @@ const links = [
   { label: 'Facilities', href: '#facilities' },
 ];
 
+/** A floating bar over the hero photo; it gains a shadow once the page scrolls. */
 export function LandingNav() {
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border/70 bg-ink/80 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-5">
-        <Link to="/" className="flex items-center gap-2.5">
-          <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-md bg-brand text-sm font-bold text-ink">M</span>
-          <span className="font-display text-lg font-bold tracking-tight text-text">
-            Matchify<span className="sr-only"> home</span>
-          </span>
+    <header className="sticky top-0 z-40 px-3 pt-3 sm:px-5">
+      <div
+        className={[
+          'mx-auto flex h-16 max-w-6xl items-center justify-between rounded-full border bg-surface pl-4 pr-2 transition-shadow duration-300 sm:pl-5',
+          scrolled ? 'border-border shadow-[0_10px_30px_-12px_rgba(11,13,7,0.35)]' : 'border-transparent',
+        ].join(' ')}
+      >
+        <Link to="/" className="flex items-center">
+          <Logo size={32} />
+          <span className="sr-only"> home</span>
         </Link>
 
-        <nav className="hidden items-center gap-7 md:flex" aria-label="Page sections">
+        <nav className="hidden items-center gap-1 md:flex" aria-label="Page sections">
           {links.map((l) => (
-            <a key={l.href} href={l.href} className="text-sm text-text-muted transition-colors hover:text-text">
+            <a
+              key={l.href}
+              href={l.href}
+              className="rounded-full px-3.5 py-2 text-sm font-medium text-text-muted transition-colors hover:bg-surface-raised hover:text-text"
+            >
               {l.label}
             </a>
           ))}
         </nav>
 
-        <div className="hidden items-center gap-2 md:flex">
+        <div className="hidden items-center gap-1.5 md:flex">
+          <ThemeToggle />
           {user ? (
-            <Link to="/dashboard" className="inline-flex h-9 items-center rounded-lg bg-brand px-4 text-sm font-semibold text-ink hover:bg-brand-dim">
-              Open dashboard
+            <Link to="/dashboard" className="inline-flex h-11 items-center gap-2 rounded-full bg-brand pl-5 pr-4 text-sm font-semibold text-on-brand hover:bg-brand-dim">
+              Open dashboard <ArrowRight size={16} aria-hidden="true" />
             </Link>
           ) : (
             <>
-              <Link to="/login" className="inline-flex h-9 items-center rounded-lg px-4 text-sm text-text-muted hover:text-text">
+              <Link to="/login" className="inline-flex h-11 items-center rounded-full px-4 text-sm font-medium text-text hover:bg-surface-raised">
                 Sign in
               </Link>
-              <Link to="/register" className="inline-flex h-9 items-center rounded-lg bg-brand px-4 text-sm font-semibold text-ink hover:bg-brand-dim">
-                Get started
+              <Link to="/register" className="inline-flex h-11 items-center gap-2 rounded-full bg-text pl-5 pr-4 text-sm font-semibold text-surface hover:bg-brand hover:text-on-brand">
+                Get started <ArrowRight size={16} aria-hidden="true" />
               </Link>
             </>
           )}
         </div>
 
-        <button
-          onClick={() => setOpen((o) => !o)}
-          className="flex h-9 w-9 items-center justify-center rounded-lg text-text-muted hover:bg-surface-raised md:hidden"
-          aria-label={open ? 'Close menu' : 'Open menu'}
-          aria-expanded={open}
-        >
-          {open ? <X size={19} /> : <Menu size={19} />}
-        </button>
+        <div className="flex items-center gap-1 md:hidden">
+          <ThemeToggle />
+          <button
+            onClick={() => setOpen((o) => !o)}
+            className="flex h-10 w-10 items-center justify-center rounded-full text-text hover:bg-surface-raised"
+            aria-label={open ? 'Close menu' : 'Open menu'}
+            aria-expanded={open}
+          >
+            {open ? <X size={19} /> : <Menu size={19} />}
+          </button>
+        </div>
       </div>
 
       {open && (
-        <div className="animate-fade-up border-t border-border bg-ink px-5 py-4 md:hidden">
+        <div className="animate-fade-up mx-auto mt-2 max-w-6xl rounded-3xl border border-border bg-surface px-4 py-4 shadow-xl md:hidden">
           <nav className="flex flex-col gap-1" aria-label="Page sections">
             {links.map((l) => (
-              <a key={l.href} href={l.href} onClick={() => setOpen(false)} className="rounded-lg px-3 py-2.5 text-sm text-text-muted hover:bg-surface-raised hover:text-text">
+              <a key={l.href} href={l.href} onClick={() => setOpen(false)} className="rounded-xl px-3 py-2.5 text-sm font-medium text-text-muted hover:bg-surface-raised hover:text-text">
                 {l.label}
               </a>
             ))}
           </nav>
           <div className="mt-3 flex gap-2">
             {user ? (
-              <Link to="/dashboard" className="inline-flex h-10 flex-1 items-center justify-center rounded-lg bg-brand text-sm font-semibold text-ink">
+              <Link to="/dashboard" className="inline-flex h-11 flex-1 items-center justify-center rounded-full bg-brand text-sm font-semibold text-on-brand">
                 Open dashboard
               </Link>
             ) : (
               <>
-                <Link to="/login" className="inline-flex h-10 flex-1 items-center justify-center rounded-lg border border-border text-sm text-text">
+                <Link to="/login" className="inline-flex h-11 flex-1 items-center justify-center rounded-full border border-border text-sm font-medium text-text">
                   Sign in
                 </Link>
-                <Link to="/register" className="inline-flex h-10 flex-1 items-center justify-center rounded-lg bg-brand text-sm font-semibold text-ink">
+                <Link to="/register" className="inline-flex h-11 flex-1 items-center justify-center rounded-full bg-brand text-sm font-semibold text-on-brand">
                   Get started
                 </Link>
               </>

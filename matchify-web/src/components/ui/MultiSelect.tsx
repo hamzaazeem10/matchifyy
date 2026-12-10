@@ -36,7 +36,7 @@ export function MultiSelect({
   return (
     <div>
       {label && (
-        <p id={labelId} className="mb-1.5 block text-sm text-text-muted">
+        <p id={labelId} className="mb-1.5 block text-sm font-medium text-text-muted">
           {label}
           {required && <span className="text-danger"> *</span>}
         </p>
@@ -53,7 +53,7 @@ export function MultiSelect({
               className={[
                 'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors',
                 selected
-                  ? 'border-brand/30 bg-brand-soft text-brand'
+                  ? 'border-text bg-text text-surface'
                   : 'border-border bg-surface-raised text-text-muted hover:text-text',
               ].join(' ')}
             >

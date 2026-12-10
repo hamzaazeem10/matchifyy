@@ -103,7 +103,7 @@ export function TeamDetailPage() {
         <div className="flex items-start gap-4">
           <TeamAvatar name={t.name} size="lg" />
           <div className="min-w-0">
-            <h1 className="text-2xl text-text">{t.name}</h1>
+            <h1 className="page-title">{t.name}</h1>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <Badge tone="info">{t.sportName}</Badge>
               <TeamRelationBadge relation={t.relation} />

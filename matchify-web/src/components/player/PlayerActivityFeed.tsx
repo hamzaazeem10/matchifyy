@@ -24,7 +24,7 @@ export function PlayerActivityFeed({ items }: { items: PlayerActivityItem[] }) {
             const Icon = icons[item.type];
             return (
               <li key={item.id} className="flex items-start gap-3">
-                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-soft">
+                <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-soft">
                   <Icon size={15} className="text-brand" />
                 </span>
                 <div className="min-w-0">

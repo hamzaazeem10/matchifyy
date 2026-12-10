@@ -3,6 +3,7 @@ import { Clock, MapPin, Star } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { formatDateLabel, formatPKR, formatTime12 } from '@/utils/formatters';
 import { formatDistance } from '@/utils/geo';
+import { sportImage } from '@/utils/sportImages';
 import type { DiscoverFacility } from '@/types';
 
 function availabilityLine(f: DiscoverFacility): { text: string; tone: string } {
@@ -16,26 +17,21 @@ export function FacilityCard({ facility: f }: { facility: DiscoverFacility }) {
   return (
     <Link
       to={`/discover/${f.id}`}
-      className="group flex flex-col overflow-hidden rounded-2xl border border-border bg-surface transition-all hover:-translate-y-0.5 hover:border-brand/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+      className="group flex flex-col overflow-hidden rounded-3xl border border-border bg-surface p-2 transition-all hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-22px_rgba(11,13,7,0.45)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
     >
       {/* Read first, so the link's name starts with what it is; the card's own text follows. */}
       <span className="sr-only">{`${f.name}, ${f.area}, ${f.region}`}. </span>
-      <div className="relative flex h-28 items-end bg-gradient-to-br from-brand/25 via-surface-hover to-surface-raised p-3">
-        <span className="absolute left-3 top-3 flex items-center gap-1 rounded-full bg-ink/70 px-2.5 py-1 text-xs text-warning">
-          <Star size={12} fill="currentColor" /> {f.rating.toFixed(1)} <span className="text-text-faint">({f.reviewsCount})</span>
+      <div className="relative h-40 overflow-hidden rounded-[20px] bg-pitch-deep">
+        <img src={sportImage(f.sports[0]?.name)} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-t from-black/35 to-transparent" />
+        <span className="absolute left-2.5 top-2.5 flex items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-semibold text-[#0b0d07]">
+          <Star size={12} fill="#c9952b" stroke="#c9952b" /> {f.rating.toFixed(1)} <span className="font-normal text-[#5b5f50]">({f.reviewsCount})</span>
         </span>
-        {f.distanceKm !== undefined && <span className="absolute right-3 top-3 rounded-full bg-ink/70 px-2.5 py-1 text-xs text-text">{formatDistance(f.distanceKm)} away</span>}
-        <span className="font-display text-3xl font-extrabold text-text/15" aria-hidden="true">
-          {f.name
-            .split(' ')
-            .map((w) => w[0])
-            .slice(0, 2)
-            .join('')}
-        </span>
+        {f.distanceKm !== undefined && <span className="absolute right-2.5 top-2.5 rounded-full bg-black/60 px-2.5 py-1 text-xs font-medium text-white backdrop-blur">{formatDistance(f.distanceKm)} away</span>}
       </div>
 
-      <div className="flex flex-1 flex-col p-4">
-        <h3 className="text-[15px] text-text group-hover:text-brand">{f.name}</h3>
+      <div className="flex flex-1 flex-col px-3 pb-3 pt-4">
+        <h3 className="font-display text-lg font-semibold uppercase leading-tight text-text group-hover:text-brand">{f.name}</h3>
         <p className="mt-1 flex items-center gap-1 text-xs text-text-muted">
           <MapPin size={12} /> {f.area}, {f.region}
         </p>
@@ -46,7 +42,7 @@ export function FacilityCard({ facility: f }: { facility: DiscoverFacility }) {
         </div>
         <div className="mt-auto flex items-end justify-between gap-3 pt-4">
           <p className="text-xs text-text-muted">
-            From <span className="text-sm font-semibold text-text">{formatPKR(f.startingPricePerHour)}</span> / hr
+            From <span className="font-display text-base font-semibold text-text">{formatPKR(f.startingPricePerHour)}</span> / hr
           </p>
           <p className={['flex items-center gap-1 text-xs', availability.tone].join(' ')}>
             <Clock size={12} /> {availability.text}

@@ -61,7 +61,7 @@ export function AdminReviews() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl text-text">Review moderation</h1>
+        <h1 className="page-title">Review moderation</h1>
         <p className="mt-1 text-sm text-text-muted">Facility and player reviews. Removing one recalculates the rating or score it fed.</p>
       </div>
 

@@ -25,12 +25,12 @@ export function Table<T>({ columns, rows, getRowKey }: TableProps<T>) {
     <div tabIndex={0} className="overflow-x-auto -mx-5 lg:-mx-6 px-5 lg:px-6">
       <table className="w-full min-w-[720px] border-collapse text-sm">
         <thead>
-          <tr className="border-b border-border">
+          <tr className="border-b border-border-strong">
             {columns.map((col) => (
               <th
                 key={col.key}
                 className={[
-                  'pb-3 font-medium text-xs uppercase tracking-wide text-text-faint',
+                  'pb-3 font-display text-[12px] font-semibold uppercase tracking-[0.12em] text-text-faint',
                   alignClasses[col.align ?? 'left'],
                   col.className ?? '',
                 ].join(' ')}
@@ -44,7 +44,7 @@ export function Table<T>({ columns, rows, getRowKey }: TableProps<T>) {
           {rows.map((row) => (
             <tr
               key={getRowKey(row)}
-              className="border-b border-border last:border-b-0 hover:bg-surface-raised/60"
+              className="border-b border-border transition-colors last:border-b-0 hover:bg-surface-raised"
             >
               {columns.map((col) => (
                 <td

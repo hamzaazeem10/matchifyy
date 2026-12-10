@@ -49,7 +49,7 @@ export function Tournaments() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl text-text">Tournaments</h1>
+          <h1 className="page-title">Tournaments</h1>
           <p className="mt-1 text-sm text-text-muted">{isOwner ? 'Host knockout tournaments at your facilities.' : 'Knockout tournaments for teams in Islamabad and Rawalpindi.'}</p>
         </div>
         {isOwner && (

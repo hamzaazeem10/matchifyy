@@ -33,7 +33,9 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
     };
   }, [user, debounced]);
 
-  const current = loaded?.query === debounced ? loaded.results : null;
+  // Results count only when they are for exactly what's in the box. While the debounce is still waiting, the previous
+  // query's results (often the quick links) would otherwise stay on screen and be swapped out under the keyboard focus.
+  const current = loaded?.query === debounced && debounced === query ? loaded.results : null;
   const searching = query.trim().length >= MIN_SEARCH_LENGTH;
   const groups = SEARCH_GROUP_ORDER.map((g) => ({ group: g, items: (current ?? []).filter((r) => r.group === g) })).filter((g) => g.items.length > 0);
 

@@ -25,13 +25,13 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
         <span className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-surface-raised">
           <AlertTriangle className="text-warning" size={24} />
         </span>
-        <h1 className="text-xl text-text">Something went wrong</h1>
+        <h1 className="page-title">Something went wrong</h1>
         <p className="mt-2 max-w-sm text-sm text-text-muted">
           An unexpected error occurred. Reloading usually fixes it — your data is safe.
         </p>
         <button
           onClick={() => window.location.assign('/')}
-          className="mt-6 h-10 rounded-lg bg-brand px-5 text-sm font-semibold text-ink hover:bg-brand-dim"
+          className="mt-6 h-10 rounded-lg bg-brand px-5 text-sm font-semibold text-on-brand hover:bg-brand-dim"
         >
           Reload Matchify
         </button>

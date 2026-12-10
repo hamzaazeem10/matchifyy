@@ -6,6 +6,8 @@ import { TodaysBookings } from '@/components/dashboard/TodaysBookings';
 import { RecentActivity } from '@/components/dashboard/RecentActivity';
 import { QuickActions } from '@/components/dashboard/QuickActions';
 import { ErrorState } from '@/components/ui/ErrorState';
+import { PageHero } from '@/components/ui/PageHero';
+import { sportImage } from '@/utils/sportImages';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/hooks/useAuth';
 import { dashboardService } from '@/services/dashboardService';
@@ -41,14 +43,16 @@ export function Dashboard() {
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl text-text">
-          {getGreeting()}, {firstName}
-        </h1>
-        <p className="mt-1 text-sm text-text-muted">
-          {isStaff ? 'Here’s today at the facilities you work at.' : 'Here’s what’s happening with your facilities today.'}
-        </p>
-      </div>
+      <PageHero
+        eyebrow={isStaff ? 'Front desk' : 'Your facilities'}
+        title={<>{getGreeting()}, {firstName}</>}
+        subtitle={isStaff ? 'Here’s today at the facilities you work at.' : 'Here’s what’s happening with your facilities today.'}
+        image={sportImage('basketball')}
+        actions={[
+          { label: 'Open schedule', to: '/schedule', primary: true },
+          { label: 'Bookings', to: '/bookings' },
+        ]}
+      />
 
       {state.status === 'error' ? (
         <ErrorState

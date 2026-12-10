@@ -32,7 +32,7 @@ export function BookingStatusTabs({ value, counts, onChange }: BookingStatusTabs
           >
             {tab.label}
             {counts && (
-              <span className={['rounded-full px-1.5 text-xs tabular-nums', selected ? 'bg-brand text-ink' : 'bg-surface-raised'].join(' ')}>
+              <span className={['rounded-full px-1.5 text-xs tabular-nums', selected ? 'bg-brand text-on-brand' : 'bg-surface-raised'].join(' ')}>
                 {counts[tab.key]}
               </span>
             )}

@@ -73,7 +73,7 @@ describe('Wallet page', () => {
     signInAs('ground_owner');
     renderApp('/wallet');
     expect(await screen.findByRole('heading', { name: 'Withdraw to bank' }, WAIT)).toBeTruthy();
-    const card = screen.getByRole('heading', { name: 'Withdraw to bank' }).closest('div.rounded-2xl') as HTMLElement;
+    const card = screen.getByRole('heading', { name: 'Withdraw to bank' }).closest('div.rounded-3xl') as HTMLElement;
     const balance = (await walletService.get(DEMO_ACCOUNTS.ground_owner.id)).balance;
     expect((within(card).getByRole('button', { name: 'Withdraw' }) as HTMLButtonElement).disabled).toBe(balance < 100);
   });

@@ -69,7 +69,7 @@ export function ConfirmationStep({ result, onBookAnother }: ConfirmationStepProp
       </dl>
 
       <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-        <Link to="/my-bookings" className="inline-flex h-10 items-center justify-center rounded-lg bg-brand px-5 text-sm font-semibold text-ink hover:bg-brand-dim">
+        <Link to="/my-bookings" className="inline-flex h-10 items-center justify-center rounded-lg bg-brand px-5 text-sm font-semibold text-on-brand hover:bg-brand-dim">
           View my bookings
         </Link>
         <Button variant="secondary" onClick={onBookAnother}>

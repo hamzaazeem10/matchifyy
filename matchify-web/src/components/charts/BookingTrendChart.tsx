@@ -59,7 +59,7 @@ export function BookingTrendChart({ data }: BookingTrendChartProps) {
                 className={[
                   'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
                   range === option.value
-                    ? 'bg-brand text-ink'
+                    ? 'bg-brand text-on-brand'
                     : 'text-text-muted hover:text-text',
                 ].join(' ')}
               >
