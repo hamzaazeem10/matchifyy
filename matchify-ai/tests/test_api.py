@@ -61,3 +61,24 @@ def test_retrain_runs_in_the_background_and_refuses_a_second_run(client):
     second = client.post("/admin/retrain", json={"models": ["recommend"]}, headers=KEY)
     assert second.status_code in (202, 409)  # 202 only if the first already finished
     assert client.post("/admin/retrain", json={"models": ["everything"]}, headers=KEY).status_code == 422
+
+
+def test_unicode_digits_are_not_ids(client, monkeypatch):
+    # "²".isdigit() is True but int("²") fails: such ids must be a 422, never a crash.
+    monkeypatch.setattr(service.db, "configured", lambda: False)
+    assert client.post("/predict/no-show", json={"booking_ids": ["\u00b2"]}, headers=KEY).status_code == 422
+    assert client.post("/recommend/grounds", json={"user_id": "\u0661", "candidates": []}, headers=KEY).status_code == 422
+
+
+def test_without_a_key_only_local_callers_are_served(client, monkeypatch):
+    monkeypatch.setattr(service.config, "API_KEY", "")
+    # The test client is not a loopback address, so it stands in for a remote caller.
+    assert client.post("/chatbot/classify", json={"message": "hi"}).status_code == 401
+    assert client.get("/models").status_code == 401
+    assert client.get("/health").status_code == 200
+
+
+def test_key_check_rejects_near_misses(client):
+    assert client.get("/models", headers={"X-API-Key": "test-ke"}).status_code == 401
+    assert client.get("/models", headers={"X-API-Key": "test-key "}).status_code == 401
+    assert client.get("/models", headers={"X-API-Key": ""}).status_code == 401

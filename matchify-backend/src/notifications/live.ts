@@ -63,23 +63,44 @@ export async function ensureListening(): Promise<void> {
   return connecting;
 }
 
-/** Registers an open SSE response for a user until the browser disconnects. */
-export function addStream(userId: string, res: Response) {
+/** Open streams one user may hold (tabs, devices); opening another closes their oldest. */
+export const MAX_STREAMS_PER_USER = 5;
+
+/**
+ * Registers an open SSE response for a user until the browser disconnects.
+ * The session is only checked when the stream opens, so a stream ends when that access token would have expired: the
+ * browser reconnects with a fresh token, and a signed-out, suspended or revoked session stops getting events.
+ */
+export function addStream(userId: string, res: Response, maxAgeMs = config.accessTokenTtlSeconds * 1000) {
   let set = streams.get(userId);
   if (!set) {
     set = new Set();
     streams.set(userId, set);
   }
+  // Insertion order: the first one is the oldest.
+  while (set.size >= MAX_STREAMS_PER_USER) {
+    const oldest = set.values().next().value!;
+    set.delete(oldest);
+    oldest.end();
+  }
   set.add(res);
   // A comment line every 25 s keeps proxies from closing an idle connection.
   const heartbeat = setInterval(() => res.write(': keep-alive\n\n'), 25_000);
   heartbeat.unref();
+  const expiry = setTimeout(() => res.end(), maxAgeMs);
+  expiry.unref();
   res.on('close', () => {
     clearInterval(heartbeat);
+    clearTimeout(expiry);
     set!.delete(res);
-    if (set!.size === 0) streams.delete(userId);
+    if (set!.size === 0 && streams.get(userId) === set) streams.delete(userId);
   });
   send(res, 'ready', '{}');
+}
+
+/** For tests: how many streams a user has open. */
+export function openStreams(userId: string): number {
+  return streams.get(userId)?.size ?? 0;
 }
 
 /** For tests and shutdown. */

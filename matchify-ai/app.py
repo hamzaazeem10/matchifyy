@@ -8,13 +8,14 @@ database with versioned, evaluated retraining. See README.md.
 """
 from __future__ import annotations
 
+import hmac
 import logging
 import threading
 from contextlib import asynccontextmanager
 from typing import Literal
 
 import pandas as pd
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 
@@ -52,7 +53,7 @@ def model(name: str):
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     if not config.API_KEY:
-        log.warning("AI_API_KEY is not set: anyone who can reach this service can call it. Set it outside local development.")
+        log.warning("AI_API_KEY is not set: only requests from this machine are accepted. Set it outside local development.")
     trained = training.bootstrap()
     if trained:
         log.info("trained on first start: %s", ", ".join(trained))
@@ -65,18 +66,34 @@ if config.ALLOWED_ORIGINS:
     app.add_middleware(CORSMiddleware, allow_origins=config.ALLOWED_ORIGINS, allow_methods=["GET", "POST"], allow_headers=["Content-Type", "X-API-Key"])
 
 
-def require_key(x_api_key: str | None = Header(default=None)) -> None:
-    if config.API_KEY and x_api_key != config.API_KEY:
-        raise HTTPException(401, "A valid X-API-Key header is required.")
+_LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+
+def require_key(request: Request, x_api_key: str | None = Header(default=None)) -> None:
+    if config.API_KEY:
+        # Constant-time comparison, so the key can't be guessed byte by byte from response times.
+        if x_api_key is None or not hmac.compare_digest(x_api_key.encode(), config.API_KEY.encode()):
+            raise HTTPException(401, "A valid X-API-Key header is required.")
+        return
+    # No key configured (local development only): fail closed for anyone who isn't on this machine.
+    client = request.client.host if request.client else ""
+    if client not in _LOOPBACK:
+        raise HTTPException(401, "AI_API_KEY is not set on this service, so only local requests are accepted.")
 
 
 Ids = list[str]
 
 
+def _is_id(value: object) -> bool:
+    """ASCII digits only: str.isdigit() also accepts characters such as '²' that int() then rejects."""
+    s = str(value)
+    return s.isascii() and s.isdigit() and len(s) <= 18
+
+
 def _ids(values: Ids, limit: int) -> list[int]:
     out = []
     for v in values[:limit]:
-        if not str(v).isdigit():
+        if not _is_id(v):
             raise HTTPException(422, "Ids must be numbers.")
         out.append(int(v))
     return out
@@ -175,7 +192,7 @@ class RecommendRequest(BaseModel):
 @app.post("/recommend/grounds", dependencies=[Depends(require_key)])
 def recommend_grounds(req: RecommendRequest):
     art = model("recommend")
-    if not req.user_id.isdigit():
+    if not _is_id(req.user_id):
         raise HTTPException(422, "Ids must be numbers.")
     ids = _ids([c.ground_id for c in req.candidates], 500)
     if not ids or not db.configured():

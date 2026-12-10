@@ -28,7 +28,7 @@ DATABASE_SSL = {"true": "require", "1": "require", "on": "require", "false": "di
     _ssl, _ssl or ("require" if "supabase" in DATABASE_URL else "prefer")
 )
 
-# Only the backend calls this service; it sends this key as X-API-Key. Empty = no check (local development only).
+# Only the backend calls this service; it sends this key as X-API-Key. Empty = only requests from this machine (local development).
 API_KEY = os.environ.get("AI_API_KEY", "")
 ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 
