@@ -15,6 +15,8 @@ export interface FacilityWithDetails extends Ground {
   startingPricePerHour: number;
   /** Sent by the backend. In demo mode the moderation store supplies it instead. */
   approvalStatus?: 'pending' | 'approved' | 'rejected';
+  /** What the venue offers (floodlights, parking...); see utils/amenities. */
+  amenities?: string[];
 }
 
 // Shape used by the Add/Edit facility form. Kept separate from the entity
@@ -30,6 +32,8 @@ export interface FacilityFormValues {
   longitude: string;
   sportIds: string[];
   status: GroundStatus;
+  /** Optional so older callers (and tests) without it still type-check; a missing list means none. */
+  amenities?: string[];
 }
 
 export type FacilitySortOption = 'name_asc' | 'rating_desc' | 'bookings_desc' | 'newest';

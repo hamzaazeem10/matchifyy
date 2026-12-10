@@ -17,4 +17,5 @@ export const emptyFacilityFormValues: FacilityFormValues = {
   longitude: '',
   sportIds: [],
   status: 'active',
+  amenities: [],
 };

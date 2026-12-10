@@ -10,6 +10,7 @@ import { MultiSelect } from '@/components/ui/MultiSelect';
 import { sportsCatalog, getSportsByIds } from '@/data/sportsData';
 import { facilityStatusOptions } from '@/utils/facilityConstants';
 import type { FacilityFormValues, Sport } from '@/types';
+import { AMENITIES } from '@/utils/amenities';
 
 type FormErrors = Partial<Record<keyof FacilityFormValues, string>>;
 
@@ -225,6 +226,13 @@ export function FacilityForm({ formId, initialValues, onSubmit }: FacilityFormPr
         selectedIds={values.sportIds}
         onChange={(ids) => setField('sportIds', ids)}
         error={errors.sportIds}
+      />
+
+      <MultiSelect
+        label="Amenities"
+        options={AMENITIES.map((a) => ({ id: a, label: a }))}
+        selectedIds={values.amenities ?? []}
+        onChange={(ids) => setField('amenities', ids)}
       />
 
       <Select

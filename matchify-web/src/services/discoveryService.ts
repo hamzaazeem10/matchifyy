@@ -60,6 +60,7 @@ function summarize(facility: FacilityWithDetails, courts: CourtWithDetails[], sl
     rating: facility.rating,
     reviewsCount: facility.reviewsCount,
     sports: [...sports.values()],
+    amenities: facility.amenities ?? AMENITIES_BY_FACILITY[facility.id] ?? DEFAULT_AMENITIES,
     courtsCount: mine.length,
     startingPricePerHour: Math.min(...mine.map((c) => c.base_price_per_hour)),
     openSlotsToday: open.filter((s) => s.date === todayISO).length,
@@ -85,6 +86,7 @@ function matches(f: DiscoverFacility, q: DiscoverQuery): boolean {
   if (q.minRating !== undefined && f.rating < q.minRating) return false;
   if (q.hasOpenSlots && !f.nextSlot) return false;
   if (q.maxDistanceKm !== undefined && (f.distanceKm === undefined || f.distanceKm > q.maxDistanceKm)) return false;
+  if (q.amenities?.length && !q.amenities.every((a) => f.amenities?.includes(a))) return false;
   if (q.search?.trim()) {
     const needle = q.search.trim().toLowerCase();
     const haystack = [f.name, f.address, f.area, f.region, ...f.sports.map((s) => s.name)].join(' ').toLowerCase();
@@ -139,6 +141,7 @@ export const discoveryService = {
         min_rating: query.minRating,
         has_open_slots: query.hasOpenSlots,
         max_distance_km: query.maxDistanceKm,
+        amenities: query.amenities?.length ? query.amenities.join(',') : undefined,
         sort: query.sort,
         lat: query.origin?.lat,
         lng: query.origin?.lng,
@@ -193,6 +196,7 @@ export const discoveryService = {
         min_rating: query.minRating,
         has_open_slots: query.hasOpenSlots,
         max_distance_km: query.maxDistanceKm,
+        amenities: query.amenities?.length ? query.amenities.join(',') : undefined,
         sort: query.sort,
         lat: query.origin?.lat,
         lng: query.origin?.lng,
@@ -227,7 +231,7 @@ export const discoveryService = {
           phone: facility.phone,
           latitude: facility.latitude,
           longitude: facility.longitude,
-          amenities: AMENITIES_BY_FACILITY[id] ?? DEFAULT_AMENITIES,
+          amenities: facility.amenities ?? AMENITIES_BY_FACILITY[id] ?? DEFAULT_AMENITIES,
           openingHours: OPENING_HOURS,
           rules: (({ autoConfirm, requireAdvancePayment, freeCancellationHours, advanceBookingDays }) => ({ autoConfirm, requireAdvancePayment, freeCancellationHours, advanceBookingDays }))(settingsService.peekBookingSettings(facility.owner_id)),
           courts: playerCourts,

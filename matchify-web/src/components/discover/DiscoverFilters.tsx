@@ -2,6 +2,7 @@ import { Search, X } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Select } from '@/components/ui/Select';
+import { AMENITY_FILTERS, amenityIcon } from '@/utils/amenities';
 import { Switch } from '@/components/ui/Switch';
 import { sportsCatalog } from '@/data/sportsData';
 import type { DiscoverFilterState, DiscoverSort, Region } from '@/types';
@@ -84,6 +85,28 @@ export function DiscoverFilters({ filters, onChange, hasOrigin, hasFilters, onCl
           </option>
         </Select>
         <Switch label="Only with open slots" checked={filters.hasOpenSlots} onChange={(v) => onChange({ hasOpenSlots: v })} />
+      </div>
+
+      <div role="group" aria-label="Filter by amenities" className="flex flex-wrap items-center gap-2">
+        <span className="mr-1 font-display text-xs font-semibold uppercase tracking-[0.14em] text-text-faint">Amenities</span>
+        {AMENITY_FILTERS.map((a) => {
+          const on = filters.amenities.includes(a);
+          const Icon = amenityIcon(a);
+          return (
+            <button
+              key={a}
+              type="button"
+              aria-pressed={on}
+              onClick={() => onChange({ amenities: on ? filters.amenities.filter((x) => x !== a) : [...filters.amenities, a] })}
+              className={[
+                'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
+                on ? 'border-text bg-text text-surface' : 'border-border bg-surface text-text-muted hover:border-text hover:text-text',
+              ].join(' ')}
+            >
+              <Icon size={14} aria-hidden="true" /> {a}
+            </button>
+          );
+        })}
       </div>
 
       {hasFilters && (

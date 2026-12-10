@@ -20,6 +20,7 @@ function toFacilityPatch(values: FacilityFormValues) {
     latitude: values.latitude ? Number(values.latitude) : undefined,
     longitude: values.longitude ? Number(values.longitude) : undefined,
     status: values.status,
+    amenities: values.amenities ?? [],
   };
 }
 

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { app, pool, register, request, uniqueUser } from './helpers.js';
 
@@ -164,7 +165,8 @@ describe('discovery', () => {
       name: 'Green Valley Arena',
       phone: '051 2650000',
       latitude: 33.7215,
-      openingHours: 'Usually 5:00 PM – 8:00 PM',
+      // Not opening hours (Matchify stores none) and not availability: the span of the week's slots, booked or not.
+      openingHours: 'Slot times this week: 5:00 PM – 8:00 PM',
       courts: [{ id: courtId, name: 'Court A', sport: { id: 'sport_futsal' }, surface: 'Synthetic Turf', isIndoor: true, capacity: 10, pricePerHour: 4000 }],
       reviews: [],
       canReview: { allowed: false, reason: 'Sign in to review this facility.' },
@@ -209,6 +211,131 @@ describe('discovery', () => {
     expect(pending.status, JSON.stringify(pending.body)).toBe(201);
     const res = await request(app).patch(`/api/admin/facilities/${pending.body.id}/status`).set(as(admin)).send({ status: 'inactive' });
     expect(res.status).toBe(409);
+  });
+});
+
+/*
+ * Discover must never advertise a slot the booking system would refuse: the owner's advance-booking window and the
+ * venue's and court's active flags apply to the card (open today, next slot), the has-open-slots filter, the venue
+ * page's courts and the per-day availability, exactly as POST /api/bookings applies them.
+ */
+describe('Discover shows only what can be booked', () => {
+  let windowOwner: Session;
+  let booker: Session;
+  let venueId: string;
+  let courtA: string;
+  let courtB: string;
+  let today: string;
+  let farDay: string;
+  const slot: Record<string, string> = {};
+
+  const card = async () => {
+    const res = await request(app).get('/api/facilities').query({ page_size: 50, search: 'Window Courts' });
+    return res.body.data.find((f: { id: string }) => f.id === venueId);
+  };
+  const availability = async (date: string) => (await request(app).get(`/api/facilities/${venueId}/availability`).query({ date })).body;
+  const setWindow = (days: number) =>
+    request(app).put('/api/owners/me/booking-settings').set(as(windowOwner))
+      .send({ autoConfirm: false, requireAdvancePayment: false, freeCancellationHours: 24, advanceBookingDays: days, defaultSlotMinutes: 60 });
+  const bookSlot = (slotId: string) =>
+    request(app).post('/api/bookings').set(as(booker)).send({ slot_id: slotId, payment_method: 'cash', idempotency_key: randomUUID() });
+  const ids = (avail: { courtId: string; slots: { id: string }[] }[]) => avail.flatMap((c) => c.slots.map((s) => s.id)).sort();
+
+  beforeAll(async () => {
+    windowOwner = await register(uniqueUser({ role: 'ground_owner' }));
+    booker = await register(uniqueUser());
+    const g = await request(app).post('/api/grounds').set(as(windowOwner)).send({
+      name: 'Window Courts', description: '', address: 'Street 9', city: 'G-9, Islamabad', phone: '051 2220000',
+      email: 'w@window.pk', sportIds: ['sport_futsal'], status: 'active',
+    });
+    venueId = g.body.id;
+    const court = async (name: string) =>
+      (await request(app).post('/api/courts').set(as(windowOwner)).send({
+        facilityId: venueId, name, sportId: 'sport_futsal', courtType: 'Turf', isIndoor: 'indoor', capacity: '10', pricePerHour: '3000', description: '', status: 'active',
+      })).body.id as string;
+    courtA = await court('Court A');
+    courtB = await court('Court B');
+    await pool.query(`UPDATE grounds SET approval_status = 'approved' WHERE ground_id = $1`, [venueId]);
+    expect((await setWindow(1)).status).toBe(200);
+
+    today = await day(0);
+    farDay = await day(3);
+    const add = async (key: string, courtId: string, date: string, start: string, end: string) => {
+      const s = await request(app).post('/api/slots').set(as(windowOwner)).send({ court_id: courtId, date, start_time: start, end_time: end, price: 3000 });
+      expect(s.status, JSON.stringify(s.body)).toBe(201);
+      slot[key] = s.body.id;
+    };
+    // The test clock reads about midday, so these evening slots are still ahead today.
+    await add('aToday', courtA, today, '20:00', '21:00');
+    await add('bToday', courtB, today, '21:00', '22:00');
+    await add('aFar', courtA, farDay, '17:00', '18:00'); // three days ahead: outside the owner's 1-day window
+  });
+
+  it('keeps the card, its counts and the per-day availability in the same shape', async () => {
+    const c = await card();
+    expect(c).toMatchObject({
+      name: 'Window Courts', courtsCount: 2, startingPricePerHour: 3000, openSlotsToday: 2,
+      nextSlot: { date: today, startTime: '20:00', endTime: '21:00', courtName: 'Court A' },
+    });
+    expect(await availability(today)).toEqual([
+      { courtId: courtA, slots: [{ id: slot.aToday, startTime: '20:00', endTime: '21:00', price: 3000 }] },
+      { courtId: courtB, slots: [{ id: slot.bToday, startTime: '21:00', endTime: '22:00', price: 3000 }] },
+    ]);
+  });
+
+  it('does not show a slot beyond the owner’s advance-booking window, which booking would refuse', async () => {
+    expect(await availability(farDay)).toEqual([{ courtId: courtA, slots: [] }, { courtId: courtB, slots: [] }]);
+    const refused = await bookSlot(slot.aFar!);
+    expect(refused.status).toBe(422);
+    expect(refused.body.message).toMatch(/up to 1 days ahead/);
+
+    // With today's slots blocked, the far slot is the only one left: the card must not offer it as the next slot.
+    for (const k of ['aToday', 'bToday']) await request(app).patch(`/api/slots/${slot[k]}/status`).set(as(windowOwner)).send({ status: 'blocked' });
+    const none = await card();
+    expect(none.openSlotsToday).toBe(0);
+    expect(none.nextSlot).toBeUndefined(); // the card leaves nextSlot out when nothing is open (existing shape)
+    const open = await request(app).get('/api/facilities').query({ page_size: 50, search: 'Window Courts', has_open_slots: 'true' });
+    expect(open.body.data.some((f: { id: string }) => f.id === venueId)).toBe(false);
+    for (const k of ['aToday', 'bToday']) await request(app).patch(`/api/slots/${slot[k]}/status`).set(as(windowOwner)).send({ status: 'available' });
+
+    // Once the owner widens the window, the same slot is shown again.
+    await setWindow(30);
+    expect(ids(await availability(farDay))).toEqual([slot.aFar]);
+    await setWindow(1);
+  });
+
+  it('leaves out an inactive court from availability, counts and the venue page', async () => {
+    await pool.query(`UPDATE courts SET is_active = false WHERE court_id = $1`, [courtB]);
+    expect(await card()).toMatchObject({ courtsCount: 1, openSlotsToday: 1 });
+    expect(await availability(today)).toEqual([{ courtId: courtA, slots: [expect.objectContaining({ id: slot.aToday })] }]);
+    const page = (await request(app).get(`/api/facilities/${venueId}`)).body;
+    expect(page.courts.map((c: { id: string }) => c.id)).toEqual([courtA]);
+    // Court B's 9–10 PM slot no longer widens the week's slot times.
+    expect(page.openingHours).toBe('Slot times this week: 5:00 PM – 9:00 PM');
+    expect((await bookSlot(slot.bToday!)).status).not.toBe(201);
+    await pool.query(`UPDATE courts SET is_active = true WHERE court_id = $1`, [courtB]);
+    expect(await card()).toMatchObject({ courtsCount: 2, openSlotsToday: 2 });
+    expect((await request(app).get(`/api/facilities/${venueId}`)).body.openingHours).toBe('Slot times this week: 5:00 PM – 10:00 PM');
+  });
+
+  it('leaves out an inactive venue entirely', async () => {
+    await pool.query(`UPDATE grounds SET is_active = false WHERE ground_id = $1`, [venueId]);
+    expect(await card()).toBeUndefined();
+    expect((await request(app).get(`/api/facilities/${venueId}`)).status).toBe(404);
+    expect(await availability(today)).toEqual([]);
+    expect((await bookSlot(slot.aToday!)).status).not.toBe(201);
+    await pool.query(`UPDATE grounds SET is_active = true WHERE ground_id = $1`, [venueId]);
+    expect(await card()).toBeTruthy();
+  });
+
+  it('every slot it shows can actually be booked', async () => {
+    const shown = ids(await availability(today));
+    expect(shown).toEqual([slot.aToday, slot.bToday].sort());
+    for (const id of shown) expect((await bookSlot(id)).status).toBe(201);
+    expect(await availability(today)).toEqual([{ courtId: courtA, slots: [] }, { courtId: courtB, slots: [] }]);
+    const after = await card();
+    expect(after.openSlotsToday).toBe(0);
+    expect(after.nextSlot).toBeUndefined();
   });
 });
 

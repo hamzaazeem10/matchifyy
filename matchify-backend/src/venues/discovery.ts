@@ -1,16 +1,19 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { optionalAuth } from '../auth/middleware.js';
+import { COURT_BOOKABLE_SQL, GROUND_VISIBLE_SQL, SLOT_BOOKABLE_SQL } from '../bookings/eligibility.js';
 import { ownerSettings, playerRules } from '../bookings/settings.js';
-import { pool } from '../db.js';
+import { pool, type Queryable } from '../db.js';
 import { notFound } from '../errors.js';
 import { sportSlug } from '../sports.js';
 import { hhmm, parseId } from './access.js';
+import { parseAmenityQuery } from './amenities.js';
 
 /**
- * What players see. A facility is visible only when an admin has approved it, it is open, and it
- * has at least one active court. A slot is bookable only when it is available, its court is active
- * and it hasn't started yet (Matchify local time).
+ * What players see. A facility is visible only when an admin has approved it, it is open, its owner's
+ * account is active, and it has at least one active court. A slot is shown only when a booking for it
+ * would be accepted: available, not started yet (Matchify local time), on an active court, and within
+ * the owner's advance-booking window (see OPEN_SLOTS below).
  */
 export const discoveryRouter = Router();
 
@@ -41,32 +44,36 @@ interface SummaryRow {
   rating: number;
   total_reviews: number;
   sports: { sport_name: string }[];
+  amenities: string[];
   courts_count: number;
   starting_price: number;
   open_today: number;
   next_slot: { slot_date: string; start_time: string; end_time: string; court_name: string } | null;
 }
 
-const BOOKABLE = `s.status = 'Available' AND (s.slot_date + s.start_time) > app_now()`;
+/*
+ * Which venues, courts and slots are shown comes from the booking system's own rules (bookings/eligibility.ts): the
+ * same conditions POST /api/bookings and create_booking() check, including the owner's advance-booking window and the
+ * venue's and court's active flags. So Discover never advertises a slot a booking would be refused for.
+ * OPEN_SLOTS expects the venue as g; it brings in its courts (c), slots (s) and the owner's booking settings (obs).
+ */
+const OPEN_SLOTS = `slots s JOIN courts c ON c.court_id = s.court_id LEFT JOIN owner_booking_settings obs ON obs.owner_id = g.owner_id
+  WHERE c.ground_id = g.ground_id AND ${COURT_BOOKABLE_SQL} AND ${SLOT_BOOKABLE_SQL}`;
 
 const SUMMARY_SELECT = `
-  SELECT g.ground_id, g.owner_id, g.ground_name, g.address, g.city, g.latitude, g.longitude, g.rating, g.total_reviews,
+  SELECT g.ground_id, g.owner_id, g.ground_name, g.address, g.city, g.latitude, g.longitude, g.rating, g.total_reviews, g.amenities,
          coalesce((SELECT json_agg(DISTINCT jsonb_build_object('sport_name', sp.sport_name))
                      FROM courts c JOIN sports sp ON sp.sport_id = c.sport_id
-                    WHERE c.ground_id = g.ground_id AND c.court_status = 'active'), '[]'::json) AS sports,
-         (SELECT count(*)::int FROM courts c WHERE c.ground_id = g.ground_id AND c.court_status = 'active') AS courts_count,
-         (SELECT min(c.price_per_hour) FROM courts c WHERE c.ground_id = g.ground_id AND c.court_status = 'active') AS starting_price,
-         (SELECT count(*)::int FROM slots s JOIN courts c ON c.court_id = s.court_id
-           WHERE c.ground_id = g.ground_id AND c.court_status = 'active' AND ${BOOKABLE}
-             AND s.slot_date = app_now()::date) AS open_today,
+                    WHERE c.ground_id = g.ground_id AND ${COURT_BOOKABLE_SQL}), '[]'::json) AS sports,
+         (SELECT count(*)::int FROM courts c WHERE c.ground_id = g.ground_id AND ${COURT_BOOKABLE_SQL}) AS courts_count,
+         (SELECT min(c.price_per_hour) FROM courts c WHERE c.ground_id = g.ground_id AND ${COURT_BOOKABLE_SQL}) AS starting_price,
+         (SELECT count(*)::int FROM ${OPEN_SLOTS} AND s.slot_date = app_now()::date) AS open_today,
          (SELECT json_build_object('slot_date', s.slot_date, 'start_time', s.start_time, 'end_time', s.end_time, 'court_name', c.court_name)
-            FROM slots s JOIN courts c ON c.court_id = s.court_id
-           WHERE c.ground_id = g.ground_id AND c.court_status = 'active' AND ${BOOKABLE}
+            FROM ${OPEN_SLOTS}
            ORDER BY s.slot_date, s.start_time LIMIT 1) AS next_slot
   FROM grounds g
-  WHERE g.approval_status = 'approved' AND g.operating_status = 'active'
-    AND EXISTS (SELECT 1 FROM users o WHERE o.user_id = g.owner_id AND o.is_active)
-    AND EXISTS (SELECT 1 FROM courts c WHERE c.ground_id = g.ground_id AND c.court_status = 'active')`;
+  WHERE ${GROUND_VISIBLE_SQL}
+    AND EXISTS (SELECT 1 FROM courts c WHERE c.ground_id = g.ground_id AND ${COURT_BOOKABLE_SQL})`;
 
 function toSummary(row: SummaryRow, origin?: { lat: number; lng: number }) {
   const { area, region } = parseLocation(row.city);
@@ -82,6 +89,7 @@ function toSummary(row: SummaryRow, origin?: { lat: number; lng: number }) {
     rating: Number(row.rating),
     reviewsCount: row.total_reviews,
     sports,
+    amenities: row.amenities ?? [],
     courtsCount: row.courts_count,
     startingPricePerHour: Number(row.starting_price),
     openSlotsToday: row.open_today,
@@ -118,6 +126,8 @@ export const searchQuery = z.object({
   min_rating: optionalNumber,
   has_open_slots: z.enum(['true', 'false']).optional(),
   max_distance_km: optionalNumber,
+  /** Comma-separated amenity names; a venue must offer all of them. */
+  amenities: z.string().max(300).optional(),
   sort: z.enum(['recommended', 'rating', 'price_asc', 'price_desc', 'distance']).optional().default('recommended'),
   lat: optionalNumber,
   lng: optionalNumber,
@@ -150,10 +160,11 @@ function sortSummaries(list: Summary[], sort: string, hasOrigin: boolean): Summa
  * rules identical to the web app's. At city scale (hundreds of venues) this is fast; a much larger
  * catalogue would move the filters into SQL.
  */
-export async function findFacilities(q: z.infer<typeof searchQuery>): Promise<Summary[]> {
+export async function findFacilities(q: z.infer<typeof searchQuery>, db: Queryable = pool): Promise<Summary[]> {
   const origin = q.lat !== undefined && q.lng !== undefined ? { lat: q.lat, lng: q.lng } : undefined;
-  const { rows } = await pool.query<SummaryRow>(SUMMARY_SELECT);
+  const { rows } = await db.query<SummaryRow>(SUMMARY_SELECT);
   const needle = q.search?.trim().toLowerCase();
+  const wanted = parseAmenityQuery(q.amenities);
 
   const matching = rows
     .map((r) => toSummary(r, origin))
@@ -163,6 +174,7 @@ export async function findFacilities(q: z.infer<typeof searchQuery>): Promise<Su
     .filter((f) => q.min_rating === undefined || f.rating >= q.min_rating)
     .filter((f) => q.has_open_slots !== 'true' || f.nextSlot !== undefined)
     .filter((f) => q.max_distance_km === undefined || (f.distanceKm !== undefined && f.distanceKm <= q.max_distance_km))
+    .filter((f) => wanted.every((a) => f.amenities.includes(a)))
     .filter((f) => !needle || [f.name, f.address, f.area, f.region, ...f.sports.map((s) => s.name)].join(' ').toLowerCase().includes(needle));
 
   return sortSummaries(matching, q.sort, !!origin);
@@ -205,14 +217,19 @@ discoveryRouter.get('/map', async (req, res) => {
   });
 });
 
-/** "Usually 4:00 PM – 10:00 PM", from the hours of the coming week's slots. */
-function openingHoursText(earliest: string | null, latest: string | null): string {
-  if (!earliest || !latest) return 'Opening hours not listed yet';
+/*
+ * Matchify stores no opening hours for a facility, only slots. So the venue page's hours line (still sent as
+ * `openingHours`, for the web app) describes the slots the owner has set up for the coming week, on active courts,
+ * booked or not: "Slot times this week: 4:00 PM – 10:00 PM". It says nothing about when the venue is open or what is
+ * free; open slots come from GET /:id/availability.
+ */
+function slotTimesText(earliest: string | null, latest: string | null): string {
+  if (!earliest || !latest) return 'No slot times set for this week yet';
   const fmt = (t: string) => {
     const [h = 0, m = 0] = t.split(':').map(Number);
     return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
   };
-  return `Usually ${fmt(earliest)} – ${fmt(latest)}`;
+  return `Slot times this week: ${fmt(earliest)} – ${fmt(latest)}`;
 }
 
 
@@ -244,7 +261,7 @@ discoveryRouter.get('/:id', optionalAuth, async (req, res) => {
     pool.query<{ court_id: string; court_name: string; sport_name: string; court_type: string | null; is_indoor: boolean; capacity: number | null; price_per_hour: number; description: string | null }>(
       `SELECT c.court_id, c.court_name, sp.sport_name, c.court_type, c.is_indoor, c.capacity, c.price_per_hour, c.description
          FROM courts c JOIN sports sp ON sp.sport_id = c.sport_id
-        WHERE c.ground_id = $1 AND c.court_status = 'active' ORDER BY c.court_name`,
+        WHERE c.ground_id = $1 AND ${COURT_BOOKABLE_SQL} ORDER BY c.court_name`,
       [id],
     ),
     pool.query<{ ground_review_id: string; first_name: string; last_name: string | null; rating: number; review_text: string | null; created_at: Date }>(
@@ -256,7 +273,7 @@ discoveryRouter.get('/:id', optionalAuth, async (req, res) => {
     pool.query<{ earliest: string | null; latest: string | null }>(
       `SELECT min(s.start_time)::text AS earliest, max(s.end_time)::text AS latest
          FROM slots s JOIN courts c ON c.court_id = s.court_id
-        WHERE c.ground_id = $1 AND s.slot_date BETWEEN app_now()::date AND app_now()::date + 6`,
+        WHERE c.ground_id = $1 AND ${COURT_BOOKABLE_SQL} AND s.slot_date BETWEEN app_now()::date AND app_now()::date + 6`,
       [id],
     ),
   ]);
@@ -268,8 +285,7 @@ discoveryRouter.get('/:id', optionalAuth, async (req, res) => {
     phone: details[0]?.contact_phone ?? '',
     ...(row.latitude !== null ? { latitude: Number(row.latitude) } : {}),
     ...(row.longitude !== null ? { longitude: Number(row.longitude) } : {}),
-    amenities: [],
-    openingHours: openingHoursText(hours[0]?.earliest ?? null, hours[0]?.latest ?? null),
+    openingHours: slotTimesText(hours[0]?.earliest ?? null, hours[0]?.latest ?? null),
     rules: playerRules(await ownerSettings(row.owner_id)),
     canReview: await reviewEligibility(viewer, id, row.owner_id),
     courts: courts.map((c) => ({
@@ -304,9 +320,9 @@ discoveryRouter.get('/:id/availability', async (req, res) => {
     `SELECT c.court_id,
             coalesce((SELECT json_agg(json_build_object('slot_id', s.slot_id::text, 'start_time', s.start_time, 'end_time', s.end_time, 'price', s.price)
                                  ORDER BY s.start_time)
-                        FROM slots s WHERE s.court_id = c.court_id AND s.slot_date = $2 AND ${BOOKABLE}), '[]'::json) AS slots
-       FROM courts c
-      WHERE c.ground_id = $1 AND c.court_status = 'active'
+                        FROM slots s WHERE s.court_id = c.court_id AND s.slot_date = $2 AND ${SLOT_BOOKABLE_SQL}), '[]'::json) AS slots
+       FROM courts c JOIN grounds g ON g.ground_id = c.ground_id LEFT JOIN owner_booking_settings obs ON obs.owner_id = g.owner_id
+      WHERE c.ground_id = $1 AND ${COURT_BOOKABLE_SQL}
       ORDER BY c.court_name`,
     [id, date],
   );

@@ -25,6 +25,8 @@ export interface DiscoverQuery {
   minRating?: number;
   hasOpenSlots?: boolean; // at least one bookable slot in the coming days
   maxDistanceKm?: number; // needs `origin`
+  /** The venue must offer all of these. */
+  amenities?: string[];
   sort?: DiscoverSort;
   origin?: GeoPoint;
   page?: number;
@@ -56,6 +58,8 @@ export interface DiscoverFacility {
   /** Where the owner placed the facility on the map, if they have. */
   latitude?: number;
   longitude?: number;
+  /** What the venue offers (floodlights, parking...). */
+  amenities?: string[];
 }
 
 export type DiscoverResult = PaginatedResponse<DiscoverFacility>;
@@ -105,6 +109,7 @@ export interface FacilityDetail extends DiscoverFacility {
   latitude?: number;
   longitude?: number;
   amenities: string[];
+  /** Despite the name: the slot times on offer this week, as a sentence from the backend (there are no opening hours). */
   openingHours: string;
   rules: BookingRules;
   /** Whether the signed-in player can review this facility (they must have played there). */
@@ -133,5 +138,6 @@ export interface DiscoverFilterState {
   minRating: number | 'any';
   hasOpenSlots: boolean;
   maxDistanceKm: number | 'any';
+  amenities: string[];
   sort: DiscoverSort;
 }

@@ -6,6 +6,7 @@ import { conflict, notFound } from '../errors.js';
 import { resolveSportIds, sportSlug } from '../sports.js';
 import { emailField } from '../validation.js';
 import { assertOwnsGround, managesGround, ownerScope, parseId } from './access.js';
+import { amenitiesField } from './amenities.js';
 
 export const facilitiesRouter = Router();
 facilitiesRouter.use(requireAuth, requireRole('ground_owner', 'facility_staff', 'admin'));
@@ -27,6 +28,7 @@ interface FacilityRow {
   total_reviews: number;
   operating_status: FacilityStatus;
   approval_status: 'pending' | 'approved' | 'rejected';
+  amenities: string[];
   created_at: Date;
   sports: { sport_name: string }[];
   courts_count: number;
@@ -36,7 +38,7 @@ interface FacilityRow {
 
 const FACILITY_SELECT = `
   SELECT g.ground_id, g.owner_id, g.ground_name, g.description, g.address, g.city, g.latitude, g.longitude,
-         g.contact_phone, g.contact_email, g.rating, g.total_reviews, g.operating_status, g.approval_status, g.created_at,
+         g.contact_phone, g.contact_email, g.rating, g.total_reviews, g.operating_status, g.approval_status, g.amenities, g.created_at,
          coalesce((SELECT json_agg(json_build_object('sport_name', s.sport_name) ORDER BY s.sport_id)
                      FROM ground_sports gs JOIN sports s ON s.sport_id = gs.sport_id
                     WHERE gs.ground_id = g.ground_id), '[]'::json) AS sports,
@@ -68,6 +70,7 @@ function toFacility(row: FacilityRow) {
     phone: row.contact_phone ?? '',
     email: row.contact_email ?? '',
     sports: row.sports.map((s) => ({ id: sportSlug(s.sport_name), name: s.sport_name })),
+    amenities: row.amenities ?? [],
     courtsCount: row.courts_count,
     rating: Number(row.rating),
     reviewsCount: row.total_reviews,
@@ -108,6 +111,7 @@ const facilityBody = z.object({
   longitude: coordinate(-180, 180, 'Longitude'),
   sportIds: z.array(z.string()).min(1, 'Select at least one sport offered.').max(20),
   status: statusField.optional().default('active'),
+  amenities: amenitiesField,
 });
 
 async function setFacilitySports(db: Queryable, groundId: string, sportIds: number[]) {
@@ -153,9 +157,9 @@ facilitiesRouter.post('/', requireRole('ground_owner'), async (req, res) => {
   const facility = await withTransaction(async (db) => {
     const { rows } = await db.query<{ ground_id: string }>(
       `INSERT INTO grounds (owner_id, ground_name, description, address, city, latitude, longitude,
-                            contact_phone, contact_email, operating_status, approval_status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending') RETURNING ground_id`,
-      [userId, body.name, body.description, body.address, body.city, body.latitude, body.longitude, body.phone, body.email, body.status],
+                            contact_phone, contact_email, operating_status, approval_status, amenities)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, 'pending', $11) RETURNING ground_id`,
+      [userId, body.name, body.description, body.address, body.city, body.latitude, body.longitude, body.phone, body.email, body.status, body.amenities],
     );
     const id = rows[0]!.ground_id;
     await setFacilitySports(db, id, sportIds);
@@ -174,12 +178,12 @@ facilitiesRouter.put('/:id', requireRole('ground_owner'), async (req, res) => {
     await assertOwnsGround(db, id, userId);
     await db.query(
       `UPDATE grounds SET ground_name = $2, description = $3, address = $4, city = $5, latitude = $6, longitude = $7,
-                          contact_phone = $8, contact_email = $9, operating_status = $10, updated_at = CURRENT_TIMESTAMP,
+                          contact_phone = $8, contact_email = $9, operating_status = $10, amenities = $11, updated_at = CURRENT_TIMESTAMP,
                           -- Editing a rejected facility sends it back to the admins for another review.
                           approval_reason = CASE WHEN approval_status = 'rejected' THEN NULL ELSE approval_reason END,
                           approval_status = CASE WHEN approval_status = 'rejected' THEN 'pending' ELSE approval_status END
         WHERE ground_id = $1`,
-      [id, body.name, body.description, body.address, body.city, body.latitude, body.longitude, body.phone, body.email, body.status],
+      [id, body.name, body.description, body.address, body.city, body.latitude, body.longitude, body.phone, body.email, body.status, body.amenities],
     );
     await setFacilitySports(db, id, sportIds);
     return loadFacility(id, db);

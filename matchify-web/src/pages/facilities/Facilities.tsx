@@ -132,7 +132,7 @@ export function Facilities() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl text-text">My Facilities</h1>
+          <h1 className="page-title">My Facilities</h1>
           <p className="mt-1 text-sm text-text-muted">
             Manage your sports facilities, courts, availability and information.
           </p>
@@ -237,6 +237,7 @@ export function Facilities() {
                     longitude: formMode.facility.longitude?.toString() ?? '',
                     sportIds: formMode.facility.sports.map((s) => s.id),
                     status: formMode.facility.status,
+                    amenities: formMode.facility.amenities ?? [],
                   }
                 : emptyFacilityFormValues
             }
