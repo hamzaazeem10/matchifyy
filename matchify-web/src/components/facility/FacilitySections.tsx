@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
+import { amenityIcon } from '@/utils/amenities';
 import { Link } from 'react-router-dom';
-import { Check, Clock, ExternalLink, MapPin, Phone } from 'lucide-react';
+import { Clock, ExternalLink, MapPin, Phone } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -45,10 +46,15 @@ export function CourtList({ courts }: { courts: PlayerCourt[] }) {
 
 type AvailabilityState = { key: string; status: 'ready'; data: CourtAvailability[] } | { key: string; status: 'error' };
 
-export function AvailabilityPanel({ facilityId, courts }: { facilityId: string; courts: PlayerCourt[] }) {
+/**
+ * `initialDate` (from a link such as the assistant's /discover/:id?date=…) is used only if it is one of the days shown.
+ * `canBook`: each slot starts a booking. Otherwise (a visitor, or an account that can't book) the slots are shown
+ * read-only.
+ */
+export function AvailabilityPanel({ facilityId, courts, initialDate, canBook = true }: { facilityId: string; courts: PlayerCourt[]; initialDate?: string | null; canBook?: boolean }) {
   const today = todayISO();
   const days = Array.from({ length: 7 }, (_, i) => addDaysISO(today, i));
-  const [date, setDate] = useState(today);
+  const [date, setDate] = useState(() => (initialDate && days.includes(initialDate) ? initialDate : today));
   const [state, setState] = useState<AvailabilityState | null>(null);
   const [attempt, setAttempt] = useState(0);
   const key = `${facilityId}|${date}|${attempt}`;
@@ -69,7 +75,7 @@ export function AvailabilityPanel({ facilityId, courts }: { facilityId: string; 
 
   return (
     <Card>
-      <CardHeader title="Availability" description="Pick a slot to start your booking. Prices are per slot." />
+      <CardHeader title="Availability" description={canBook ? 'Pick a slot to start your booking. Prices are per slot.' : 'Open slots right now. Prices are per slot. Booking needs a player account.'} />
 
       <div role="group" aria-label="Choose a date" className="mb-5 flex gap-2 overflow-x-auto pb-1">
         {days.map((d) => (
@@ -110,14 +116,21 @@ export function AvailabilityPanel({ facilityId, courts }: { facilityId: string; 
                   <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
                     {c.slots.map((s) => (
                       <li key={s.id}>
-                        <Link
-                          to={`/book/${facilityId}?court=${c.courtId}&date=${date}&slot=${s.id}`}
-                          aria-label={`Book ${court?.name} ${formatTimeRange(s.startTime, s.endTime)} on ${formatDateLabel(date)}, ${formatPKR(s.price)}`}
-                          className="block rounded-xl border border-brand/25 bg-brand-soft/60 px-3 py-2 text-brand transition-colors hover:border-brand/60 hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-                        >
-                          <span className="block text-xs font-semibold">{formatTimeRange(s.startTime, s.endTime)}</span>
-                          <span className="mt-0.5 block text-[11px] tabular-nums opacity-80">{formatPKR(s.price)}</span>
-                        </Link>
+                        {canBook ? (
+                          <Link
+                            to={`/book/${facilityId}?court=${c.courtId}&date=${date}&slot=${s.id}`}
+                            aria-label={`Book ${court?.name} ${formatTimeRange(s.startTime, s.endTime)} on ${formatDateLabel(date)}, ${formatPKR(s.price)}`}
+                            className="block rounded-xl border border-brand/25 bg-brand-soft/60 px-3 py-2 text-brand transition-colors hover:border-brand/60 hover:bg-brand-soft focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
+                          >
+                            <span className="block text-xs font-semibold">{formatTimeRange(s.startTime, s.endTime)}</span>
+                            <span className="mt-0.5 block text-[11px] tabular-nums opacity-80">{formatPKR(s.price)}</span>
+                          </Link>
+                        ) : (
+                          <div className="rounded-xl border border-border bg-surface-raised px-3 py-2 text-text">
+                            <span className="block text-xs font-semibold">{formatTimeRange(s.startTime, s.endTime)}</span>
+                            <span className="mt-0.5 block text-[11px] tabular-nums text-text-muted">{formatPKR(s.price)}</span>
+                          </div>
+                        )}
                       </li>
                     ))}
                   </ul>
@@ -179,9 +192,12 @@ export function FacilityInfo({ facility }: { facility: FacilityDetail }) {
       <Card>
         <CardHeader title="Details" />
         <ul className="flex flex-col gap-3 text-sm">
-          <li className="flex items-start gap-2.5 text-text-muted">
-            <Clock size={15} className="mt-0.5 shrink-0 text-text-faint" /> {facility.openingHours}
-          </li>
+          {/* The backend's line about slot times this week ("Slot times this week: …" or "No slot times set …"). */}
+          {facility.openingHours?.trim() && (
+            <li className="flex items-start gap-2.5 text-text-muted">
+              <Clock size={15} className="mt-0.5 shrink-0 text-text-faint" aria-hidden="true" /> {facility.openingHours}
+            </li>
+          )}
           <li className="flex items-start gap-2.5 text-text-muted">
             <MapPin size={15} className="mt-0.5 shrink-0 text-text-faint" />{' '}
             {[facility.address, facility.area, facility.region].filter((part, i, all) => part && all.indexOf(part) === i).join(', ')}
@@ -207,11 +223,17 @@ export function FacilityInfo({ facility }: { facility: FacilityDetail }) {
         <Card>
           <CardHeader title="Amenities" />
           <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-1">
-            {facility.amenities.map((a) => (
-              <li key={a} className="flex items-center gap-2 text-sm text-text-muted">
-                <Check size={14} className="text-brand" /> {a}
-              </li>
-            ))}
+            {facility.amenities.map((a) => {
+              const Icon = amenityIcon(a);
+              return (
+                <li key={a} className="flex items-center gap-2.5 text-sm text-text">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-raised text-brand">
+                    <Icon size={15} aria-hidden="true" />
+                  </span>
+                  {a}
+                </li>
+              );
+            })}
           </ul>
         </Card>
       )}

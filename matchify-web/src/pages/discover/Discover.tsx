@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { List, Map as MapIcon, SearchX } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -13,7 +13,7 @@ import { LocationPicker } from '@/components/discover/LocationPicker';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useUserLocation } from '@/hooks/useUserLocation';
 import { DEFAULT_DISCOVER_PAGE_SIZE, discoveryService } from '@/services/discoveryService';
-import type { DiscoverFilterState, DiscoverQuery, DiscoverResult } from '@/types';
+import type { DiscoverFilterState, DiscoverQuery, DiscoverResult, DiscoverSort } from '@/types';
 
 const defaultFilters: DiscoverFilterState = {
   search: '',
@@ -23,15 +23,27 @@ const defaultFilters: DiscoverFilterState = {
   minRating: 'any',
   hasOpenSlots: false,
   maxDistanceKm: 'any',
+  amenities: [],
   sort: 'recommended',
 };
 
+const SORTS: readonly DiscoverSort[] = ['recommended', 'rating', 'price_asc', 'price_desc', 'distance'];
+const sortParam = (v: string | null): DiscoverSort | null => (v && (SORTS as readonly string[]).includes(v) ? (v as DiscoverSort) : null);
+
 export function Discover() {
   const { location, locating, error: locationError, setLocation, locateDevice } = useUserLocation();
-  const [filters, setFilters] = useState<DiscoverFilterState>(defaultFilters);
-  const [page, setPage] = useState(1);
   // List or map; kept in the URL so the back button and shared links keep the view.
   const [params, setParams] = useSearchParams();
+  // A link may ask for an order (the assistant's "Cheapest first" opens /discover?sort=price_asc).
+  const linkedSort = sortParam(params.get('sort'));
+  const [filters, setFilters] = useState<DiscoverFilterState>(() => ({ ...defaultFilters, sort: linkedSort ?? defaultFilters.sort }));
+  const [page, setPage] = useState(1);
+  // Following such a link while already on Discover changes the order too (adjusted while rendering, not in an effect).
+  const [seenSort, setSeenSort] = useState(linkedSort);
+  if (linkedSort !== seenSort) {
+    setSeenSort(linkedSort);
+    if (linkedSort) setFilters((f) => ({ ...f, sort: linkedSort }));
+  }
   const view: 'list' | 'map' = params.get('view') === 'map' ? 'map' : 'list';
   const setView = (v: 'list' | 'map') =>
     setParams(
@@ -66,12 +78,13 @@ export function Discover() {
       minRating: filters.minRating === 'any' ? undefined : filters.minRating,
       hasOpenSlots: filters.hasOpenSlots,
       maxDistanceKm: effectiveDistance === 'any' ? undefined : effectiveDistance,
+      amenities: filters.amenities,
       sort: effectiveSort,
       origin,
       page,
       pageSize: DEFAULT_DISCOVER_PAGE_SIZE,
     }),
-    [debouncedSearch, filters.sportId, filters.region, filters.maxPrice, filters.minRating, filters.hasOpenSlots, effectiveDistance, effectiveSort, origin, page]
+    [debouncedSearch, filters.sportId, filters.region, filters.maxPrice, filters.minRating, filters.hasOpenSlots, filters.amenities, effectiveDistance, effectiveSort, origin, page]
   );
   const queryKey = `${JSON.stringify(query)}#${attempt}`;
 
@@ -100,7 +113,7 @@ export function Discover() {
   }, []);
 
   const hasFilters =
-    filters.search !== '' || filters.sportId !== 'all' || filters.region !== 'all' || filters.maxPrice !== 'any' || filters.minRating !== 'any' || filters.hasOpenSlots || filters.maxDistanceKm !== 'any' || filters.sort !== 'recommended';
+    filters.search !== '' || filters.sportId !== 'all' || filters.region !== 'all' || filters.maxPrice !== 'any' || filters.minRating !== 'any' || filters.hasOpenSlots || filters.maxDistanceKm !== 'any' || filters.amenities.length > 0 || filters.sort !== 'recommended';
 
   function clearFilters() {
     setFilters(defaultFilters);
@@ -110,8 +123,15 @@ export function Discover() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl text-text">Discover</h1>
+        <h1 className="page-title">Discover</h1>
         <p className="mt-1 text-sm text-text-muted">Find indoor courts in Islamabad and Rawalpindi.</p>
+        <p className="mt-1 text-sm text-text-muted">
+          These venues are listed on Matchify and can be booked.{' '}
+          <Link to="/explore" className="font-medium text-brand hover:underline">
+            Explore other sports places on the map
+          </Link>{' '}
+          (not bookable here).
+        </p>
       </div>
 
       <LocationPicker

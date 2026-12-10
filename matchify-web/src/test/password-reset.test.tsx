@@ -91,8 +91,9 @@ describe('Sign-in after an ended session', () => {
       'matchify_session',
       JSON.stringify({ user: { id: 'usr_player_01', full_name: 'Ahmed Khan', email: 'player@matchify.app', role: 'player' }, token: 't' })
     );
-    renderApp('/discover');
-    await screen.findByRole('main');
+    // A page that needs an account (venue pages are public, so they no longer send anyone to sign in).
+    renderApp('/dashboard');
+    await screen.findByRole('main', {}, { timeout: 6000 });
 
     sessionStore.expire();
 

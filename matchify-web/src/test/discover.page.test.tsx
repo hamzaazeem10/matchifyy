@@ -101,7 +101,7 @@ describe('Facility detail', () => {
     await user.click(screen.getByRole('link', { name: /Green Valley Arena/ }));
     expect(await screen.findByRole('heading', { name: 'Green Valley Arena', level: 1 }, WAIT)).toBeTruthy();
     ['Courts', 'Availability', 'Reviews', 'Details', 'Amenities'].forEach((h) => expect(screen.getByRole('heading', { name: h })).toBeTruthy());
-    expect(screen.getByText(/10:00 AM – 10:00 PM, every day/)).toBeTruthy();
+    expect(screen.getByText(/Slot times this week: 10:00 AM – 10:00 PM/)).toBeTruthy(); // slot times, not opening hours
     expect(screen.getByRole('link', { name: /Open in Maps/ }).getAttribute('target')).toBe('_blank');
     expect(screen.getByRole('link', { name: /Open in Maps/ }).getAttribute('rel')).toContain('noopener');
 
@@ -150,10 +150,13 @@ describe('Access and navigation', () => {
     expect(within(nav).getByRole('link', { name: 'Discover' })).toBeTruthy();
   });
 
-  it('keeps Discover away from facility owners', async () => {
+  // Venue pages are public and read-only (approved after Phase 5.4): an owner can look, but can't book.
+  it('shows facility owners Discover and venues read-only, without booking', async () => {
     signInAs('ground_owner');
-    renderApp('/discover');
-    expect(await screen.findByText(/don.t have access to this page/i, {}, WAIT)).toBeTruthy();
+    renderApp('/discover/grd_001');
+    expect(await screen.findByText('Booking is for player accounts.', {}, WAIT)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Book a court/ })).toBeNull();
+    expect(document.querySelector('a[href^="/book/"]')).toBeNull();
   });
 
   it('links the dashboard’s recommended facilities to their detail pages', async () => {
