@@ -5,11 +5,12 @@ import { isCritical, needsDetails, triage, type Category, type Priority } from '
 import { userFacts, type Role } from './context.js';
 import { HANDLERS, signInReply, support, t, type Action, type Ctx, type Reply } from './handlers.js';
 import {
-  CONFIDENCE_THRESHOLD, extractEntities, INTENTS, isFollowUp, ruleClassify, soundsDissatisfied, SPORTS, type Entities, type Sport,
+  CONFIDENCE_THRESHOLD, extractEntities, INTENTS, isFollowUp, isIntent, ruleClassify, soundsDissatisfied, SPORTS, type Entities, type Sport,
 } from './intents.js';
 import { retrieveKnowledge } from './knowledge.js';
 import { conversationLanguage, type Lang } from './language.js';
-import { guardReply, modelTurns, systemPrompt } from './prompt.js';
+import { answerLive, liveContext, type Ask, type LiveAnswer } from './live.js';
+import { guardReply, modelTurns, staleSafe, systemPrompt, unsupportedClaim } from './prompt.js';
 import { SPORT_FACTS, sportContext } from './sports.js';
 
 /*
@@ -34,6 +35,16 @@ export interface Topic {
   /** The assistant asked for complaint details; the next message is the description. */
   awaitingDetails?: boolean;
   category?: Category;
+  /** The venue last talked about ("is it free tomorrow?"); checked again before it's used. */
+  groundId?: string;
+  place?: string;
+  /** What the last live answer showed, the venues it listed (for "the second one") and the days it looked at. */
+  ask?: Ask;
+  groundIds?: string[];
+  from?: string;
+  to?: string;
+  /** The days a "which day?" question offered, for "what about the other day?". */
+  days?: string[];
 }
 
 export interface ConversationState {
@@ -59,12 +70,14 @@ export interface Outcome {
   lang: Lang;
   topic: Topic | null;
   classification: Classified;
+  /** Live lookups behind the answer and when they ran (Pakistan time); absent when nothing was looked up. */
+  retrieval?: LiveAnswer['retrieval'];
 }
 
 const COMPLAINT_INTENTS = new Set(['complaint', 'report_user', 'technical_issue']);
 
 function finish(cls: Omit<Classified, 'requiresAuth' | 'requiresLiveData'>): Classified {
-  const info = cls.intent ? INTENTS[cls.intent] : undefined;
+  const info = isIntent(cls.intent) ? INTENTS[cls.intent] : undefined;
   return { ...cls, requiresAuth: info?.auth ?? false, requiresLiveData: info?.live ?? false };
 }
 
@@ -73,11 +86,11 @@ export async function classify(text: string): Promise<Classified> {
   const entities = extractEntities(text);
   const rules = ruleClassify(text);
   const model = await aiCall<{ intent: string; confidence: number; alternatives: { intent: string; confidence: number }[] }>('/chatbot/classify', { message: text });
-  if (model && INTENTS[model.intent] && !(model.confidence < CONFIDENCE_THRESHOLD && rules.confidence >= 0.8)) {
+  if (model && isIntent(model.intent) && !(model.confidence < CONFIDENCE_THRESHOLD && rules.confidence >= 0.8)) {
     return finish({
       intent: model.intent,
       confidence: model.confidence,
-      alternatives: model.alternatives.filter((a) => a.confidence >= 0.08 && INTENTS[a.intent]).map((a) => a.intent),
+      alternatives: model.alternatives.filter((a) => a.confidence >= 0.08 && isIntent(a.intent)).map((a) => a.intent),
       source: 'model',
       entities,
     });
@@ -156,20 +169,50 @@ function escalationOffer(c: Ctx, category: Category = 'other'): Reply {
 }
 
 /** Asks the language model. Null when no model is configured, every provider failed, or the reply was rejected. */
-async function askModel(c: Ctx, text: string, history: LlmTurn[], cls: Classified, verified?: string): Promise<{ text: string } | { rejected: true } | null> {
+async function askModel(c: Ctx, text: string, history: LlmTurn[], cls: Classified, verified?: string): Promise<{ text: string } | { rejected: true } | { ungrounded: true } | null> {
   const knowledge = retrieveKnowledge(`${text} ${cls.intent ?? ''}`.replace(/_/g, ' ')).map((s) => s.text);
   if (verified) knowledge.unshift(`Verified answer to this question (rephrase it in the user’s language, keep every fact): ${verified}`);
   const facts = c.userId && c.role !== 'guest' ? await userFacts(c.db, c.userId, c.role).catch(() => []) : [];
-  const system = systemPrompt({ lang: c.lang, name: c.userId ? c.name : null, role: c.role, signedIn: Boolean(c.userId), knowledge, facts, sports: sportContext(cls.entities.sport, cls.entities.otherSport) });
-  const result = await llmComplete({ system, turns: modelTurns(history, text) });
+  // Without the live summary nothing about venues can be checked, so the reply checks below then refuse every such claim.
+  const ctx = await liveContext(c.db).catch(() => null);
+  const live = ctx?.lines ?? [];
+  const sports = sportContext(cls.entities.sport, cls.entities.otherSport);
+  const system = systemPrompt({ lang: c.lang, name: c.userId ? c.name : null, role: c.role, signedIn: Boolean(c.userId), knowledge, facts, sports, live });
+  // Earlier answers may be out of date: the model sees them with prices and slot times masked.
+  const turns = history.map((h) => (h.role === 'assistant' ? { ...h, content: staleSafe(h.content) } : h));
+  const result = await llmComplete({ system, turns: modelTurns(turns, text) });
   if (!result) return null;
   const guarded = guardReply(result.text);
   if (!guarded.ok) {
     console.warn(`[assistant] model reply rejected (${guarded.reason}, ${result.provider})`);
     return { rejected: true };
   }
+  // A price, rating, venue, slot, city, sport or date the model wasn't given (or took from an earlier, possibly stale,
+  // reply) is never shown.
+  const claim = unsupportedClaim(guarded.text, {
+    sources: [...live, ...knowledge, ...facts, ...sports, system.split('\n')[0]!],
+    venueNames: ctx?.grounding.venueNames ?? [],
+    places: ctx?.grounding.places ?? [],
+    offeredSports: ctx?.grounding.offeredSports ?? [],
+    weekday: ctx?.grounding.weekday ?? '',
+  });
+  if (claim) {
+    console.warn(`[assistant] model reply rejected (unsupported ${claim.kind}, ${result.provider})`);
+    return { ungrounded: true };
+  }
   return { text: guarded.text };
 }
+
+/** A lookup failed (database down, timeout): say so, never fill the gap. */
+const lookupFailed = (c: Ctx): Reply => ({
+  text: t(c, 'I couldn’t check Matchify’s live data just now, so I won’t guess. Please try again in a moment, or look in Discover.', 'Is waqt Matchify ka live data check nahi ho saka, is liye main andaza nahi lagaunga. Thori dair baad dobara try karein, ya Discover dekhein.', 'اس وقت Matchify کا تازہ ڈیٹا نہیں دیکھا جا سکا، اس لیے میں اندازہ نہیں لگاؤں گا۔ تھوڑی دیر بعد دوبارہ کوشش کریں، یا Discover دیکھیں۔'),
+  actions: [{ label: t(c, 'Open Discover', 'Discover kholein', 'Discover کھولیں'), path: '/discover' }],
+});
+
+const cantConfirm = (c: Ctx): Reply => ({
+  text: t(c, 'I can’t confirm that from Matchify’s live data. Ask me about a specific venue, sport, area or day and I’ll check it now, or look in Discover.', 'Main Matchify ke live data se iski tasdeeq nahi kar sakta. Kisi venue, sport, area ya din ka poochein to main abhi check karta hoon, ya Discover dekhein.', 'میں Matchify کے تازہ ڈیٹا سے اس کی تصدیق نہیں کر سکتا۔ کسی سہولت، کھیل، علاقے یا دن کا پوچھیں تو میں ابھی دیکھ لیتا ہوں، یا Discover دیکھیں۔'),
+  actions: [{ label: t(c, 'Open Discover', 'Discover kholein', 'Discover کھولیں'), path: '/discover' }],
+});
 
 export interface Participant {
   userId: string | null;
@@ -181,6 +224,7 @@ export interface Participant {
 export async function respond(who: Participant, text: string, history: LlmTurn[], state: ConversationState): Promise<Outcome> {
   const lang = conversationLanguage(state.lang, text);
   let cls = await classify(text);
+  const ownSport = cls.entities.sport; // named in this message (follow-ups below may borrow the last one)
   const c: Ctx = { ...who, lang, text, entities: cls.entities };
   const previous = state.topic;
 
@@ -208,13 +252,48 @@ export async function respond(who: Participant, text: string, history: LlmTurn[]
   // A frustrated user gets the offer of a person straight away.
   if (soundsDissatisfied(text)) return out(escalationOffer(c, previous?.category), 'script', topicFor('human_agent'));
 
+  // Live data (venues, prices, open slots, ratings, the user's own bookings and payments): looked up fresh for every
+  // message that needs it, whatever an earlier reply said. Questions back ("which venue?", "which day?") are scripted
+  // too, so they don't count as misses.
+  if (!(cls.intent && cls.confidence >= CONFIDENCE_THRESHOLD && COMPLAINT_INTENTS.has(cls.intent))) {
+    let live: LiveAnswer | null;
+    try {
+      live = await answerLive({ db: c.db, userId: c.userId, role: c.role, lang, text, intent: cls.intent, confidence: cls.confidence, sport: ownSport, previous });
+    } catch (err) {
+      console.error('[assistant] live lookup failed', err);
+      return out(lookupFailed(c), 'fallback', previous);
+    }
+    if (live) {
+      const lt = live.topic;
+      const sport = lt.sport && (SPORTS as readonly string[]).includes(lt.sport) ? lt.sport : undefined;
+      const topic: Topic = {
+        ...(lt.intent ? { intent: lt.intent } : {}),
+        ...(sport ? { sport } : {}),
+        ...(lt.groundId ? { groundId: lt.groundId } : {}),
+        ...(lt.place ? { place: lt.place } : {}),
+        ...(lt.ask ? { ask: lt.ask } : {}),
+        ...(lt.groundIds?.length ? { groundIds: lt.groundIds.slice(0, 6) } : {}),
+        ...(lt.from ? { from: lt.from } : {}),
+        ...(lt.to ? { to: lt.to } : {}),
+        ...(lt.days?.length ? { days: lt.days.slice(0, 4) } : {}),
+      };
+      return { ...out(live.reply, 'script', Object.keys(topic).length ? topic : null), retrieval: live.retrieval };
+    }
+  }
+
   if (cls.intent && cls.confidence >= CONFIDENCE_THRESHOLD) {
     if (COMPLAINT_INTENTS.has(cls.intent)) {
       const r = complaintReply(c, text, cls.intent, previous);
       return out(r.reply, 'script', topicFor(r.topic.intent ?? 'complaint', r.topic));
     }
-    if (!c.userId && INTENTS[cls.intent]?.auth) return out(signInReply(c), 'script');
-    const scripted = await HANDLERS[cls.intent]?.(c);
+    if (!c.userId && isIntent(cls.intent) && INTENTS[cls.intent]!.auth) return out(signInReply(c), 'script');
+    let scripted: Reply | null | undefined;
+    try {
+      scripted = Object.hasOwn(HANDLERS, cls.intent) ? await HANDLERS[cls.intent]?.(c) : undefined;
+    } catch (err) {
+      console.error('[assistant] scripted answer failed', err);
+      return out(lookupFailed(c), 'fallback', previous);
+    }
     if (scripted && !scripted.preferLlm) return out(scripted, 'script');
     if (scripted?.preferLlm) {
       const llm = await askModel(c, text, history, cls, scripted.text);
@@ -226,6 +305,7 @@ export async function respond(who: Participant, text: string, history: LlmTurn[]
 
   const llm = await askModel(c, text, history, cls);
   if (llm && 'text' in llm) return out({ text: llm.text, actions: [support(c)] }, 'llm');
+  if (llm && 'ungrounded' in llm) return out(cantConfirm(c), 'fallback');
   if (llm && 'rejected' in llm) {
     return out(
       {
@@ -243,7 +323,7 @@ export async function respond(who: Participant, text: string, history: LlmTurn[]
     if (overview) return out({ text: `${overview} ${t(c, 'I can’t answer more detailed sports questions right now.', 'Is waqt main tafseeli sawal ka jawab nahi de sakta.', 'اس وقت میں تفصیلی سوال کا جواب نہیں دے سکتا۔')}` }, 'fallback');
   }
   const extra: Action[] = state.strikes >= 2 && c.userId ? escalationOffer(c).actions! : [support(c)];
-  const options = [cls.intent, ...cls.alternatives].filter((i): i is string => !!i && !!INTENTS[i] && i !== 'sports_info').slice(0, 3);
+  const options = [cls.intent, ...cls.alternatives].filter((i): i is string => isIntent(i) && i !== 'sports_info').slice(0, 3);
   if (options.length) {
     return out({ text: t(c, 'I’m not sure I understood. Did you mean one of these?', 'Mujhe yaqeen nahi ke main samjha. Kya aap ka matlab in mein se koi hai?', 'مجھے یقین نہیں کہ میں سمجھا۔ کیا آپ کا مطلب ان میں سے کوئی ہے؟'), actions: [...options.map((i) => ({ label: INTENTS[i]!.label, say: INTENTS[i]!.label })), ...extra] }, 'clarify', previous);
   }

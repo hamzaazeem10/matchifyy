@@ -4,11 +4,22 @@ import { pool } from '../src/db.js';
 
 export const app = createApp();
 
-let counter = 0;
-/** Unique email and phone per call, so tests never collide. */
+/*
+ * Unique email and phone per call, so tests never collide. Test files run one after another against one database, and
+ * each file gets a fresh copy of this module. A per-file counter mixed with a slice of the clock (as before) repeats
+ * across files: the phone kept only 4 digits of the time, so two files' calls with the same counter collided whenever
+ * they fell on the same millisecond of a 10-second cycle (a 409 "phone already registered"). Instead each call takes
+ * the current millisecond, moved on by one when it would repeat: strictly increasing within a file, and every file
+ * starts after the previous one ended. The phone keeps 7 digits of it, which repeat only after about 2.8 hours.
+ */
+let last = 0;
+function stamp(): number {
+  last = Math.max(Date.now(), last + 1);
+  return last;
+}
+
 export function uniqueUser(overrides: Partial<Record<'full_name' | 'email' | 'phone' | 'password' | 'role', string>> = {}) {
-  counter += 1;
-  const n = String(Date.now() % 1_000_000).padStart(6, '0') + String(counter).padStart(3, '0');
+  const n = String(stamp() % 1_000_000_000).padStart(9, '0');
   return {
     full_name: 'Hamza Ali Khan',
     email: `hamza.${n}@matchify.test`,

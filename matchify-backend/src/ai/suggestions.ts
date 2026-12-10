@@ -1,3 +1,4 @@
+import { BOOKING_ELIGIBLE_SQL, ELIGIBLE_FROM } from '../bookings/eligibility.js';
 import { pool, type Queryable } from '../db.js';
 import { hhmm } from '../venues/access.js';
 import { sportSlug } from '../sports.js';
@@ -11,22 +12,19 @@ import { sportSlug } from '../sports.js';
  *    to the original (distance + time difference + price difference). Up to 3.
  */
 
-/** Open slots a player could book right now (the same rules as booking itself). */
+/**
+ * Open slots a player could book right now: the booking system's own rules (bookings/eligibility.ts, including the
+ * owner's advance-booking window), plus a 30-minute lead so a suggestion is never a slot about to start.
+ */
 export const OPEN_SLOTS = `
   SELECT s.slot_id, s.slot_date::text AS slot_date, s.start_time::text AS start_time, s.end_time::text AS end_time, s.price::float AS price,
          extract(isodow FROM s.slot_date)::int AS dow, extract(hour FROM s.start_time)::int AS hour,
          c.court_id, c.court_name, sp.sport_name, g.ground_id, g.ground_name, g.city,
          g.latitude::float AS lat, g.longitude::float AS lng,
          (SELECT pr.name FROM pricing_rules pr WHERE pr.rule_id = s.pricing_rule_id) AS rule_name
-    FROM slots s
-    JOIN courts c ON c.court_id = s.court_id AND c.court_status = 'active'
-    JOIN sports sp ON sp.sport_id = c.sport_id
-    JOIN grounds g ON g.ground_id = c.ground_id AND g.approval_status = 'approved' AND g.operating_status = 'active'
-    JOIN users o ON o.user_id = g.owner_id AND o.is_active
-    LEFT JOIN owner_booking_settings obs ON obs.owner_id = g.owner_id
-   WHERE s.status = 'Available'
-     AND (s.slot_date + s.start_time) > app_now() + interval '30 minutes'
-     AND s.slot_date <= app_now()::date + coalesce(obs.advance_booking_days, 30)`;
+  ${ELIGIBLE_FROM}
+   WHERE ${BOOKING_ELIGIBLE_SQL}
+     AND (s.slot_date + s.start_time) > app_now() + interval '30 minutes'`;
 
 export interface OpenSlot {
   slot_id: string;

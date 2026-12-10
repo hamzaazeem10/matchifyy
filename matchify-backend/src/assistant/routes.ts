@@ -9,9 +9,12 @@ import { parseId } from '../venues/access.js';
 import { CATEGORIES, LEGACY_CATEGORY, PRIORITIES, type Category } from './complaints.js';
 import type { Role } from './context.js';
 import type { Action, Reply } from './handlers.js';
-import { CONFIDENCE_THRESHOLD, INTENT_LABELS, INTENTS, SPORTS, type Sport } from './intents.js';
+import { CONFIDENCE_THRESHOLD, INTENT_LABELS, isIntent, SPORTS, type Sport } from './intents.js';
 import { isLang, type Lang } from './language.js';
+import { ASKS, type Ask } from './live.js';
 import { respond, type Classified, type Topic } from './service.js';
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 import { createTicket, notifyLink } from './tickets.js';
 
 /*
@@ -113,7 +116,17 @@ const guestBody = z.object({
     .default([]),
   language: z.string().optional(),
   topic: z
-    .object({ intent: z.string().optional(), sport: z.string().optional() })
+    .object({
+      intent: z.string().optional(),
+      sport: z.string().optional(),
+      groundId: z.string().optional(),
+      place: z.string().max(80).optional(),
+      ask: z.string().optional(),
+      groundIds: z.array(z.string()).max(10).optional(),
+      from: z.string().optional(),
+      to: z.string().optional(),
+      days: z.array(z.string()).max(10).optional(),
+    })
     .optional()
     .nullable(),
 });
@@ -122,11 +135,24 @@ assistantRouter.post('/guest/messages', guestLimiter, async (req, res) => {
   const body = guestBody.parse(req.body);
   const topic: Topic | null = body.topic
     ? {
-        ...(body.topic.intent && INTENTS[body.topic.intent] ? { intent: body.topic.intent } : {}),
+        ...(isIntent(body.topic.intent) ? { intent: body.topic.intent } : {}),
         ...(body.topic.sport && (SPORTS as readonly string[]).includes(body.topic.sport) ? { sport: body.topic.sport as Sport } : {}),
+        // Only a reference: the venue is looked up again (and must still be listed) before anything is said about it.
+        ...(body.topic.groundId && /^\d{1,19}$/.test(body.topic.groundId) ? { groundId: body.topic.groundId } : {}),
+        // A place is used only if it is a real one, and is checked again then (live.ts knownPlace).
+        ...(body.topic.place ? { place: body.topic.place } : {}),
+        ...(body.topic.ask && (ASKS as readonly string[]).includes(body.topic.ask) ? { ask: body.topic.ask as Ask } : {}),
+        ...(body.topic.groundIds ? { groundIds: body.topic.groundIds.filter((id) => /^\d{1,19}$/.test(id)).slice(0, 6) } : {}),
+        ...(body.topic.from && ISO_DAY.test(body.topic.from) ? { from: body.topic.from } : {}),
+        ...(body.topic.to && ISO_DAY.test(body.topic.to) ? { to: body.topic.to } : {}),
+        // Days only (the planner also skips any that have passed); never more than a question offers.
+        ...(body.topic.days ? { days: body.topic.days.filter((d) => ISO_DAY.test(d)).slice(0, 4) } : {}),
       }
     : null;
-  const out = await respond({ userId: null, name: 'there', role: 'guest', db: pool }, body.message, body.history, {
+  // The browser sends the history, so its "assistant" turns can't be trusted as what Matchify said: only the visitor's
+  // own questions are kept (for follow-ups). Facts always come from fresh lookups.
+  const history = body.history.filter((h) => h.role === 'user');
+  const out = await respond({ userId: null, name: 'there', role: 'guest', db: pool }, body.message, history, {
     lang: isLang(body.language) ? body.language : null,
     topic,
     strikes: 0,
@@ -142,6 +168,7 @@ assistantRouter.post('/guest/messages', guestLimiter, async (req, res) => {
     route: out.route,
     intent: out.classification.intent,
     classification: classificationOut(out.classification),
+    ...(out.retrieval ? { retrieval: out.retrieval } : {}),
   });
 });
 
@@ -242,6 +269,7 @@ assistantRouter.post('/messages', async (req, res) => {
     route: out.route,
     language: out.lang,
     classification: classificationOut(out.classification),
+    ...(out.retrieval ? { retrieval: out.retrieval } : {}),
   });
 });
 
@@ -455,7 +483,7 @@ assistantAdminRouter.get('/questions', async (_req, res) => {
 
 assistantAdminRouter.patch('/questions/:id', async (req, res) => {
   const id = parseId(req.params.id, 'Question');
-  const { intent } = z.object({ intent: z.string().refine((i) => i === 'ignore' || i in INTENT_LABELS, 'Choose a topic from the list.') }).parse(req.body);
+  const { intent } = z.object({ intent: z.string().refine((i) => i === 'ignore' || isIntent(i), 'Choose a topic from the list.') }).parse(req.body);
   const { rowCount } = await pool.query(`UPDATE assistant_messages SET label_intent = $2 WHERE message_id = $1 AND sender = 'user'`, [id, intent === 'ignore' ? 'ignore' : intent]);
   if (!rowCount) throw notFound('That question no longer exists.');
   res.json({ success: true });

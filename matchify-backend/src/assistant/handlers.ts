@@ -7,9 +7,12 @@ import type { Category, Priority } from './complaints.js';
 import {
   endedBookings, isOwnerSide, ownerMonth, ownerToday, paymentSummary, pendingInvitations, upcomingBookings, walletBalance, type Role,
 } from './context.js';
+import { MAX_MEMBERS } from '../teams/routes.js';
+import { dayLabel } from './dates.js';
 import type { Entities } from './intents.js';
-import { KNOWLEDGE } from './knowledge.js';
+import { knowledgeText } from './knowledge.js';
 import type { Lang } from './language.js';
+import { catalogue, groundPrices, slotBookable } from './retrieval.js';
 import { sportAnswer } from './sports.js';
 
 /*
@@ -47,7 +50,6 @@ export interface Ctx {
 
 export const t = (c: { lang: Lang }, en: string, roman: string, ur: string) => (c.lang === 'ur' ? ur : c.lang === 'ur-roman' ? roman : en);
 const pkr = (n: number) => `PKR ${Math.round(n).toLocaleString('en-US')}`;
-const kb = (id: string) => KNOWLEDGE.find((s) => s.id === id)!.text;
 
 export const support = (c: Ctx, category: Category = 'other', priority: Priority = 'low'): Action => ({
   label: t(c, 'Talk to support', 'Support se baat', 'سپورٹ سے بات'),
@@ -89,21 +91,28 @@ export const HANDLERS: Record<string, Handler> = {
   },
 
   async platform_info(c) {
+    // Where venues are comes from the database now; the launch market is a plan, not a list of venues.
+    const cat = await catalogue(c.db);
+    const where = cat.totalGrounds
+      ? t(c, ` Approved venues are listed today in: ${cat.locations.map((l) => l.region).join(', ')}.`, ` Aaj approved venues yahan listed hain: ${cat.locations.map((l) => l.region).join(', ')}.`, ` آج منظور شدہ سہولیات یہاں درج ہیں: ${cat.locations.map((l) => l.region).join('، ')}۔`)
+      : t(c, ' No venues are approved yet.', ' Abhi koi venue approve nahi hui.', ' ابھی کوئی سہولت منظور نہیں ہوئی۔');
     return {
       text: t(
         c,
-        'Matchify is a sports booking and player-matching platform for Islamabad and Rawalpindi. Players find facilities, book courts and pay from a wallet, by bank transfer or in cash, find matches and teammates, and join teams, tournaments and leagues. Ground owners list facilities and manage courts, slots, prices, staff, bookings and reports. Smart features recommend places, suggest slots, match players and help owners forecast demand.',
-        'Matchify Islamabad aur Rawalpindi ke liye sports booking aur player-matching platform hai. Players facilities dhoondte hain, courts book karte hain, wallet, bank transfer ya cash se pay karte hain, matches aur teammates dhoondte hain, aur teams, tournaments aur leagues mein hissa lete hain. Ground owners facilities list karke courts, slots, prices, staff aur bookings manage karte hain.',
-        'Matchify اسلام آباد اور راولپنڈی کے لیے کھیلوں کی بُکنگ اور کھلاڑیوں کو ملانے کا پلیٹ فارم ہے۔ کھلاڑی سہولیات تلاش کرتے ہیں، کورٹ بُک کرتے ہیں، والٹ، بینک ٹرانسفر یا نقد ادائیگی کرتے ہیں، میچ اور ساتھی کھلاڑی ڈھونڈتے ہیں، اور ٹیموں، ٹورنامنٹس اور لیگز میں حصہ لیتے ہیں۔ گراؤنڈ مالکان اپنی سہولت لسٹ کر کے کورٹس، سلاٹس، قیمتیں، اسٹاف اور بُکنگز سنبھالتے ہیں۔',
-      ),
+        'Matchify is a sports booking and player-matching platform in Pakistan, planned to launch in Islamabad and Rawalpindi. Players find facilities, book courts and pay from a wallet (simulated money in this version), by bank transfer or in cash, find matches and teammates, and join teams, tournaments and leagues. Ground owners list facilities and manage courts, slots, prices, staff, bookings and reports. Smart features recommend places, suggest slots, match players and help owners forecast demand.',
+        'Matchify Pakistan mein sports booking aur player-matching platform hai, jo Islamabad aur Rawalpindi mein launch hone ke liye planned hai. Players facilities dhoondte hain, courts book karte hain, wallet (is version mein simulated paisa), bank transfer ya cash se pay karte hain, matches aur teammates dhoondte hain, aur teams, tournaments aur leagues mein hissa lete hain. Ground owners facilities list karke courts, slots, prices, staff aur bookings manage karte hain.',
+        'Matchify پاکستان میں کھیلوں کی بُکنگ اور کھلاڑیوں کو ملانے کا پلیٹ فارم ہے، جو اسلام آباد اور راولپنڈی میں لانچ کے لیے منصوبہ بند ہے۔ کھلاڑی سہولیات تلاش کرتے ہیں، کورٹ بُک کرتے ہیں، والٹ (اس ورژن میں فرضی رقم)، بینک ٹرانسفر یا نقد ادائیگی کرتے ہیں، میچ اور ساتھی کھلاڑی ڈھونڈتے ہیں، اور ٹیموں، ٹورنامنٹس اور لیگز میں حصہ لیتے ہیں۔ گراؤنڈ مالکان اپنی سہولت لسٹ کر کے کورٹس، سلاٹس، قیمتیں، اسٹاف اور بُکنگز سنبھالتے ہیں۔',
+      ) + where,
       actions: [{ label: t(c, 'Explore facilities', 'Facilities dekhein', 'سہولیات دیکھیں'), path: '/discover' }, { label: t(c, 'AI features', 'AI features', 'AI فیچرز'), say: 'Explain Matchify’s AI features' }],
     };
   },
 
   async book_venue(c) {
-    const s = c.userId ? (await personalSuggestions(c.userId, null, 1, c.db).catch(() => ({ suggestions: [] }))).suggestions[0] : undefined;
+    const suggested = c.userId ? (await personalSuggestions(c.userId, null, 1, c.db).catch(() => ({ suggestions: [] }))).suggestions[0] : undefined;
+    // Only mentioned if the booking rules would accept it right now (open, in the booking window, not the user's own venue).
+    const s = suggested && (await slotBookable(c.db, suggested.slotId, c.userId ?? undefined).catch(() => false)) ? suggested : undefined;
     const hint = s
-      ? t(c, ` Your usual time is open: ${s.facilityName}, ${s.date} at ${s.startTime} (${pkr(s.price)}).`, ` Aap ka usual time khula hai: ${s.facilityName}, ${s.date} ${s.startTime} (${pkr(s.price)}).`, ` آپ کا معمول کا وقت خالی ہے: ${s.facilityName}، ${s.date} ${s.startTime} (${pkr(s.price)})۔`)
+      ? t(c, ` Your usual time is open: ${s.facilityName}, ${dayLabel(s.date, c.lang)} at ${s.startTime} (${pkr(s.price)}).`, ` Aap ka usual time khula hai: ${s.facilityName}, ${dayLabel(s.date, c.lang)} ${s.startTime} (${pkr(s.price)}).`, ` آپ کا معمول کا وقت خالی ہے: ${s.facilityName}، ${dayLabel(s.date, c.lang)} ${s.startTime} (${pkr(s.price)})۔`)
       : '';
     return {
       text:
@@ -195,9 +204,9 @@ export const HANDLERS: Record<string, Handler> = {
       text:
         t(
           c,
-          'You can pay from your Matchify wallet (instant), by bank transfer (the facility confirms it) or in cash at the venue; card payments aren’t available yet. Refunds to the wallet are instant; cash and transfer refunds come from the facility. If a payment failed, nothing is booked until it succeeds — try again or pick another method.',
-          'Aap wallet (foran), bank transfer (facility confirm karti hai) ya venue par cash se pay kar sakte hain; card payment abhi available nahi. Wallet refund foran hota hai; cash aur transfer refund facility deti hai.',
-          'آپ والٹ (فوری)، بینک ٹرانسفر (سہولت تصدیق کرتی ہے) یا موقع پر نقد ادائیگی کر سکتے ہیں؛ کارڈ سے ادائیگی ابھی دستیاب نہیں۔ والٹ میں رقم فوراً واپس آتی ہے؛ نقد اور ٹرانسفر کی رقم سہولت واپس کرتی ہے۔',
+          'You can pay from your Matchify wallet (instant), by bank transfer (the facility confirms it) or in cash at the venue; card payments aren’t available yet. Refunds to the wallet are instant; cash and transfer refunds come from the facility. If a payment failed, nothing is booked until it succeeds — try again or pick another method. Wallet money is simulated in this version of Matchify: top-ups and payouts don’t move real money.',
+          'Aap wallet (foran), bank transfer (facility confirm karti hai) ya venue par cash se pay kar sakte hain; card payment abhi available nahi. Wallet refund foran hota hai; cash aur transfer refund facility deti hai. Is version mein wallet ka paisa simulated hai: asal paisa nahi lagta.',
+          'آپ والٹ (فوری)، بینک ٹرانسفر (سہولت تصدیق کرتی ہے) یا موقع پر نقد ادائیگی کر سکتے ہیں؛ کارڈ سے ادائیگی ابھی دستیاب نہیں۔ والٹ میں رقم فوراً واپس آتی ہے؛ نقد اور ٹرانسفر کی رقم سہولت واپس کرتی ہے۔ اس ورژن میں والٹ کی رقم فرضی ہے: اصل رقم استعمال نہیں ہوتی۔',
         ) + extra,
       actions: [{ label: 'Wallet', path: c.userId ? '/wallet' : '/login' }, { label: t(c, 'Still a problem?', 'Masla hal nahi hua?', 'مسئلہ حل نہیں ہوا؟'), handoff: { category: 'payment', priority: 'high' } }],
     };
@@ -216,12 +225,9 @@ export const HANDLERS: Record<string, Handler> = {
   },
 
   async pricing(c) {
-    const { rows } = await c.db.query<{ min: number | null; max: number | null }>(
-      `SELECT min(ct.price_per_hour)::float AS min, max(ct.price_per_hour)::float AS max FROM courts ct JOIN grounds g ON g.ground_id = ct.ground_id
-        WHERE ct.court_status = 'active' AND g.approval_status = 'approved' AND g.operating_status = 'active'`,
-    );
-    const r = rows[0]!;
-    const range = r.min ? t(c, `Courts on Matchify cost ${pkr(r.min)} to ${pkr(r.max!)} an hour.`, `Matchify par courts ${pkr(r.min)} se ${pkr(r.max!)} fi ghanta hain.`, `Matchify پر کورٹس ${pkr(r.min)} سے ${pkr(r.max!)} فی گھنٹہ ہیں۔`) : '';
+    // The same bookable-court rule as the live answers (approved, open venue; active court).
+    const r = await groundPrices(c.db, {});
+    const range = r.lowest !== null && r.highest !== null ? t(c, `Courts on Matchify cost ${pkr(r.lowest)} to ${pkr(r.highest)} an hour right now.`, `Is waqt Matchify par courts ${pkr(r.lowest)} se ${pkr(r.highest)} fi ghanta hain.`, `اس وقت Matchify پر کورٹس ${pkr(r.lowest)} سے ${pkr(r.highest)} فی گھنٹہ ہیں۔`) : '';
     return {
       text: `${range} ${t(c, 'Each facility sets its own prices, and some charge more at busy times (peak pricing) or less at quiet ones. The price you see on a slot is what you pay.', 'Har facility apni qeemat rakhti hai; kuch rush ke waqt zyada (peak pricing) aur khali waqt kam leti hain. Slot par jo price hai wohi dena hai.', 'ہر سہولت اپنی قیمت خود رکھتی ہے؛ کچھ رش کے وقت زیادہ (peak pricing) اور خالی وقت میں کم لیتی ہیں۔ سلاٹ پر جو قیمت لکھی ہے وہی ادا کرنی ہے۔')}`.trim(),
       actions: [{ label: t(c, 'Cheapest first', 'Sab se sasta', 'سب سے سستا'), path: '/discover?sort=price_asc' }],
@@ -232,7 +238,7 @@ export const HANDLERS: Record<string, Handler> = {
     if (!c.userId) return signInReply(c);
     const balance = await walletBalance(c.db, c.userId);
     return {
-      text: t(c, `Your wallet balance is ${pkr(balance)}. Top up from the Wallet page and pay for bookings in one tap; refunds come back here instantly.`, `Aap ke wallet mein ${pkr(balance)} hain. Wallet page se top up karein; refunds foran yahan aate hain.`, `آپ کے والٹ میں ${pkr(balance)} ہیں۔ Wallet صفحے سے رقم شامل کریں؛ واپسی کی رقم فوراً یہاں آتی ہے۔`),
+      text: t(c, `Your wallet balance is ${pkr(balance)} (simulated money: in this version of Matchify top-ups and payouts don’t move real money). Top up from the Wallet page and pay for bookings in one tap; refunds come back here instantly.`, `Aap ke wallet mein ${pkr(balance)} hain (simulated paisa: is version mein top-up aur payout mein asal paisa nahi lagta). Wallet page se top up karein; refunds foran yahan aate hain.`, `آپ کے والٹ میں ${pkr(balance)} ہیں (فرضی رقم: اس ورژن میں ٹاپ اپ اور ادائیگیوں میں اصل رقم استعمال نہیں ہوتی)۔ Wallet صفحے سے رقم شامل کریں؛ واپسی کی رقم فوراً یہاں آتی ہے۔`),
       actions: [{ label: 'Wallet', path: '/wallet' }],
     };
   },
@@ -267,7 +273,7 @@ export const HANDLERS: Record<string, Handler> = {
 
   async teams(c) {
     return {
-      text: t(c, 'Team captains create teams and invite players; players can also ask to join. A team can have up to 20 members.', 'Captain team banata hai aur players ko invite karta hai; players join request bhi bhej sakte hain. Zyada se zyada 20 members.', 'کپتان ٹیم بناتا ہے اور کھلاڑیوں کو مدعو کرتا ہے؛ کھلاڑی شامل ہونے کی درخواست بھی بھیج سکتے ہیں۔ ایک ٹیم میں زیادہ سے زیادہ 20 ارکان ہو سکتے ہیں۔'),
+      text: t(c, `Team captains create teams and invite players; players can also ask to join. A team can have up to ${MAX_MEMBERS} members.`, `Captain team banata hai aur players ko invite karta hai; players join request bhi bhej sakte hain. Zyada se zyada ${MAX_MEMBERS} members.`, `کپتان ٹیم بناتا ہے اور کھلاڑیوں کو مدعو کرتا ہے؛ کھلاڑی شامل ہونے کی درخواست بھی بھیج سکتے ہیں۔ ایک ٹیم میں زیادہ سے زیادہ ${MAX_MEMBERS} ارکان ہو سکتے ہیں۔`),
       actions: [{ label: t(c, 'Teams', 'Teams', 'ٹیمیں'), path: '/teams' }],
     };
   },
@@ -291,9 +297,9 @@ export const HANDLERS: Record<string, Handler> = {
   async reliability(c) {
     const how = t(
       c,
-      'Everyone starts at 80; turning up raises it, and a no-show counts double. Good ratings from other players add a little. Below 40 you can’t pay at the venue until it recovers.',
-      'Har koi 80 se shuru karta hai; aana score barhata hai aur no-show double count hota hai. 40 se kam par venue par cash payment band hai jab tak score theek na ho.',
-      'ہر کوئی 80 سے شروع کرتا ہے؛ حاضری اسکور بڑھاتی ہے اور غیر حاضری دوگنی گنی جاتی ہے۔ 40 سے کم پر جب تک اسکور بہتر نہ ہو، موقع پر نقد ادائیگی نہیں ہو سکتی۔',
+      `Everyone starts at 80; turning up raises it, and a no-show counts double. Good ratings from other players add a little. Below ${LOW_RELIABILITY} you can’t pay at the venue until it recovers.`,
+      `Har koi 80 se shuru karta hai; aana score barhata hai aur no-show double count hota hai. ${LOW_RELIABILITY} se kam par venue par cash payment band hai jab tak score theek na ho.`,
+      `ہر کوئی 80 سے شروع کرتا ہے؛ حاضری اسکور بڑھاتی ہے اور غیر حاضری دوگنی گنی جاتی ہے۔ ${LOW_RELIABILITY} سے کم پر جب تک اسکور بہتر نہ ہو، موقع پر نقد ادائیگی نہیں ہو سکتی۔`,
     );
     if (!c.userId) return { text: `${t(c, 'Your reliability score (0–100) shows how often you turn up to what you book.', 'Reliability score (0–100) batata hai ke aap booking par kitni dafa aate hain.', 'ریلائبلٹی اسکور (0–100) بتاتا ہے کہ آپ اپنی بُکنگ پر کتنی بار آتے ہیں۔')} ${how}` };
     const r = (await reliabilityOf([c.userId], c.db))[c.userId];
@@ -302,9 +308,9 @@ export const HANDLERS: Record<string, Handler> = {
     return {
       text: t(
         c,
-        `Your reliability score is ${r.score}/100: you turned up ${r.attended} time${r.attended === 1 ? '' : 's'} and missed ${r.noShows}. Everyone starts at 80; a no-show counts double, and good reviews from other players add a little.${low ? ' Below 40 you can’t pay at the venue until it recovers: turning up to a few prepaid bookings brings it back.' : ''}`,
-        `Aap ka reliability score ${r.score}/100 hai: ${r.attended} dafa aaye aur ${r.noShows} dafa nahi aaye. Har koi 80 se shuru karta hai; no-show double count hota hai.${low ? ' 40 se kam par venue par cash payment band hai jab tak score theek na ho.' : ''}`,
-        `آپ کا ریلائبلٹی اسکور ${r.score}/100 ہے: آپ ${r.attended} بار آئے اور ${r.noShows} بار نہیں آئے۔ ہر کوئی 80 سے شروع کرتا ہے؛ غیر حاضری دوگنی گنی جاتی ہے۔${low ? ' 40 سے کم پر جب تک اسکور بہتر نہ ہو، موقع پر نقد ادائیگی نہیں ہو سکتی۔' : ''}`,
+        `Your reliability score is ${r.score}/100: you turned up ${r.attended} time${r.attended === 1 ? '' : 's'} and missed ${r.noShows}. Everyone starts at 80; a no-show counts double, and good reviews from other players add a little.${low ? ` Below ${LOW_RELIABILITY} you can’t pay at the venue until it recovers: turning up to a few prepaid bookings brings it back.` : ''}`,
+        `Aap ka reliability score ${r.score}/100 hai: ${r.attended} dafa aaye aur ${r.noShows} dafa nahi aaye. Har koi 80 se shuru karta hai; no-show double count hota hai.${low ? ` ${LOW_RELIABILITY} se kam par venue par cash payment band hai jab tak score theek na ho.` : ''}`,
+        `آپ کا ریلائبلٹی اسکور ${r.score}/100 ہے: آپ ${r.attended} بار آئے اور ${r.noShows} بار نہیں آئے۔ ہر کوئی 80 سے شروع کرتا ہے؛ غیر حاضری دوگنی گنی جاتی ہے۔${low ? ` ${LOW_RELIABILITY} سے کم پر جب تک اسکور بہتر نہ ہو، موقع پر نقد ادائیگی نہیں ہو سکتی۔` : ''}`,
       ),
       actions: [{ label: t(c, 'My profile', 'Mera profile', 'میری پروفائل'), path: '/settings/profile' }],
     };
@@ -333,13 +339,14 @@ export const HANDLERS: Record<string, Handler> = {
   async ai_features(c) {
     const q = c.text.toLowerCase();
     const specific = /match(ing)?|compatib|quality/.test(q) ? 'ai_matching' : /no[- ]?show|demand|forecast|predict|behaviou?r/.test(q) ? 'ai_noshow_demand' : /recommend|suggest|alternative|dynamic/.test(q) ? 'ai_recommend_suggest' : null;
-    if (specific) return { text: kb(specific), preferLlm: c.lang !== 'en' };
+    const text = specific ? knowledgeText(specific) : null;
+    if (text) return { text, preferLlm: c.lang !== 'en' };
     return {
       text: t(
         c,
-        'Matchify’s AI features: facility recommendations, smart player matching, personalised slot suggestions (and alternatives when a slot is taken), no-show risk prediction, demand forecasts for owners, reliability scores, injury-risk (workload) tips, rival team detection with rematch suggestions, smart notifications, and this assistant. They learn from Matchify’s own bookings, and if the AI service is down each one falls back to simple rules.',
-        'Matchify ke AI features: facility recommendations, smart player matching, personalised slot suggestions, no-show risk prediction, owners ke liye demand forecast, reliability score, injury-risk tips, rival team detection aur rematch suggestions, smart notifications, aur yeh assistant. Yeh Matchify ki apni bookings se seekhte hain.',
-        'Matchify کے AI فیچرز: سہولیات کی سفارشات، کھلاڑیوں کی سمارٹ میچنگ، آپ کے معمول کے مطابق سلاٹ تجاویز، غیر حاضری کے خطرے کی پیشگوئی، مالکان کے لیے طلب کی پیشگوئی، ریلائبلٹی اسکور، انجری رسک تجاویز، حریف ٹیموں کی پہچان اور دوبارہ میچ کی تجاویز، سمارٹ اطلاعات، اور یہ اسسٹنٹ۔ یہ Matchify کی اپنی بُکنگز سے سیکھتے ہیں۔',
+        'Matchify’s AI features: facility recommendations, smart player matching, personalised slot suggestions (and alternatives when a slot is taken), no-show risk prediction, demand forecasts for owners, reliability scores, injury-risk (workload) tips, rival team detection with rematch suggestions, smart notifications, and this assistant. Only three use trained models (no-show risk, demand forecasts and recommendations), and those were trained mostly on synthetic data because Matchify has few real bookings so far; player matching, slot suggestions, alternatives, injury risk and rival detection are rule-based. If the AI service is down, each feature falls back to simple rules.',
+        'Matchify ke AI features: facility recommendations, smart player matching, personalised slot suggestions, no-show risk prediction, owners ke liye demand forecast, reliability score, injury-risk tips, rival team detection aur rematch suggestions, smart notifications, aur yeh assistant. Sirf teen (no-show, demand forecast, recommendations) trained models hain, aur woh zyada tar synthetic data par train hue kyunke abhi asal bookings kam hain; baqi rule-based hain.',
+        'Matchify کے AI فیچرز: سہولیات کی سفارشات، کھلاڑیوں کی سمارٹ میچنگ، آپ کے معمول کے مطابق سلاٹ تجاویز، غیر حاضری کے خطرے کی پیشگوئی، مالکان کے لیے طلب کی پیشگوئی، ریلائبلٹی اسکور، انجری رسک تجاویز، حریف ٹیموں کی پہچان اور دوبارہ میچ کی تجاویز، سمارٹ اطلاعات، اور یہ اسسٹنٹ۔ صرف تین (غیر حاضری، طلب کی پیشگوئی، سفارشات) تربیت یافتہ ماڈل ہیں، اور وہ زیادہ تر مصنوعی ڈیٹا پر تربیت یافتہ ہیں کیونکہ ابھی اصل بُکنگز کم ہیں؛ باقی اصولوں پر مبنی ہیں۔',
       ),
       actions: [
         { label: t(c, 'Player matching', 'Player matching', 'کھلاڑیوں کی میچنگ'), say: 'How does player matching work?' },
@@ -353,7 +360,7 @@ export const HANDLERS: Record<string, Handler> = {
     const recs = c.userId ? await recommendFor(c.userId, null, 3).catch(() => []) : [];
     if (!recs.length) return { text: t(c, 'Have a look at Discover: you can sort by rating, distance or price, or use the map.', 'Discover dekhein: rating, distance ya price se sort karein, ya map use karein.', 'Discover دیکھیں: ریٹنگ، فاصلے یا قیمت سے ترتیب دیں، یا نقشہ استعمال کریں۔'), actions: [{ label: 'Discover', path: '/discover' }] };
     return {
-      text: `${t(c, 'You might like:', 'Shayad aap ko pasand aayein:', 'شاید آپ کو یہ پسند آئیں:')}\n${recs.map((r) => `• ${r.facility.name} (${r.facility.area})`).join('\n')}`,
+      text: `${t(c, 'You might like (from your past bookings and the venues listed now; with few real bookings on Matchify so far, treat these as rough suggestions):', 'Shayad aap ko pasand aayein (aap ki purani bookings aur listed venues se; abhi asal bookings kam hain, is liye yeh mota andaza hai):', 'شاید آپ کو یہ پسند آئیں (آپ کی پچھلی بُکنگز اور درج سہولیات سے؛ ابھی اصل بُکنگز کم ہیں، اس لیے یہ موٹا اندازہ ہے):')}\n${recs.map((r) => `• ${r.facility.name} (${r.facility.area})`).join('\n')}`,
       actions: recs.map((r) => ({ label: r.facility.name, path: `/discover/${r.facility.id}` })),
     };
   },

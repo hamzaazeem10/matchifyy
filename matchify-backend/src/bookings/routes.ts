@@ -7,6 +7,7 @@ import { conflict, forbidden, HttpError, notFound } from '../errors.js';
 import { listSports } from '../sports.js';
 import { managesGround, parseId } from '../venues/access.js';
 import { cancelBooking, describe, lockBooking, notify, notifyFacility, pkr, time12 } from './actions.js';
+import { WITHIN_WINDOW_SQL } from './eligibility.js';
 import { ownerSettings } from './settings.js';
 import { LOW_RELIABILITY, refreshReliability, reliabilityOf } from '../people/reliability.js';
 import {
@@ -93,7 +94,7 @@ bookingsRouter.post('/', requireRole('player', 'team_captain'), async (req, res)
       }>(
         `SELECT s.slot_date, s.start_time, s.end_time, s.status, g.owner_id, g.ground_name, g.approval_status,
                 (SELECT o.is_active FROM users o WHERE o.user_id = g.owner_id) AS owner_active,
-                s.slot_date <= app_now()::date + coalesce(obs.advance_booking_days, 30) AS within_window
+                ${WITHIN_WINDOW_SQL} AS within_window
            FROM slots s JOIN courts c ON c.court_id = s.court_id JOIN grounds g ON g.ground_id = c.ground_id
            LEFT JOIN owner_booking_settings obs ON obs.owner_id = g.owner_id
           WHERE s.slot_id = $1`,

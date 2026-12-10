@@ -1,0 +1,331 @@
+{
+  "version": "2026-12-08.1",
+  "about": "What the Matchify Assistant knows about Matchify itself. Only stable facts about how the platform works go here, each checked against the code named in its sources. Anything that changes with data (venues, cities with venues, sports offered, prices, open slots, ratings, a user's bookings and payments) is NOT written here: it is read from the database when asked (see liveData). Numbers in {{...}} are filled in from the code's own constants. Run `npm run knowledge:check` after editing.",
+  "liveData": [
+    { "topic": "Which venues exist, where they are (cities and areas) and what sports they offer", "lookup": "catalogue" },
+    { "topic": "Venues matching a sport, place or name; ratings (none until reviewed)", "lookup": "findGrounds" },
+    { "topic": "One venue's courts, prices and booking rules", "lookup": "groundDetail" },
+    { "topic": "Hourly court prices", "lookup": "groundPrices" },
+    { "topic": "Open slots the booking system would accept", "lookup": "availability" },
+    { "topic": "The signed-in user's bookings", "lookup": "myBookings" },
+    { "topic": "The signed-in user's payments", "lookup": "myPayments" },
+    { "topic": "Today's date and time (Pakistan time)", "lookup": "clock" }
+  ],
+  "sections": [
+    {
+      "id": "overview",
+      "title": "What Matchify is",
+      "status": "implemented",
+      "verifiedOn": "2026-12-08",
+      "tags": ["matchify", "platform", "app", "website", "services", "offer", "about", "who", "use", "kya"],
+      "text": "Matchify is a web platform for booking indoor and outdoor sports courts and finding people to play with. Players find venues, book courts and pay, create or join matches, join teams and enter tournaments. Ground owners list venues and manage courts, time slots, prices, booking rules, front-desk staff, bookings and reports. Admins approve venues, moderate reviews and manage accounts. Roles: player, team captain, ground owner, facility staff and admin. Which venues, cities and sports are available right now is looked up live, not stated here.",
+      "sources": [
+        { "path": "matchify-backend/src/auth/routes.ts", "contains": "role: z.enum(['player', 'team_captain', 'ground_owner']" },
+        { "path": "matchify-backend/src/admin/users.ts", "contains": "'facility_staff', 'admin'" }
+      ]
+    },
+    {
+      "id": "launch_market",
+      "title": "Launch market",
+      "kind": "business",
+      "status": "planned",
+      "verifiedOn": "2026-12-08",
+      "tags": ["city", "cities", "where", "location", "locations", "launch", "market", "area", "areas", "available", "shehar", "kahan"],
+      "text": "Matchify is planned for Islamabad and Rawalpindi, Pakistan. That is the intended launch market, not a list of where venues are today: the cities and areas that actually have approved venues are read from the live database and may be different.",
+      "sources": [
+        { "decision": "Launch market wording set by the project owner on 2026-12-08 (chatbot data-retrieval work, Phase 3 approval)." }
+      ]
+    },
+    {
+      "id": "discover_booking",
+      "title": "Finding and booking a court",
+      "status": "implemented",
+      "verifiedOn": "2026-12-10",
+      "tags": ["book", "booking", "reserve", "slot", "slots", "available", "availability", "discover", "search", "map", "court", "ground", "venue", "karna", "karni", "khali", "amenities", "amenity", "parking", "floodlights"],
+      "text": "Booking: open Discover, search or use the map (sort by rating, distance or price), open a venue, pick a court, date and open time slot, choose a payment method and confirm. Only admin-approved, open venues with active courts appear. Amenities: each venue picks the ones it offers from a fixed list (such as floodlights, parking or changing rooms), so not every venue has every amenity. A venue's page shows what it lists, and Discover can show only venues that list all the amenities you pick. This assistant can't look up a venue's amenities, so check the venue's page. A slot can't be booked once it has started, when it is blocked or already booked, or when it is further ahead than the venue allows (the venue's own limit, or {{settings.advanceBookingDays}} days if it hasn't set one). Two people can never hold the same slot, and a player can't hold two bookings at overlapping times. A booking is confirmed straight away when the venue uses auto-confirm (off unless the venue turns it on); otherwise it waits for the venue to accept it, and requests not accepted by the time the session starts expire. Owners can't book their own venues.",
+      "sources": [
+        { "path": "matchify-backend/src/bookings/eligibility.ts", "contains": "export const BOOKING_ELIGIBLE_SQL" },
+        { "path": "matchify-backend/src/bookings/eligibility.ts", "contains": "s.slot_date <= app_now()::date + coalesce(obs.advance_booking_days, ${DEFAULT_SETTINGS.advanceBookingDays})" },
+        { "path": "matchify-backend/src/bookings/routes.ts", "contains": "${WITHIN_WINDOW_SQL} AS within_window" },
+        { "path": "matchify-backend/db/migrations/006_bookings_and_wallet.sql", "contains": "WHERE b.booking_status = 'Pending' AND s.slot_date + s.start_time <= app_now()" },
+        { "path": "matchify-backend/src/bookings/settings.ts", "contains": "autoConfirm: false," },
+        { "path": "matchify-backend/db/migrations/013_proposal_gaps.sql", "contains": "ALTER TABLE public.grounds ADD COLUMN IF NOT EXISTS amenities text[] NOT NULL DEFAULT '{}';" },
+        { "path": "matchify-backend/src/venues/amenities.ts", "contains": "export const AMENITIES = [" },
+        { "path": "matchify-backend/src/venues/discovery.ts", "contains": ".filter((f) => wanted.every((a) => f.amenities.includes(a)))" }
+      ]
+    },
+    {
+      "id": "payments",
+      "title": "Paying for a booking",
+      "status": "partial",
+      "verifiedOn": "2026-12-08",
+      "tags": ["pay", "payment", "payments", "cash", "card", "bank", "transfer", "wallet", "method", "methods", "fail", "failed", "paise", "charged", "deducted", "online"],
+      "text": "Payment methods: the Matchify wallet (paid at once), bank transfer (the booking is held until the venue marks the transfer received; use the booking reference, like BK-10042, with the transfer) or cash at the venue. Card and other online payments are not available. A venue can require payment up front, which rules out cash. Players with a reliability score below {{limits.lowReliability}} can't choose cash until their score recovers. Pressing the book button twice still makes one booking. The wallet's money is simulated in this version (see the wallet section), so no real money moves through Matchify.",
+      "sources": [
+        { "path": "matchify-backend/src/bookings/routes.ts", "contains": "if (body.payment_method === 'card')" },
+        { "path": "matchify-backend/src/bookings/routes.ts", "contains": "Bank transfers wait for the money to arrive" },
+        { "path": "matchify-backend/src/people/reliability.ts", "contains": "export const LOW_RELIABILITY = 40;" },
+        { "path": "matchify-backend/src/wallet/routes.ts", "contains": "Top-ups and payouts are simulated for the project: no real money moves." }
+      ]
+    },
+    {
+      "id": "cancel_refund",
+      "title": "Cancelling and refunds",
+      "status": "implemented",
+      "verifiedOn": "2026-12-08",
+      "tags": ["cancel", "cancellation", "refund", "refunds", "money", "back", "wapas", "reschedule", "rejected", "declined", "expired", "policy"],
+      "text": "Cancelling: a player can cancel a pending or confirmed booking from My bookings up to the venue's free-cancellation limit before the session ({{settings.freeCancellationHours}} hours unless the venue sets another limit; a venue can also set 0, meaning no free cancellation, in which case the player must contact the venue). The venue can always decline or cancel a booking, and the player sees the reason. Refunds: a wallet payment goes straight back to the player's wallet; a cash or bank-transfer payment is marked refunded and the venue returns the money directly; an unpaid booking is simply voided. There is no automatic rescheduling: cancel, then book the new time.",
+      "unverified": [
+        "How long a venue takes to return a cash or bank-transfer refund: Matchify doesn't set or track this."
+      ],
+      "sources": [
+        { "path": "matchify-backend/src/bookings/actions.ts", "contains": "paid by wallet -> the full amount goes back to the player's wallet" },
+        { "path": "matchify-backend/src/bookings/actions.ts", "contains": "paid in cash or by transfer -> marked refunded; the facility returns the money directly" },
+        { "path": "matchify-backend/src/bookings/routes.ts", "contains": "if (rules.freeCancellationHours === 0) {" },
+        { "path": "matchify-backend/src/bookings/settings.ts", "contains": "freeCancellationHours: 24," }
+      ]
+    },
+    {
+      "id": "wallet",
+      "title": "Wallet",
+      "status": "partial",
+      "verifiedOn": "2026-12-08",
+      "tags": ["wallet", "balance", "top", "topup", "recharge", "withdraw", "withdrawal", "payout", "real", "money"],
+      "text": "Wallet: players add money to their Matchify wallet (PKR 100 to PKR 50,000 at a time) and pay bookings from it in one tap; refunds of wallet payments return to it at once, and the balance can never go below zero. Owners are credited in their wallet when a wallet-paid session is completed, and can request a payout from the Wallet page. In this version top-ups and payouts are simulated: no real money is charged or paid out.",
+      "unverified": [
+        "When real-money top-ups and payouts will be connected: no date is set."
+      ],
+      "sources": [
+        { "path": "matchify-backend/src/wallet/routes.ts", "contains": "Top-ups and payouts are simulated for the project: no real money moves." },
+        { "path": "matchify-backend/src/wallet/routes.ts", "contains": "const MIN = 100;" },
+        { "path": "matchify-backend/src/wallet/routes.ts", "contains": "const MAX = 50_000;" },
+        { "path": "matchify-backend/db/migrations/006_bookings_and_wallet.sql", "contains": "'earning' (owner credited for a completed wallet-paid session)" }
+      ]
+    },
+    {
+      "id": "reliability",
+      "title": "Reliability score",
+      "status": "implemented",
+      "verifiedOn": "2026-12-08",
+      "tags": ["reliability", "score", "no-show", "noshow", "absent", "attendance", "penalty", "trust"],
+      "text": "Reliability score (0 to 100): round(100 × (sessions attended + 4) ÷ (attended + 2 × no-shows + 5)), moved by up to 8 points by the average rating other players give (4 points per star above or below 3). New players start at 80, and a no-show counts double. Venues record attendance. Below {{limits.lowReliability}}, a player can't pay cash at the venue (wallet or bank transfer only) until the score recovers by turning up to bookings. Owners see a warning on bookings by players with a low score.",
+      "sources": [
+        { "path": "matchify-backend/db/migrations/007_trust_reviews_notifications.sql", "contains": "100.0 * (c.attended + 4) / (c.attended + 2 * c.no_shows + 5)" },
+        { "path": "matchify-backend/db/migrations/007_trust_reviews_notifications.sql", "contains": "A new player starts at 80" },
+        { "path": "matchify-backend/src/people/reliability.ts", "contains": "export const LOW_RELIABILITY = 40;" }
+      ]
+    },
+    {
+      "id": "matches_teams",
+      "title": "Matches and teams",
+      "status": "implemented",
+      "verifiedOn": "2026-12-08",
+      "tags": ["match", "matches", "players", "teammates", "join", "team", "teams", "captain", "squad", "invite", "invitation", "invitations", "khiladi"],
+      "text": "Matches: a player can turn a booking into a match with open spots (public or private, with a skill level); others ask to join or are invited, and the organiser accepts or declines. Teams: team captains create teams and invite players, and players can ask to join; a team has at most {{limits.teamMaxMembers}} members. Match invitations appear in notifications and on the Matches page.",
+      "sources": [
+        { "path": "matchify-backend/src/teams/routes.ts", "contains": "export const MAX_MEMBERS = 20;" },
+        { "path": "matchify-backend/src/matches/routes.ts", "contains": "matchesRouter.post('/:id/requests'" }
+      ]
+    },
+    {
+      "id": "tournaments",
+      "title": "Tournaments and leagues",
+      "status": "implemented",
+      "verifiedOn": "2026-12-08",
+      "tags": ["tournament", "tournaments", "league", "leagues", "fixtures", "knockout", "bracket", "points", "table"],
+      "text": "Tournaments and leagues: captains register their team for open tournaments. Knockouts need a winner in every game; leagues give 3 points for a win and 1 for a draw, with ties on points broken by goal difference, then goals scored. The points table and fixtures are on the tournament page.",
+      "sources": [
+        { "path": "matchify-backend/src/tournaments/fixtures.ts", "contains": "League table: 3 points for a win, 1 for a draw; ties broken by goal difference, goals scored, then name." }
+      ]
+    },
+    {
+      "id": "reviews_notifications",
+      "title": "Reviews and notifications",
+      "status": "implemented",
+      "verifiedOn": "2026-12-08",
+      "tags": ["review", "reviews", "rating", "ratings", "rate", "stars", "notification", "notifications", "alert", "alerts", "reminder"],
+      "text": "Reviews: a player can review a venue once, after a completed booking there, with 1 to 5 stars and a comment of up to 300 characters; the owner is told and admins moderate reviews. A venue with no reviews has no rating yet. Notifications arrive live in the app (bookings, cancellations, invitations, support replies and smart suggestions); the optional smart suggestions can be turned off in notification settings.",
+      "sources": [
+        { "path": "matchify-backend/src/reviews/routes.ts", "contains": "Choose a rating from 1 to 5 stars." },
+        { "path": "matchify-backend/src/reviews/routes.ts", "contains": "Keep your review under 300 characters." },
+        { "path": "matchify-backend/src/ai/jobs.ts", "contains": "the optional ones respect the \"Smart suggestions\" setting" }
+      ]
+    },
+    {
+      "id": "account",
+      "title": "Account and sign-in",
+      "status": "implemented",
+      "verifiedOn": "2026-12-08",
+      "tags": ["account", "register", "signup", "sign", "login", "password", "profile", "email", "phone", "deactivate", "close", "suspended", "logout", "devices"],
+      "text": "Account: anyone can register as a player, team captain or ground owner; staff accounts are created by owners. Profile, password, signed-in devices, notification settings and deactivating the account are under Settings. Forgot your password: use “Forgot password” on the sign-in page; the emailed link works once and expires after {{limits.passwordResetMinutes}} minutes. After 10 wrong passwords in 15 minutes, sign-in for that account pauses for 15 minutes. Suspended or deactivated accounts must contact support.",
+      "unverified": [
+        "Whether reset emails are actually delivered on the live site depends on its email (SMTP) setup, which can't be checked from the code."
+      ],
+      "sources": [
+        { "path": "matchify-backend/src/auth/routes.ts", "contains": "after 10 wrong passwords in 15 minutes" },
+        { "path": "matchify-backend/src/config.ts", "contains": "passwordResetTtlMinutes: 30," },
+        { "path": "matchify-backend/src/users/routes.ts", "contains": "usersRouter.post('/me/deactivate'" }
+      ]
+    },
+    {
+      "id": "owner",
+      "title": "Listing a venue",
+      "status": "implemented",
+      "verifiedOn": "2026-12-10",
+      "tags": ["owner", "facility", "facilities", "list", "listing", "approval", "approve", "court", "courts", "register", "ground", "venue", "manage"],
+      "text": "Ground owners: add a venue (details, sports, location on the map, and the amenities it offers, chosen from a fixed list) and at least one court; the amenities can be changed later by editing the venue. An admin reviews it before players can see it; a rejected venue can be edited and sent back with the admin's note in mind. An open venue can be marked temporarily closed, and courts can be put under maintenance; players can't book either while that lasts.",
+      "sources": [
+        { "path": "matchify-backend/src/admin/facilities.ts", "contains": "adminFacilitiesRouter.patch('/:id/review'" },
+        { "path": "matchify-backend/src/venues/facilities.ts", "contains": "z.enum(['active', 'temporarily_closed', 'inactive']" },
+        { "path": "matchify-backend/src/venues/courts.ts", "contains": "z.enum(['active', 'maintenance', 'inactive']" },
+        { "path": "matchify-backend/src/venues/facilities.ts", "contains": "amenities: amenitiesField," }
+      ]
+    },
+    {
+      "id": "owner_slots_pricing",
+      "title": "Slots, pricing rules and booking rules",
+      "status": "implemented",
+      "verifiedOn": "2026-12-08",
+      "tags": ["slots", "slot", "schedule", "generate", "pricing", "price", "peak", "rules", "auto-confirm", "confirm", "advance", "block"],
+      "text": "Slots and pricing: owners create slots one at a time or for a range of days on the Schedule page, and can block or unblock them. Pricing rules raise or lower the price at certain weekdays and hours (a percentage or a fixed hourly price), for a whole venue or one court, optionally between two dates; a court's own rule beats a venue-wide one. New slots get the matching price automatically; changed rules reach existing open slots only when the owner applies them, and booked slots never change price. Booking rules set auto-confirm, payment up front, the free-cancellation limit, how far ahead players can book and the default slot length.",
+      "sources": [
+        { "path": "matchify-backend/src/pricing/routes.ts", "contains": "a court's own rule beats a facility-wide one" },
+        { "path": "matchify-backend/src/pricing/routes.ts", "contains": "Booked slots never change price." },
+        { "path": "matchify-backend/src/venues/slots.ts", "contains": "slotsRouter.patch('/:id/status'" },
+        { "path": "matchify-backend/src/bookings/settings.ts", "contains": "export interface BookingSettings" }
+      ]
+    },
+    {
+      "id": "owner_staff_reports",
+      "title": "Staff, analytics and reports",
+      "status": "implemented",
+      "verifiedOn": "2026-12-08",
+      "tags": ["staff", "receptionist", "employee", "front", "desk", "analytics", "report", "reports", "revenue", "earnings", "payout", "payouts", "occupancy", "download", "csv", "pdf"],
+      "text": "Staff: owners add front-desk staff to their venues; each new staff member gets an email link (valid 7 days) to choose a password. Staff see their venues' schedule and bookings, confirm or cancel bookings, record payments received at the desk and mark attendance, but never see money totals, payouts, refunds, pricing or venue settings. Analytics and Reports show bookings, occupancy, revenue and money still to collect; reports can be downloaded as CSV or PDF.",
+      "sources": [
+        { "path": "matchify-backend/src/staff/routes.ts", "contains": "money totals, payouts, refunds, pricing or facility settings" },
+        { "path": "matchify-backend/src/staff/routes.ts", "contains": "(valid 7 days)" },
+        { "path": "matchify-backend/src/reports/routes.ts", "contains": "format=json|csv|pdf" }
+      ]
+    },
+    {
+      "id": "ai_overview",
+      "title": "Smart (AI) features overall",
+      "status": "partial",
+      "verifiedOn": "2026-12-08",
+      "tags": ["ai", "smart", "artificial", "intelligence", "machine", "learning", "model", "models", "features", "algorithm", "synthetic"],
+      "text": "Matchify's smart features: venue recommendations, personalised slot suggestions and alternatives when a slot is taken, smart player matching, no-show risk prediction, demand forecasts for owners, reliability scores, injury-risk (workload) tips, rival team detection with rematch challenges, smart notifications, and this assistant. Three of them use trained models (recommendations, no-show prediction and demand forecasts); the others follow fixed rules. Matchify has little real booking history so far, so those models learn mostly from synthetic (made-up practice) data and their scores haven't been tested on real players yet: treat them as rough guidance. If the AI service is slow or down, each feature falls back to simpler rules.",
+      "unverified": [
+        "Whether the AI service is running on the live site can't be checked from the code; without it, recommendations, no-show risk and demand forecasts use their simpler rules."
+      ],
+      "sources": [
+        { "path": "matchify-backend/src/ai/client.ts", "contains": "rule-based fallback" },
+        { "path": "matchify-ai/matchify_ai/blend.py", "contains": "synthetic data stops being used at all" },
+        { "path": "matchify-ai/matchify_ai/training.py", "contains": "not enough real attendance yet for a fair test" }
+      ]
+    },
+    {
+      "id": "ai_recommend_suggest",
+      "title": "Recommendations and slot suggestions",
+      "status": "partial",
+      "verifiedOn": "2026-12-08",
+      "tags": ["recommend", "recommendation", "recommendations", "suggest", "suggestion", "suggestions", "personalised", "personalized", "alternatives", "alternative", "habits", "usual"],
+      "text": "Recommendations rank venues for a player by mixing what similar players book with the player's own sports and distance, and always show the reasons. With so few real bookings yet, the \"similar players\" part has almost nothing to learn from, so most recommendations come from the player's sports and distance alone (the same happens if the AI service is down). Personalised slot suggestions follow fixed rules: they look at the days and hours a player usually plays (their last 120 days) and offer up to 3 matching open slots in the next week. When a wanted slot is taken, alternatives try the same venue at nearby times, then nearby venues at the same time.",
+      "sources": [
+        { "path": "matchify-backend/src/ai/recommendations.ts", "contains": "// Fallback: content-based only." },
+        { "path": "matchify-backend/src/ai/suggestions.ts", "contains": "their last 120 days of bookings and joined matches" },
+        { "path": "matchify-web/src/pages/dashboard/PlayerDashboard.tsx", "contains": "RecommendedFacilities" }
+      ]
+    },
+    {
+      "id": "ai_matching",
+      "title": "Smart player matching",
+      "status": "implemented",
+      "verifiedOn": "2026-12-08",
+      "tags": ["matching", "match", "quality", "player", "players", "compatible", "teammate", "skill"],
+      "text": "Smart player matching is a fixed scoring rule, not a trained model. When a match has open spots, candidates are ranked by a weighted score: location {{ai.matchWeightLocation}}% (within 5 km is best), skill level {{ai.matchWeightSkill}}% (same level is best), availability {{ai.matchWeightAvailability}}% (usually plays at that day and hour) and reliability {{ai.matchWeightReliability}}%. Only players of that sport who are free at that time are suggested; the organiser invites from the list, and the best matches may get a “match found” notification.",
+      "sources": [
+        { "path": "matchify-backend/src/ai/matching.ts", "contains": "export const WEIGHTS = { location: 0.25, skill: 0.3, availability: 0.25, reliability: 0.2 };" },
+        { "path": "matchify-web/src/pages/matches/MatchDetailPage.tsx", "contains": "SuggestedPlayersPanel" }
+      ]
+    },
+    {
+      "id": "ai_noshow_demand",
+      "title": "No-show prediction and demand forecasts",
+      "status": "partial",
+      "verifiedOn": "2026-12-08",
+      "tags": ["no-show", "noshow", "prediction", "predict", "risk", "demand", "forecast", "forecasts", "busy", "busiest", "occupancy", "behaviour", "behavior"],
+      "text": "No-show prediction estimates the chance a booking won't be attended (from things like the player's reliability, whether they paid up front and how late they booked). Players at {{ai.reminderPercent}}% risk or more get a reminder 2 hours before, and owners are warned once about bookings at {{ai.ownerAlertPercent}}% or more. Demand forecasts estimate how busy each venue's days and hours will be, and owners get a “busy day ahead” notice when tomorrow looks much busier than usual. Both models have learnt mostly from synthetic data so far, so their numbers are rough estimates, not proven predictions. Admins also see an anonymised behaviour summary (busiest hours and days, booking lead time, repeat players, no-show rate) with no names.",
+      "sources": [
+        { "path": "matchify-backend/src/ai/predictions.ts", "contains": "export const REMINDER_THRESHOLD = 0.5;" },
+        { "path": "matchify-backend/src/ai/predictions.ts", "contains": "export const OWNER_ALERT_THRESHOLD = 0.6;" },
+        { "path": "matchify-ai/matchify_ai/training.py", "contains": "synthetic slots (not enough real history yet for a fair test)" },
+        { "path": "matchify-web/src/pages/analytics/Analytics.tsx", "contains": "DemandForecastCard" }
+      ]
+    },
+    {
+      "id": "ai_injury",
+      "title": "Injury-risk (workload) tips",
+      "status": "implemented",
+      "verifiedOn": "2026-12-08",
+      "tags": ["injury", "injuries", "risk", "rest", "fatigue", "overuse", "load", "workload", "tired", "health", "wellness"],
+      "text": "Injury-risk flagging is a workload guide from fixed rules, not a medical assessment, and it never blocks a booking. It looks at the week around a session: how many sessions (10 or more is overuse), more than 2 in a day, back-to-back sessions, sessions over 3 hours, less than 12 hours' rest between sessions, how intense the sport is, and age over 35 when given. Levels: Low 0–30, Moderate 31–60 (a tip), High 61–80 (a notification), Critical 81–100 (a warning to read before booking). For pain or an injury, see a doctor or physiotherapist.",
+      "sources": [
+        { "path": "matchify-backend/src/ai/injury.ts", "contains": "score > 80 ? 'Critical' : score > 60 ? 'High' : score > 30 ? 'Moderate' : 'Low'" },
+        { "path": "matchify-backend/src/ai/injury.ts", "contains": "less than 12 hours' recovery between sessions" }
+      ]
+    },
+    {
+      "id": "ai_rivals",
+      "title": "Rival teams and rematches",
+      "status": "implemented",
+      "verifiedOn": "2026-12-08",
+      "tags": ["rival", "rivals", "rivalry", "rematch", "challenge", "challenges", "head", "detection"],
+      "text": "Rival team detection follows fixed rules: two teams become rivals after meeting twice or more, or once in a close game (within {{ai.rivalCloseMargin}} goals or points), and a rivalry stays active while they have met in the last {{ai.rivalActiveDays}} days. Tiers: Casual (one close game), Regular (2 to 4 games), Top (5 or more, mostly close). A captain can send a rematch challenge with suggested slots; the rival accepts or suggests other times, and both captains confirm the score afterwards.",
+      "sources": [
+        { "path": "matchify-backend/src/ai/rivals.ts", "contains": "export const ACTIVE_DAYS = 60;" },
+        { "path": "matchify-backend/src/ai/rivals.ts", "contains": "export const CLOSE_MARGIN = 2;" },
+        { "path": "matchify-web/src/pages/rivals/Rivals.tsx", "contains": "aiService" }
+      ]
+    },
+    {
+      "id": "assistant",
+      "title": "This assistant",
+      "status": "partial",
+      "verifiedOn": "2026-12-08",
+      "tags": ["assistant", "chatbot", "bot", "chat", "urdu", "language", "languages", "roman"],
+      "text": "The Matchify Assistant answers questions about Matchify, the user's own bookings and account, and general sports questions, in English, Urdu or Roman Urdu. Common questions get fixed, checked answers; others go to an external language model when one is set up, and without it the assistant offers fixed answers and support only. It can't book, cancel or pay for anything itself: it points to the right page instead.",
+      "unverified": [
+        "Urdu and Roman Urdu replies haven't yet been reviewed by a native speaker.",
+        "Which language-model provider is active on the live site depends on its settings, which can't be checked from the code."
+      ],
+      "sources": [
+        { "path": "matchify-backend/src/ai/llm/index.ts", "contains": "LLM_FALLBACK_PROVIDER" },
+        { "path": "matchify-backend/src/assistant/language.ts", "contains": "ur-roman" }
+      ]
+    },
+    {
+      "id": "assistant_support",
+      "title": "Support tickets",
+      "status": "implemented",
+      "verifiedOn": "2026-12-08",
+      "tags": ["support", "help", "human", "agent", "ticket", "tickets", "complaint", "complaints", "report", "problem", "contact", "escalate", "shikayat"],
+      "text": "Support: the assistant can raise a support ticket with the conversation attached. Safety and other critical issues go to a person straight away; the team replies in the user's notifications and on the Support page. There is no live chat with a person: a human replies to the ticket. Signing in is needed to raise a ticket.",
+      "sources": [
+        { "path": "matchify-backend/src/assistant/tickets.ts", "contains": "tri.priority === 'critical' || tri.category === 'safety'" }
+      ]
+    },
+    {
+      "id": "not_available",
+      "title": "Not available",
+      "status": "unavailable",
+      "verifiedOn": "2026-12-10",
+      "tags": ["card", "credit", "debit", "gateway", "jazzcash", "easypaisa", "online", "live", "chat", "reschedule", "mobile", "android", "ios", "sms", "real"],
+      "text": "Matchify doesn't offer these today: card or other online payments (there is no payment gateway), real-money wallet top-ups and payouts (simulated), live chat with a person (support replies to tickets), automatic rescheduling (cancel and book again) and a separate mobile app (Matchify runs in the web browser). There is no announced date for any of these.",
+      "sources": [
+        { "path": "matchify-backend/src/bookings/routes.ts", "contains": "if (body.payment_method === 'card')" },
+        { "path": "matchify-backend/src/wallet/routes.ts", "contains": "Top-ups and payouts are simulated for the project: no real money moves." }
+      ]
+    }
+  ]
+}

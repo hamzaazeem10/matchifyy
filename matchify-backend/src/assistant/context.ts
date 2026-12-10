@@ -1,5 +1,6 @@
 import type { Queryable } from '../db.js';
 import { reliabilityOf } from '../people/reliability.js';
+import { myBookings, myPayments } from './retrieval.js';
 
 /*
  * The signed-in user's own data, for scripted answers and as facts for the language model. Every query is keyed by
@@ -161,18 +162,24 @@ export async function userFacts(db: Queryable, userId: string, role: Role): Prom
   }
   if (role === 'admin') return facts;
 
+  // Bookings and payments through the same lookups as the live answers (settled first, the user's own only).
   const [upcoming, ended, payments, balance, invites, rel] = await Promise.all([
-    safe(upcomingBookings(db, userId), []),
+    safe(myBookings(db, userId, { scope: 'upcoming', limit: 5 }), null),
     safe(endedBookings(db, userId), []),
-    safe(paymentSummary(db, userId), null),
+    safe(myPayments(db, userId, { limit: 25 }), null),
     safe(walletBalance(db, userId), null),
     safe(pendingInvitations(db, userId), []),
     safe(reliabilityOf([userId], db), {} as Awaited<ReturnType<typeof reliabilityOf>>),
   ]);
-  facts.push(upcoming.length ? `Upcoming bookings: ${upcoming.map((b) => `#${b.booking_id} ${b.ground_name} ${b.d} ${b.st} (${b.booking_status}${b.payment_status ? `, payment ${b.payment_status}` : ''})`).join('; ')}.` : 'No upcoming bookings.');
+  if (upcoming) {
+    facts.push(upcoming.bookings.length ? `Upcoming bookings: ${upcoming.bookings.map((b) => `${b.reference} ${b.ground}, ${b.court} (${b.sport}) ${b.date} ${b.startTime} (${b.status}, ${pkr(b.amount)}, payment ${b.payment.status} by ${b.payment.method})`).join('; ')}.` : 'No upcoming bookings.');
+  }
   if (ended.length) facts.push(`Recently cancelled or declined: ${ended.map((b) => `#${b.booking_id} ${b.ground_name} ${b.d} — ${b.booking_status} by ${b.cancelled_by ?? 'unknown'}${b.cancellation_reason ? `: "${b.cancellation_reason}"` : ''}`).join('; ')}.`);
-  if (payments) facts.push(`Payments: ${payments.pending} pending (${pkr(payments.pending_amount)}), ${payments.refunded_30d} refunded in the last 30 days.`);
-  if (balance !== null) facts.push(`Wallet balance: ${pkr(balance)}.`);
+  if (payments) {
+    const pending = payments.payments.filter((p) => p.status === 'pending');
+    facts.push(`Payments: ${pending.length} pending (${pkr(pending.reduce((s, p) => s + p.amount, 0))}).${payments.payments.length ? ` Latest: ${payments.payments.slice(0, 3).map((p) => `${p.bookingReference} ${pkr(p.amount)} ${p.method} ${p.status}`).join('; ')}.` : ''}`);
+  }
+  if (balance !== null) facts.push(`Wallet balance: ${pkr(balance)} (simulated money: this version of Matchify moves no real money).`);
   facts.push(invites.length ? `Pending match invitations: ${invites.map((i) => `${i.title} at ${i.ground_name}, ${i.d} ${i.st}`).join('; ')}.` : 'No pending match invitations.');
   const r = rel[userId];
   if (r) facts.push(`Reliability score ${r.score}/100 (attended ${r.attended}, no-shows ${r.noShows}).`);

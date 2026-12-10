@@ -52,6 +52,14 @@ export const INTENTS: Record<string, IntentInfo> = {
   human_agent: { label: 'Talk to support', group: 'support', auth: false, live: false },
 };
 
+/**
+ * True only for the table's own topics. A plain `INTENTS[x]` lookup with a string from a request also finds inherited
+ * keys such as "constructor" or "__proto__", so anything that came from outside is checked with this first.
+ */
+export function isIntent(value: unknown): value is string {
+  return typeof value === 'string' && Object.hasOwn(INTENTS, value);
+}
+
 /** Old name kept for the admin labelling screen. */
 export const INTENT_LABELS: Record<string, string> = Object.fromEntries(Object.entries(INTENTS).map(([k, v]) => [k, v.label]));
 
@@ -61,12 +69,13 @@ export type Sport = (typeof SPORTS)[number];
 
 const SPORT_PATTERNS: [Sport, RegExp][] = [
   ['table tennis', /\b(table tennis|ping ?pong)\b|ٹیبل ٹینس/i],
-  ['futsal', /\bfutsal\b|فٹسال/i],
+  // Urdu is written both ways: فٹسال and the shorter فٹسل.
+  ['futsal', /\bfutsal\b|فٹ ?سال|فٹ ?سل/i],
   ['football', /\b(football|soccer)\b|فٹ ?بال/i],
   ['cricket', /\bcricket\b|کرکٹ/i],
   ['basketball', /\bbasket ?ball\b|باسکٹ ?بال/i],
   ['padel', /\bpadd?el\b|پیڈل/i],
-  ['badminton', /\bbadminton\b|بیڈمنٹن/i],
+  ['badminton', /\bbadminton\b|بیڈ ?منٹن/i],
   ['tennis', /\b(?<!table )tennis\b|ٹینس/i],
   ['squash', /\bsquash\b|اسکواش/i],
   ['volleyball', /\bvolley ?ball\b|والی ?بال/i],

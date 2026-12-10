@@ -12,6 +12,7 @@ import { demandFor, scoreBookings } from './predictions.js';
 import { recommendFor } from './recommendations.js';
 import { alternatives, personalSuggestions } from './suggestions.js';
 import { TtlCache } from './cache.js';
+import { knowledgeStore, type KnowledgeStatus } from '../assistant/knowledgeStore.js';
 
 // Suggestions change slowly: two minutes per user (and rounded location) is fresh enough, and a booking clears them.
 export const suggestionCache = new TtlCache<unknown>(2 * 60_000);
@@ -153,7 +154,30 @@ aiRouter.get('/status', requireRole('admin'), async (_req, res) => {
     notifications: notes.rows,
     assistant: assistant.rows[0],
     behaviour: behaviour.rows[0],
+    knowledge: knowledgeSummary(knowledgeStore.status()),
   });
+});
+
+const knowledgeSummary = (k: KnowledgeStatus) => ({
+  ok: k.ok,
+  version: k.version,
+  loadedAt: k.loadedAt,
+  sections: k.sections.length,
+  byStatus: k.sections.reduce<Record<string, number>>((acc, s) => ({ ...acc, [s.status]: (acc[s.status] ?? 0) + 1 }), {}),
+  stale: k.sections.filter((s) => s.stale).map((s) => s.id),
+  problems: k.problems,
+  usingPreviousVersion: k.usingPreviousVersion,
+});
+
+/** The assistant's knowledge file: each section's status and when it was last checked against the code. */
+aiRouter.get('/knowledge', requireRole('admin'), (_req, res) => {
+  res.json(knowledgeStore.status());
+});
+
+/** Reads knowledge/platform.json again now (it is also picked up on its own within 30 seconds). */
+aiRouter.post('/knowledge/reload', requireRole('admin'), (_req, res) => {
+  const status = knowledgeStore.reload();
+  res.status(status.problems.some((p) => p.level === 'error') ? 422 : 200).json(status);
 });
 
 aiRouter.post('/retrain', requireRole('admin'), async (req, res) => {
