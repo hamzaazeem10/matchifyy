@@ -125,6 +125,36 @@ export interface NoShowScore {
   confirmed?: boolean;
 }
 
+export interface DemandWindow {
+  dow: number;
+  hour: number;
+  label: string;
+  offered: number;
+  booked: number;
+  fillRate: number;
+}
+
+/** GET /ai/demand/insights: what a venue's own past slots show (Phase 6). */
+export interface DemandInsights {
+  facilityId: string;
+  sufficiency: { level: 'none' | 'insufficient' | 'limited' | 'good'; pastSlots: number; daysOfHistory: number; note: string };
+  overallFillRate: number | null;
+  busiest: DemandWindow[];
+  underused: DemandWindow[];
+  bySport: { sport: string; offered: number; booked: number; fillRate: number; area: { venues: number; fillRate: number } | null }[];
+  backtest: {
+    status: 'evaluated' | 'insufficient_data';
+    method: string;
+    testDays: number;
+    testSlots: number;
+    brier?: { patterns: number; baseline: number };
+    dailyMae?: { patterns: number; baseline: number };
+    beatsBaseline?: boolean;
+    reason?: string;
+  };
+  limitations: string[];
+}
+
 export interface DemandForecast {
   facilityId: string;
   source: AiSource;

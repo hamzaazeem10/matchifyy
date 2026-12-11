@@ -10,6 +10,7 @@ import type {
   ChallengeAction,
   GuestReply,
   DemandForecast,
+  DemandInsights,
   FacilityRecommendation,
   RecommendationArea,
   RecommendationQuery,
@@ -222,6 +223,20 @@ export const aiService = {
       return mockDelay(undefined, 150);
     }
     await api.post(`/ai/bookings/${bookingId}/attendance-confirmation`, {});
+  },
+
+  /** One venue's demand insights from its own past slots. Demo mode has no history, and says so. */
+  async demandInsights(facilityId: string): Promise<DemandInsights> {
+    if (!live()) {
+      return mockDelay({
+        facilityId,
+        sufficiency: { level: 'none' as const, pastSlots: 0, daysOfHistory: 0, note: 'Demo mode has no booking history, so there are no insights to show.' },
+        overallFillRate: null, busiest: [], underused: [], bySport: [],
+        backtest: { status: 'insufficient_data' as const, method: 'same weekday and hour in the 6 weeks before', testDays: 14, testSlots: 0, reason: 'no history in demo mode' },
+        limitations: [],
+      }, 150);
+    }
+    return api.get<DemandInsights>('/ai/demand/insights', { params: { ground_id: facilityId } });
   },
 
   async demand(facilityId?: string, days = 7): Promise<DemandForecast[]> {

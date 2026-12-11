@@ -9,6 +9,7 @@ import { injuryRisk } from './injury.js';
 import { llmAvailable, llmStatus } from './llm/index.js';
 import { logEvent } from './notify.js';
 import { demandFor, scoreBookings } from './predictions.js';
+import { demandInsights } from './demandInsights.js';
 import { recommendFor } from './recommendations.js';
 import { searchAreas } from './areas.js';
 import { attendanceConfirmed, CONFIRM_KIND } from './attendance.js';
@@ -187,6 +188,19 @@ aiRouter.get('/demand', requireRole('ground_owner', 'facility_staff', 'admin'), 
   );
   if (q.ground_id && !rows.length) throw notFound('That facility no longer exists.');
   res.json(await demandFor(rows.map((r) => r.ground_id).slice(0, 30), q.days));
+});
+
+/**
+ * GET /ai/demand/insights?ground_id= — for one venue the user owns or works at (or any, for admins): consistently full
+ * and consistently empty day-and-hour windows, fill by sport vs the city, how much history there is, and a backtest.
+ */
+aiRouter.get('/demand/insights', requireRole('ground_owner', 'facility_staff', 'admin'), async (req, res) => {
+  const auth = authOf(req);
+  const { ground_id } = z.object({ ground_id: z.string({ error: 'Choose a facility.' }) }).parse(req.query);
+  const id = parseId(ground_id, 'Facility');
+  const { rowCount } = await pool.query('SELECT 1 FROM grounds WHERE ground_id = $1 AND ($2::boolean OR manages_ground(ground_id, $3))', [id, auth.role === 'admin', auth.userId]);
+  if (!rowCount) throw notFound('That facility no longer exists.');
+  res.json(await demandInsights(id));
 });
 
 // ------------------------------------------------------------------ admin
