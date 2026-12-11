@@ -1,4 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from 'express';
+import { config } from '../config.js';
 import { pool } from '../db.js';
 import { forbidden, unauthorized } from '../errors.js';
 import { primaryRole, type RoleName } from './roles.js';
@@ -74,6 +75,20 @@ export function requireRole(...allowed: RoleName[]): RequestHandler {
     next();
   };
 }
+
+export const EMAIL_NOT_VERIFIED = 'Please confirm your email address first. Check your inbox, or ask for a new link from your profile.';
+
+/**
+ * With EMAIL_VERIFICATION_REQUIRED=on, actions that commit money or list a venue need a confirmed email address.
+ * Off by default, so turning verification on later never locks existing accounts out mid-way. Runs after requireAuth.
+ */
+export const requireVerifiedEmail: RequestHandler = async (req, _res, next) => {
+  if (!config.EMAIL_VERIFICATION_REQUIRED) return next();
+  if (!req.auth) return next(unauthorized());
+  const { rows } = await pool.query<{ email_verified: boolean }>('SELECT email_verified FROM users WHERE user_id = $1', [req.auth.userId]);
+  if (!rows[0]?.email_verified) return next(forbidden(EMAIL_NOT_VERIFIED));
+  next();
+};
 
 /** For handlers that run after requireAuth. */
 export function authOf(req: Request): AuthContext {

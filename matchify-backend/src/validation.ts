@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { emailDomainProblem } from './auth/emailDomains.js';
 
 export const emailField = z
   .string({ error: 'Enter your email address.' })
@@ -6,6 +7,15 @@ export const emailField = z
   .toLowerCase()
   .max(255, 'That email address is too long.')
   .email('Enter a valid email address.');
+
+/**
+ * For NEW addresses (registration, staff invitations): the format check above, then the approved-provider check
+ * (auth/emailDomains.ts). Sign-in keeps using emailField, so existing accounts at other domains still work.
+ */
+export const newAccountEmailField = emailField.superRefine((email, ctx) => {
+  const problem = emailDomainProblem(email);
+  if (problem) ctx.addIssue({ code: 'custom', message: problem });
+});
 
 /** Accepts 0300 1234567, 03001234567, +92 300 1234567, 0092...; stores +923001234567. */
 export const pkMobileField = z

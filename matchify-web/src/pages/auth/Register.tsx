@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { Loader2 } from 'lucide-react';
@@ -9,6 +9,8 @@ import { PasswordStrengthMeter } from '@/components/auth/PasswordStrengthMeter';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { getPasswordStrength, isValidEmail, isValidPkMobile } from '@/utils/validation';
+import { DEFAULT_EMAIL_DOMAINS, emailDomainProblem } from '@/utils/emailDomains';
+import { authService } from '@/services/authService';
 import { roleDescriptions, roleLabels } from '@/utils/roles';
 import type { RegisterableRole } from '@/types';
 
@@ -26,13 +28,17 @@ interface FormState {
 
 type FormErrors = Partial<Record<keyof FormState, string>>;
 
-function validate(values: FormState): FormErrors {
+function validate(values: FormState, domains: readonly string[]): FormErrors {
   const errors: FormErrors = {};
   if (!values.fullName.trim()) errors.fullName = 'Full name is required.';
   else if (values.fullName.trim().length < 3) errors.fullName = 'Enter your full name.';
 
   if (!values.email.trim()) errors.email = 'Email is required.';
   else if (!isValidEmail(values.email)) errors.email = 'Enter a valid email address.';
+  else {
+    const domainError = emailDomainProblem(values.email, domains);
+    if (domainError) errors.email = domainError;
+  }
 
   if (!values.phone.trim()) errors.phone = 'Phone number is required.';
   else if (!isValidPkMobile(values.phone)) errors.phone = 'Enter a valid Pakistani mobile number, e.g. 0300 1234567.';
@@ -67,6 +73,25 @@ export function Register() {
   const [errors, setErrors] = useState<FormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  // The server's list is the authority; the built-in copy covers the moment before it loads (and demo mode).
+  const [domains, setDomains] = useState<readonly string[]>(DEFAULT_EMAIL_DOMAINS);
+  useEffect(() => {
+    let active = true;
+    authService
+      .emailDomains()
+      .then((list) => active && list.length > 0 && setDomains(list))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  /** Checks the email as soon as the field is left, so an unsupported provider is flagged before submitting. */
+  function checkEmail() {
+    if (!values.email.trim()) return;
+    const problem = !isValidEmail(values.email) ? 'Enter a valid email address.' : emailDomainProblem(values.email, domains);
+    setErrors((prev) => ({ ...prev, email: problem ?? undefined }));
+  }
 
   if (user) return <Navigate to="/dashboard" replace />;
 
@@ -78,7 +103,7 @@ export function Register() {
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     setFormError(null);
-    const nextErrors = validate(values);
+    const nextErrors = validate(values, domains);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
 
@@ -91,7 +116,7 @@ export function Register() {
         password: values.password,
         role: values.role,
       });
-      toast({ title: 'Account created', description: 'Welcome to Matchify!', tone: 'success' });
+      toast({ title: 'Account created', description: 'Welcome to Matchify! Check your inbox to confirm your email address.', tone: 'success' });
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
       setLoading(false);
@@ -142,8 +167,10 @@ export function Register() {
             autoComplete="email"
             value={values.email}
             onChange={(e) => setField('email', e.target.value)}
-            placeholder="you@example.com"
+            onBlur={checkEmail}
+            placeholder="you@gmail.com"
             error={errors.email}
+            hint={errors.email ? undefined : 'Gmail, Outlook, Yahoo, iCloud, Proton or your Air University email.'}
           />
           <Input
             label="Phone"

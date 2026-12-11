@@ -5,6 +5,7 @@ import { hashPassword } from '../auth/passwords.js';
 import { phoneTaken } from '../auth/routes.js';
 import { findUserByEmail, fullName, revokeAllSessions, roleIds, splitName } from '../auth/store.js';
 import { randomToken, sha256 } from '../auth/tokens.js';
+import { emailDomainProblem } from '../auth/emailDomains.js';
 import { config } from '../config.js';
 import { pool, withTransaction, type Queryable } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
@@ -113,6 +114,9 @@ staffRouter.post('/', async (req, res) => {
       if (!existing.is_active) throw conflict('That staff account is suspended or closed.');
       userId = existing.user_id;
     } else {
+      // A new account: the same approved-provider rule as sign-up (an existing staff account is re-added as it is).
+      const domainProblem = emailDomainProblem(body.email);
+      if (domainProblem) throw badRequest(domainProblem, { email: domainProblem });
       if (await phoneTaken(body.phone, null, db)) {
         throw conflict('An account with this mobile number already exists.', { phone: 'This number is already in use.' });
       }

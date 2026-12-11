@@ -17,6 +17,7 @@ export const ROUTE_RULES: Record<string, Rule> = {
   register: PUBLIC,
   'forgot-password': PUBLIC,
   'reset-password': PUBLIC,
+  'verify-email': PUBLIC,
   dashboard: SIGNED_IN,
   notifications: SIGNED_IN,
   settings: SIGNED_IN,

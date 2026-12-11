@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { authOf, requireAuth, requireRole } from '../auth/middleware.js';
+import { authOf, requireAuth, requireRole, requireVerifiedEmail } from '../auth/middleware.js';
 import { pool, withTransaction, type Queryable } from '../db.js';
 import { conflict } from '../errors.js';
 import { pkr } from '../bookings/actions.js';
@@ -86,12 +86,12 @@ async function move(userId: string, amount: number, type: 'topup' | 'payout', ke
   });
 }
 
-walletRouter.post('/topup', requireRole('player', 'team_captain', 'ground_owner'), async (req, res) => {
+walletRouter.post('/topup', requireRole('player', 'team_captain', 'ground_owner'), requireVerifiedEmail, async (req, res) => {
   const body = moveBody.parse(req.body);
   res.status(201).json(await move(authOf(req).userId, body.amount, 'topup', body.idempotency_key, 'Wallet top-up (demo)'));
 });
 
-walletRouter.post('/payout', requireRole('ground_owner'), async (req, res) => {
+walletRouter.post('/payout', requireRole('ground_owner'), requireVerifiedEmail, async (req, res) => {
   const body = moveBody.parse(req.body);
   res.status(201).json(await move(authOf(req).userId, -body.amount, 'payout', body.idempotency_key, 'Payout to bank account (demo)'));
 });

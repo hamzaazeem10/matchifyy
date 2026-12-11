@@ -20,6 +20,8 @@ export default defineConfig({
       JWT_SECRET: 'test-secret-that-is-long-enough-for-hs256-signing',
       APP_URL: 'http://localhost:5173',
       MAIL_MODE: 'disabled',
+      // Test accounts use @matchify.test; real sign-ups are limited to the approved providers (auth/emailDomains.ts).
+      EMAIL_DOMAIN_ALLOWLIST_EXTRA: 'matchify.test',
       RATE_LIMIT: 'off',
       // Never use a developer's .env for these: tests must not call a real AI service or spend LLM credits.
       // Suites that need them start local fakes and set the values themselves.

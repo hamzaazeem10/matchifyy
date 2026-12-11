@@ -51,6 +51,9 @@ beforeAll(async () => {
   await venue('south', TWIN_S);
   await slot('arena', friday, 18);
   await slot('arena', saturday, 20);
+  // On a Saturday, "Saturday" is today and Friday is six days on, so "from Friday to Saturday" ends the day after that
+  // Friday: give it the same 8 PM slot, or the span test fails every Saturday.
+  if (addDays(friday, 1) !== saturday) await slot('arena', addDays(friday, 1), 20);
   await slot('south', addDays(today, 1), 19);
 });
 

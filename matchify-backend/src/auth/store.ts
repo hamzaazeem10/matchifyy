@@ -10,6 +10,7 @@ export interface UserRow {
   password_hash: string;
   profile_picture: string | null;
   is_active: boolean;
+  email_verified: boolean;
   suspension_reason: string | null;
   suspended_at: Date | null;
   role_names: string[];
@@ -17,7 +18,7 @@ export interface UserRow {
 
 const USER_SELECT = `
   SELECT u.user_id, u.first_name, u.last_name, u.email, u.phone, u.password_hash,
-         u.profile_picture, u.is_active, u.suspension_reason, u.suspended_at,
+         u.profile_picture, u.is_active, u.email_verified, u.suspension_reason, u.suspended_at,
          coalesce(array_agg(r.role_name) FILTER (WHERE r.role_name IS NOT NULL), '{}') AS role_names
   FROM users u
   LEFT JOIN user_roles ur ON ur.user_id = u.user_id
@@ -49,6 +50,7 @@ export interface AuthUserDto {
   full_name: string;
   email: string;
   role: RoleName;
+  email_verified: boolean;
   avatar_url?: string;
 }
 
@@ -58,6 +60,7 @@ export function toAuthUser(user: UserRow): AuthUserDto {
     full_name: fullName(user),
     email: user.email,
     role: primaryRole(user.role_names),
+    email_verified: user.email_verified,
     ...(user.profile_picture ? { avatar_url: user.profile_picture } : {}),
   };
 }
@@ -103,12 +106,30 @@ export async function createSession(
 export async function rotateSession(oldHash: string, newHash: string, db: Queryable = pool): Promise<SessionRow | null> {
   const { rows } = await db.query<SessionRow>(
     `UPDATE user_sessions
-        SET refresh_token_hash = $2, last_used_at = now()
+        SET refresh_token_hash = $2, previous_refresh_token_hash = $1, rotated_at = now(), last_used_at = now()
       WHERE refresh_token_hash = $1 AND revoked_at IS NULL AND expires_at > now()
       RETURNING session_id, user_id, user_agent, ip_address, last_used_at, expires_at`,
     [oldHash, newHash],
   );
   return rows[0] ?? null;
+}
+
+/**
+ * A refresh token that was already swapped for a new one. Within the grace window that's two tabs refreshing at the
+ * same moment ('concurrent'); later it means a copy of an old token is being replayed ('reused'), so the session is
+ * revoked: whoever holds the current token has to sign in again too.
+ */
+export async function checkRotatedToken(tokenHash: string, graceMs: number, db: Queryable = pool): Promise<'concurrent' | 'reused' | null> {
+  const { rows } = await db.query<{ session_id: string; recent: boolean }>(
+    `SELECT session_id, rotated_at > now() - ($2 || ' milliseconds')::interval AS recent
+       FROM user_sessions WHERE previous_refresh_token_hash = $1 AND revoked_at IS NULL AND expires_at > now()`,
+    [tokenHash, String(graceMs)],
+  );
+  const s = rows[0];
+  if (!s) return null;
+  if (s.recent) return 'concurrent';
+  await db.query('UPDATE user_sessions SET revoked_at = now() WHERE session_id = $1', [s.session_id]);
+  return 'reused';
 }
 
 export async function findActiveSession(sessionId: string, userId: string, db: Queryable = pool): Promise<boolean> {

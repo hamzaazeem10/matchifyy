@@ -5,11 +5,13 @@ import { config } from '../config.js';
 import { pool, withTransaction, type Queryable } from '../db.js';
 import { badRequest, conflict, forbidden, HttpError, notFound, unauthorized } from '../errors.js';
 import { mailer } from '../mail.js';
-import { emailField, fullNameField, passwordInput, pkMobileField } from '../validation.js';
+import { emailField, fullNameField, newAccountEmailField, passwordInput, pkMobileField } from '../validation.js';
+import { allowedEmailDomains } from './emailDomains.js';
 import { authOf, requireAuth, SESSION_ENDED } from './middleware.js';
 import { hashPassword, passwordProblem, verifyPassword } from './passwords.js';
 import { rolesForRegistration } from './roles.js';
 import {
+  checkRotatedToken,
   createSession,
   findUserByEmail,
   findUserById,
@@ -60,6 +62,19 @@ const accountLimiter = rateLimit({
   },
 });
 
+/** Per address, whatever the IP: at most 3 reset or verification emails to one inbox in 15 minutes. */
+const emailSendLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 3,
+  standardHeaders: false,
+  legacyHeaders: false,
+  skip: () => !config.RATE_LIMIT,
+  keyGenerator: (req) => `mail:${req.auth?.userId ?? String((req.body as { email?: unknown } | undefined)?.email ?? '').trim().toLowerCase()}`,
+  handler: (_req, res) => {
+    res.status(429).json({ message: 'We’ve just sent you an email. Please wait a few minutes before asking for another.' });
+  },
+});
+
 const strongPassword = z.string().superRefine((value, ctx) => {
   const problem = passwordProblem(value);
   if (problem) ctx.addIssue({ code: 'custom', message: problem });
@@ -104,10 +119,37 @@ async function phoneTaken(phone: string, exceptUserId: string | null, db: Querya
   return (rowCount ?? 0) > 0;
 }
 
+// ------------------------------------------------------------------ email verification helpers
+/** Stores a fresh single-use verification token (hashed) and returns the link to email. */
+async function newVerificationLink(userId: string, db: Queryable = pool): Promise<string> {
+  const token = randomToken();
+  await db.query(
+    `UPDATE users SET email_verify_token_hash = $2, email_verify_expires = now() + ($3 || ' hours')::interval WHERE user_id = $1`,
+    [userId, sha256(token), String(config.emailVerifyTtlHours)],
+  );
+  return `${config.APP_URL}/verify-email?token=${encodeURIComponent(token)}`;
+}
+
+/** Never awaited by the request: a slow or failing mail server must not delay or fail sign-up. */
+function sendVerification(to: string, name: string, link: string): void {
+  void mailer
+    .send(
+      to,
+      'Confirm your Matchify email',
+      `Hi ${name},\n\nPlease confirm this is your email address:\n\n${link}\n\nThe link works once and expires in ${config.emailVerifyTtlHours} hours. If you didn't create a Matchify account, ignore this email.`,
+    )
+    .catch((error) => console.error('[mail] verification email failed', error));
+}
+
+/** GET /auth/email-domains — the approved providers, so the sign-up form checks exactly what the server checks. */
+authRouter.get('/email-domains', (_req, res) => {
+  res.json({ domains: allowedEmailDomains() });
+});
+
 // ------------------------------------------------------------------ register
 const registerBody = z.object({
   full_name: fullNameField,
-  email: emailField,
+  email: newAccountEmailField,
   phone: pkMobileField,
   password: strongPassword,
   role: z.enum(['player', 'team_captain', 'ground_owner'], { error: 'Choose how you will use Matchify.' }),
@@ -138,10 +180,12 @@ authRouter.post('/register', sensitiveLimiter, async (req, res) => {
       [userId, ids],
     );
     const user = (await findUserById(userId, db))!;
-    return startSession(req, res, user, body.remember ?? true, db);
+    const link = await newVerificationLink(userId, db);
+    return { session: await startSession(req, res, user, body.remember ?? true, db), user, link };
   });
 
-  res.status(201).json(session);
+  sendVerification(session.user.email, fullName(session.user), session.link);
+  res.status(201).json(session.session);
 });
 
 // ------------------------------------------------------------------ login
@@ -174,6 +218,11 @@ authRouter.post('/refresh', async (req, res) => {
 
   const nextToken = randomToken();
   const session = await rotateSession(sha256(presented), sha256(nextToken));
+  if (!session) {
+    const reuse = await checkRotatedToken(sha256(presented), config.refreshReuseGraceMs);
+    // Another tab of the same browser refreshed a moment ago: its new cookie is already set, so don't clear it.
+    if (reuse === 'concurrent') throw new HttpError(409, 'Your session was just refreshed. Please try again.', undefined);
+  }
   const user = session ? await findUserById(session.user_id) : null;
   if (!session || !user || !user.is_active) {
     clearRefreshCookie(res);
@@ -203,7 +252,7 @@ authRouter.get('/me', requireAuth, async (req, res) => {
 // ------------------------------------------------------------------ password reset
 const RESET_SENT = "If an account exists for that email, we've sent instructions to reset the password.";
 
-authRouter.post('/forgot-password', sensitiveLimiter, async (req, res) => {
+authRouter.post('/forgot-password', sensitiveLimiter, emailSendLimiter, async (req, res) => {
   const { email } = z.object({ email: emailField }).parse(req.body);
   const user = await findUserByEmail(email);
 
@@ -216,7 +265,8 @@ authRouter.post('/forgot-password', sensitiveLimiter, async (req, res) => {
       [user.user_id, sha256(token), String(config.passwordResetTtlMinutes)],
     );
     const link = `${config.APP_URL}/reset-password?token=${encodeURIComponent(token)}`;
-    await mailer.sendPasswordReset(user.email, fullName(user), link).catch((error) => {
+    // Not awaited: waiting only when the account exists would reveal which emails have accounts by response time.
+    void mailer.sendPasswordReset(user.email, fullName(user), link).catch((error) => {
       console.error('[mail] password reset email failed', error);
     });
   }
@@ -236,7 +286,9 @@ authRouter.post('/reset-password', sensitiveLimiter, async (req, res) => {
   await withTransaction(async (db) => {
     const { rows } = await db.query<{ user_id: string }>(
       `UPDATE users
-          SET password_hash = $2, password_reset_token_hash = NULL, password_reset_expires = NULL, updated_at = CURRENT_TIMESTAMP
+          SET password_hash = $2, password_reset_token_hash = NULL, password_reset_expires = NULL, updated_at = CURRENT_TIMESTAMP,
+              -- following the emailed link proves the address is theirs
+              email_verified = true, email_verify_token_hash = NULL, email_verify_expires = NULL
         WHERE password_reset_token_hash = $1 AND password_reset_expires > now() AND is_active
         RETURNING user_id`,
       [sha256(body.token), passwordHash],
@@ -248,6 +300,34 @@ authRouter.post('/reset-password', sensitiveLimiter, async (req, res) => {
   });
 
   res.json({ message: 'Your password has been updated. Sign in with your new password.' });
+});
+
+// ------------------------------------------------------------------ email verification
+const verifyBody = z.object({ token: z.string({ error: 'This verification link is invalid.' }).min(10, 'This verification link is invalid.').max(200) });
+
+/** POST /auth/verify-email — single use: the token is cleared as the address is marked verified. */
+authRouter.post('/verify-email', sensitiveLimiter, async (req, res) => {
+  const { token } = verifyBody.parse(req.body);
+  const { rows } = await pool.query<{ user_id: string }>(
+    `UPDATE users SET email_verified = true, email_verify_token_hash = NULL, email_verify_expires = NULL, updated_at = CURRENT_TIMESTAMP
+      WHERE email_verify_token_hash = $1 AND email_verify_expires > now() AND is_active
+      RETURNING user_id`,
+    [sha256(token)],
+  );
+  if (!rows[0]) throw badRequest('This verification link is invalid or has expired. Sign in and ask for a new one.');
+  res.json({ message: 'Your email is confirmed. Thank you!' });
+});
+
+/** POST /auth/resend-verification — for the signed-in user only (no address can be typed in, so nothing to probe). */
+authRouter.post('/resend-verification', requireAuth, emailSendLimiter, async (req, res) => {
+  const user = await findUserById(authOf(req).userId);
+  if (!user) throw unauthorized(SESSION_ENDED);
+  if (user.email_verified) {
+    res.json({ message: 'Your email is already confirmed.', alreadyVerified: true });
+    return;
+  }
+  sendVerification(user.email, fullName(user), await newVerificationLink(user.user_id));
+  res.json({ message: `We’ve sent a new confirmation link to ${user.email}.`, alreadyVerified: false });
 });
 
 // ------------------------------------------------------------------ change password

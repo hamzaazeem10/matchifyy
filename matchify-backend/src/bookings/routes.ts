@@ -1,7 +1,7 @@
 import { onBookingCreated } from '../ai/jobs.js';
 import { Router, type Request } from 'express';
 import { z } from 'zod';
-import { authOf, requireAuth, requireRole } from '../auth/middleware.js';
+import { authOf, requireAuth, requireRole, requireVerifiedEmail } from '../auth/middleware.js';
 import { pool, withTransaction, type Queryable } from '../db.js';
 import { conflict, forbidden, HttpError, notFound } from '../errors.js';
 import { listSports } from '../sports.js';
@@ -55,7 +55,7 @@ const createBody = z.object({
 
 const SLOT_TAKEN = 'Sorry, that slot was just booked by someone else. Please choose another time.';
 
-bookingsRouter.post('/', requireRole('player', 'team_captain'), async (req, res) => {
+bookingsRouter.post('/', requireRole('player', 'team_captain'), requireVerifiedEmail, async (req, res) => {
   const auth = authOf(req);
   const body = createBody.parse(req.body);
   const slotId = parseId(body.slot_id, 'Slot');

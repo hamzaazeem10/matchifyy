@@ -15,6 +15,7 @@ const Register = lazy(() => import('@/pages/auth/Register').then((m) => ({ defau
 const ForgotPassword = lazy(() =>
   import('@/pages/auth/ForgotPassword').then((m) => ({ default: m.ForgotPassword }))
 );
+const VerifyEmail = lazy(() => import('@/pages/auth/VerifyEmail').then((m) => ({ default: m.VerifyEmail })));
 const ResetPassword = lazy(() =>
   import('@/pages/auth/ResetPassword').then((m) => ({ default: m.ResetPassword }))
 );
@@ -78,6 +79,7 @@ export function AppRoutes() {
           <Route path="/register" element={<Register />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />
           <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/verify-email" element={<VerifyEmail />} />
         </Route>
 
         {/* Venues are public and read-only for anyone: booking (/book), reviews and accounts stay behind sign-in. */}

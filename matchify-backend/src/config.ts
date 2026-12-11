@@ -32,6 +32,15 @@ const schema = z.object({
     .enum(['on', 'off'])
     .default('on')
     .transform((v) => v === 'on'),
+  /** Email providers accepted for new accounts (auth/emailDomains.ts). Comma separated; REPLACES the built-in list. */
+  EMAIL_DOMAIN_ALLOWLIST: z.string().optional(),
+  /** Comma separated domains ADDED to the list (e.g. another university). */
+  EMAIL_DOMAIN_ALLOWLIST_EXTRA: z.string().optional(),
+  /** on: an unverified email can't book, list a facility or move wallet money until verified. off: verification is asked for, not required. */
+  EMAIL_VERIFICATION_REQUIRED: z
+    .enum(['on', 'off'])
+    .default('off')
+    .transform((v) => v === 'on'),
   /** Path to the built web app (matchify-web/dist) to serve it from this server too. Empty = API only. */
   WEB_DIST: z.string().default(''),
   /** The AI service (matchify-ai). Empty = AI features use their rule-based fallbacks only. */
@@ -91,6 +100,9 @@ export const config = {
   /** "Remember me" sessions last 30 days; others end after 12 hours. */
   sessionTtlMs: { remember: 30 * 24 * 60 * 60 * 1000, standard: 12 * 60 * 60 * 1000 },
   passwordResetTtlMinutes: 30,
+  emailVerifyTtlHours: 24,
+  /** A rotated refresh token presented again within this window is two tabs refreshing at once, not theft. */
+  refreshReuseGraceMs: 60 * 1000,
   refreshCookieName: 'mf_refresh',
   refreshCookiePath: '/api/auth',
 };

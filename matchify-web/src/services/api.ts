@@ -38,7 +38,7 @@ interface RequestOptions extends RequestInit {
 }
 
 // Endpoints where a 401 means "wrong credentials" or "no session", not "access token expired".
-const NO_REFRESH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout', '/auth/forgot-password', '/auth/reset-password'];
+const NO_REFRESH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout', '/auth/forgot-password', '/auth/reset-password', '/auth/verify-email', '/auth/email-domains'];
 
 let refreshInFlight: Promise<boolean> | null = null;
 
@@ -49,7 +49,12 @@ let refreshInFlight: Promise<boolean> | null = null;
 function refreshAccessToken(): Promise<boolean> {
   refreshInFlight ??= (async () => {
     try {
-      const res = await fetch(`${API_BASE_URL}/auth/refresh`, { method: 'POST', credentials: 'include' });
+      let res = await fetch(`${API_BASE_URL}/auth/refresh`, { method: 'POST', credentials: 'include' });
+      // 409: another tab refreshed a moment ago and the browser now holds its new cookie, so try once more.
+      if (res.status === 409) {
+        await new Promise((r) => setTimeout(r, 300));
+        res = await fetch(`${API_BASE_URL}/auth/refresh`, { method: 'POST', credentials: 'include' });
+      }
       if (!res.ok) return false;
       const body = (await res.json()) as { token?: string; user?: AuthUser };
       if (!body.token) return false;

@@ -153,8 +153,11 @@ describe('refresh and logout', () => {
     expect(rotated).toBeTruthy();
     expect(rotated).not.toBe(user.refresh);
 
+    // Right away, the old token is another tab refreshing at the same moment: refused, but nothing is revoked or cleared.
     const replay = await request(app).post('/api/auth/refresh').set('Cookie', cookieHeader(user.refresh));
-    expect(replay.status).toBe(401);
+    expect(replay.status).toBe(409);
+    expect(refreshCookie(replay)).toBeNull();
+    expect((await request(app).post('/api/auth/refresh').set('Cookie', cookieHeader(rotated!))).status).toBe(200);
   });
 
   it('refuses a refresh without a cookie', async () => {

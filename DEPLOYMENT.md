@@ -98,6 +98,8 @@ run --rm migrate && docker compose up -d`. Logs: `docker compose logs -f api` (o
 | `WEB_DIST` | API | `../matchify-web/dist` to serve the web app from the API (Render) |
 | `TRUST_PROXY` | API | Number of proxies in front: 1 on Render, 2 with Docker (Caddy + nginx) |
 | `MAIL_MODE`, `SMTP_*`, `MAIL_FROM` | API | `smtp` in production |
+| `EMAIL_DOMAIN_ALLOWLIST_EXTRA`, `EMAIL_DOMAIN_ALLOWLIST` | API | Email providers accepted for new accounts (see `src/auth/emailDomains.ts`); extra adds, the other replaces |
+| `EMAIL_VERIFICATION_REQUIRED` | API | `on` to require a confirmed email for bookings, listings and wallet moves (default `off`) |
 | `AI_SERVICE_URL`, `AI_API_KEY` | API | `host:port` or URL of the AI service; the same key as the AI service |
 | `AI_JOBS` | API | `on` on exactly one API instance (smart notifications, no-show scoring, weekly retrain) |
 | `AI_API_KEY`, `AI_DATABASE_URL`, `AI_DATABASE_SSL`, `MATCHIFY_MODEL_DIR` | AI | Model folder on a persistent disk |

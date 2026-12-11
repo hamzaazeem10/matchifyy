@@ -32,6 +32,8 @@ export interface AuthUser {
   full_name: string;
   email: string;
   role: RoleName;
+  /** Missing on demo accounts and older sessions: treated as not needing a reminder. */
+  email_verified?: boolean;
   avatar_url?: string;
 }
 

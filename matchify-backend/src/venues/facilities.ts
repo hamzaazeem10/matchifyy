@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { requireAuth, requireRole } from '../auth/middleware.js';
+import { requireAuth, requireRole, requireVerifiedEmail } from '../auth/middleware.js';
 import { pool, withTransaction, type Queryable } from '../db.js';
 import { conflict, notFound } from '../errors.js';
 import { resolveSportIds, sportSlug } from '../sports.js';
@@ -149,7 +149,7 @@ facilitiesRouter.get('/:id', async (req, res) => {
   res.json(await loadFacility(id));
 });
 
-facilitiesRouter.post('/', requireRole('ground_owner'), async (req, res) => {
+facilitiesRouter.post('/', requireRole('ground_owner'), requireVerifiedEmail, async (req, res) => {
   const { userId } = ownerScope(req);
   const body = facilityBody.parse(req.body);
   const sportIds = await resolveSportIds(body.sportIds);

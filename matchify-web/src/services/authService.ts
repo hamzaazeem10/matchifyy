@@ -1,4 +1,5 @@
 import { api, isLive, mockDelay } from './api';
+import { DEFAULT_EMAIL_DOMAINS } from '@/utils/emailDomains';
 import { sessionStore } from './sessionStore';
 import { DEMO_ACCOUNTS } from '@/data/demoAccounts';
 import { mockCredentials } from '@/data/mockCredentials';
@@ -55,6 +56,22 @@ export const authService = {
       return mockDelay(buildMockSession(user), 800);
     }
     return api.post<AuthSession>('/auth/register', payload);
+  },
+
+  /** The approved email providers for sign-up, from the server (the authority); the built-in copy in demo mode. */
+  async emailDomains(): Promise<string[]> {
+    if (authIsMock()) return DEFAULT_EMAIL_DOMAINS;
+    return (await api.get<{ domains: string[] }>('/auth/email-domains')).domains;
+  },
+
+  async verifyEmail(token: string): Promise<{ message: string }> {
+    if (authIsMock()) return mockDelay({ message: 'Your email is confirmed. Thank you!' }, 500);
+    return api.post('/auth/verify-email', { token });
+  },
+
+  async resendVerification(): Promise<{ message: string; alreadyVerified: boolean }> {
+    if (authIsMock()) return mockDelay({ message: 'We’ve sent a new confirmation link.', alreadyVerified: false }, 500);
+    return api.post('/auth/resend-verification', {});
   },
 
   async requestPasswordReset(email: string): Promise<{ message: string }> {
