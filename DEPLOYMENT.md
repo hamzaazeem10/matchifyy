@@ -87,6 +87,23 @@ run --rm migrate && docker compose up -d`. Logs: `docker compose logs -f api` (o
    service connected", and Forgot password delivers an email.
 3. Set up an uptime check on `https://your-domain/api/health` (Render, UptimeRobot or similar).
 4. In Supabase (Database → Backups), check which backups your plan keeps, and take a manual export before big changes.
+5. Email: in the Render Shell run `cd matchify-backend && npm run mail:test:prod -- --to you@gmail.com`. It checks the
+   SMTP login and sends one message (only the host and port are printed). The deploy log also says
+   `[mail] SMTP ready` or `[mail] SMTP check FAILED` at every start.
+
+### Database migrations (every deploy that adds one)
+
+The pre-deploy step (`node dist/cli/migrate.js`) applies new files in `db/migrations`, but in production it refuses
+until you confirm a backup, so a deploy can never change the live database by surprise. When it refuses, the deploy
+stops and the running version stays up.
+
+1. See what's pending, from your machine with the live `DATABASE_URL`: `npm run migrate -- --status` (changes nothing).
+2. Take a backup: Supabase → Database → Backups (or `pg_dump`). Ideally apply the migrations to a staging copy first.
+3. On Render set `MIGRATE_CONFIRM` to the **newest pending file name**, e.g. `016_auth_hardening.sql`, and deploy.
+4. Afterwards clear `MIGRATE_CONFIRM` (an old value never confirms a newer migration).
+
+The runner also refuses in production when a migration was edited after it was applied, or when the database has
+migrations the code doesn't (a rollback to an older version). Only one runner works at a time (a database lock).
 
 ## 4. Configuration reference
 
@@ -99,6 +116,8 @@ run --rm migrate && docker compose up -d`. Logs: `docker compose logs -f api` (o
 | `TRUST_PROXY` | API | Number of proxies in front: 1 on Render, 2 with Docker (Caddy + nginx) |
 | `MAIL_MODE`, `SMTP_*`, `MAIL_FROM` | API | `smtp` in production |
 | `EMAIL_DOMAIN_ALLOWLIST_EXTRA`, `EMAIL_DOMAIN_ALLOWLIST` | API | Email providers accepted for new accounts (see `src/auth/emailDomains.ts`); extra adds, the other replaces |
+| `WALLET_DEMO_MONEY` | API | `on`: simulated top-ups and payouts (no payment provider). Default: on in development, **off in production** |
+| `MIGRATE_CONFIRM` | API (pre-deploy) | Newest pending migration file, set after taking a backup; see "Database migrations" |
 | `EMAIL_VERIFICATION_REQUIRED` | API | `on` to require a confirmed email for bookings, listings and wallet moves (default `off`) |
 | `AI_SERVICE_URL`, `AI_API_KEY` | API | `host:port` or URL of the AI service; the same key as the AI service |
 | `AI_JOBS` | API | `on` on exactly one API instance (smart notifications, no-show scoring, weekly retrain) |

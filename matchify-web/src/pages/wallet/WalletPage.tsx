@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Loader2, PiggyBank } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
+import { Badge } from '@/components/ui/Badge';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -31,6 +32,15 @@ function validate(raw: string, max: number): string | null {
   if (amount < WALLET_MIN_AMOUNT) return `The smallest amount is ${formatPKR(WALLET_MIN_AMOUNT)}.`;
   if (amount > max) return max < WALLET_MAX_AMOUNT ? `You can withdraw up to ${formatPKR(max)}.` : `The largest amount at once is ${formatPKR(WALLET_MAX_AMOUNT)}.`;
   return null;
+}
+
+/** Shown instead of the money forms when no payment provider is connected (WALLET_DEMO_MONEY off). */
+function NoPayments() {
+  return (
+    <p className="text-sm text-text-muted">
+      Adding and withdrawing money isn’t available yet. You can pay for bookings at the venue or by bank transfer, and refunds of wallet payments still arrive here.
+    </p>
+  );
 }
 
 /** One money form: top up (everyone) or withdraw (owners). Each submit has its own key, so a double-click moves money once. */
@@ -137,6 +147,8 @@ export function WalletPage() {
   const { user } = useAuth();
   const isOwner = user?.role === 'ground_owner';
   const [balance, setBalance] = useState<number | null>(null);
+  // null until the server says whether money moves are simulated (so the badge never flashes on a live site).
+  const [demoMoney, setDemoMoney] = useState<boolean | null>(null);
   const [history, setHistory] = useState<PaginatedResponse<WalletTransaction> | null>(null);
   const [page, setPage] = useState(1);
   const [error, setError] = useState(false);
@@ -150,6 +162,7 @@ export function WalletPage() {
         if (!active) return;
         setError(false);
         setBalance(overview.balance);
+        setDemoMoney(overview.demoMoney !== false);
         setHistory(list);
       })
       .catch(() => active && setError(true));
@@ -187,7 +200,7 @@ export function WalletPage() {
         <>
           <div className={['grid gap-6', isOwner ? 'lg:grid-cols-3' : 'lg:grid-cols-2'].join(' ')}>
             <Card>
-              <CardHeader title="Balance" />
+              <CardHeader title="Balance" action={demoMoney === true ? <Badge tone="warning">Demo money</Badge> : undefined} />
               {balance === null ? (
                 <Skeleton className="h-10 w-40" />
               ) : (
@@ -199,12 +212,12 @@ export function WalletPage() {
             {isOwner && (
               <Card>
                 <CardHeader title="Withdraw to bank" />
-                {balance === null ? <Skeleton className="h-24" /> : <MoneyForm kind="withdraw" balance={balance} onDone={refresh} />}
+                {balance === null ? <Skeleton className="h-24" /> : demoMoney !== false ? <MoneyForm kind="withdraw" balance={balance} onDone={refresh} /> : <NoPayments />}
               </Card>
             )}
             <Card>
               <CardHeader title="Add money" description={isOwner ? 'Needed only to refund a completed wallet booking.' : undefined} />
-              {balance === null ? <Skeleton className="h-24" /> : <MoneyForm kind="topup" balance={balance} onDone={refresh} />}
+              {balance === null ? <Skeleton className="h-24" /> : demoMoney !== false ? <MoneyForm kind="topup" balance={balance} onDone={refresh} /> : <NoPayments />}
             </Card>
           </div>
 

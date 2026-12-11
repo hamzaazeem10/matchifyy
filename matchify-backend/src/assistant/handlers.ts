@@ -1,3 +1,4 @@
+import { config } from '../config.js';
 import type { Queryable } from '../db.js';
 import { LOW_RELIABILITY, reliabilityOf } from '../people/reliability.js';
 import { injuryRisk } from '../ai/injury.js';
@@ -238,7 +239,10 @@ export const HANDLERS: Record<string, Handler> = {
     if (!c.userId) return signInReply(c);
     const balance = await walletBalance(c.db, c.userId);
     return {
-      text: t(c, `Your wallet balance is ${pkr(balance)} (simulated money: in this version of Matchify top-ups and payouts don’t move real money). Top up from the Wallet page and pay for bookings in one tap; refunds come back here instantly.`, `Aap ke wallet mein ${pkr(balance)} hain (simulated paisa: is version mein top-up aur payout mein asal paisa nahi lagta). Wallet page se top up karein; refunds foran yahan aate hain.`, `آپ کے والٹ میں ${pkr(balance)} ہیں (فرضی رقم: اس ورژن میں ٹاپ اپ اور ادائیگیوں میں اصل رقم استعمال نہیں ہوتی)۔ Wallet صفحے سے رقم شامل کریں؛ واپسی کی رقم فوراً یہاں آتی ہے۔`),
+      text: config.walletDemoMoney
+        ? t(c, `Your wallet balance is ${pkr(balance)} (simulated money: in this version of Matchify top-ups and payouts don’t move real money). Top up from the Wallet page and pay for bookings in one tap; refunds come back here instantly.`, `Aap ke wallet mein ${pkr(balance)} hain (simulated paisa: is version mein top-up aur payout mein asal paisa nahi lagta). Wallet page se top up karein; refunds foran yahan aate hain.`, `آپ کے والٹ میں ${pkr(balance)} ہیں (فرضی رقم: اس ورژن میں ٹاپ اپ اور ادائیگیوں میں اصل رقم استعمال نہیں ہوتی)۔ Wallet صفحے سے رقم شامل کریں؛ واپسی کی رقم فوراً یہاں آتی ہے۔`)
+        : // No payment provider and simulated money switched off (WALLET_DEMO_MONEY): never suggest a top-up.
+          t(c, `Your wallet balance is ${pkr(balance)}. Adding or withdrawing money isn’t available yet, so pay at the venue or by bank transfer; refunds of wallet payments still come back here.`, `Aap ke wallet mein ${pkr(balance)} hain. Abhi paisa add ya withdraw nahi ho sakta, is liye venue par ya bank transfer se payment karein; wallet payments ke refunds yahan aate rahenge.`, `آپ کے والٹ میں ${pkr(balance)} ہیں۔ ابھی رقم شامل یا نکالی نہیں جا سکتی، اس لیے مقام پر یا بینک ٹرانسفر سے ادائیگی کریں؛ والٹ ادائیگیوں کی واپسی یہیں آتی رہے گی۔`),
       actions: [{ label: 'Wallet', path: '/wallet' }],
     };
   },

@@ -13,12 +13,14 @@
     "typecheck": "tsc -p tsconfig.check.json",
     "migrate": "tsx src/cli/migrate.ts",
     "create-admin": "tsx src/cli/create-admin.ts",
+    "mail:test": "tsx src/cli/mail-test.ts",
     "knowledge:check": "tsx src/cli/knowledge-check.ts",
     "facilities:discover": "tsx src/cli/facilities-discover.ts",
     "facilities:import": "tsx src/cli/facilities-import.ts",
     "test": "vitest run",
     "migrate:prod": "node dist/cli/migrate.js",
-    "create-admin:prod": "node dist/cli/create-admin.js"
+    "create-admin:prod": "node dist/cli/create-admin.js",
+    "mail:test:prod": "node dist/cli/mail-test.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",

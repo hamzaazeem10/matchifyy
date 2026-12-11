@@ -4,6 +4,7 @@ import { settleDueBookings } from './bookings/view.js';
 import { stopListening } from './notifications/live.js';
 import { config } from './config.js';
 import { pool } from './db.js';
+import { mailer } from './mail.js';
 
 async function main() {
   const { rows } = await pool.query<{ timezone: string }>('SHOW timezone');
@@ -13,6 +14,13 @@ async function main() {
 
   if (config.isProduction && config.MAIL_MODE === 'log') {
     console.warn('[mail] MAIL_MODE=log in production: password-reset and invitation links go to the server log, not to users. Set MAIL_MODE=smtp.');
+  }
+  if (config.MAIL_MODE === 'smtp') {
+    // At start-up, not on first use: a wrong password or host shows in the deploy log straight away.
+    mailer
+      .verify()
+      .then(() => console.info(`[mail] SMTP ready (${config.SMTP_HOST}:${config.SMTP_PORT}).`))
+      .catch((error: Error) => console.error(`[mail] SMTP check FAILED (${config.SMTP_HOST}:${config.SMTP_PORT}): ${error.message}. Password-reset and verification emails will not arrive.`));
   }
   if (!config.AI_SERVICE_URL) console.info('[ai] AI_SERVICE_URL is not set: AI features use their rule-based answers.');
 

@@ -32,6 +32,12 @@ const schema = z.object({
     .enum(['on', 'off'])
     .default('on')
     .transform((v) => v === 'on'),
+  /**
+   * on: wallet top-ups and payouts are simulated (no payment provider is connected; no real money moves).
+   * off: they're refused. Unset: on in development and tests, OFF in production, so a live site never pretends to
+   * take money. Paying for bookings from an existing balance works either way.
+   */
+  WALLET_DEMO_MONEY: z.enum(['on', 'off']).optional(),
   /** Email providers accepted for new accounts (auth/emailDomains.ts). Comma separated; REPLACES the built-in list. */
   EMAIL_DOMAIN_ALLOWLIST: z.string().optional(),
   /** Comma separated domains ADDED to the list (e.g. another university). */
@@ -93,6 +99,7 @@ const env = parsed.data;
 export const config = {
   ...env,
   isProduction: env.NODE_ENV === 'production',
+  walletDemoMoney: env.WALLET_DEMO_MONEY ? env.WALLET_DEMO_MONEY === 'on' : env.NODE_ENV !== 'production',
   corsOrigins: [env.APP_URL, ...env.CORS_ORIGINS.split(',')]
     .map((o) => o.trim().replace(/\/$/, ''))
     .filter((o, i, all) => o && all.indexOf(o) === i),

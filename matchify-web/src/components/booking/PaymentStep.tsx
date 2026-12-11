@@ -41,6 +41,8 @@ export function PaymentStep({ facility, chosen, onBack, onBooked, onSlotTaken }:
   // One key for this whole payment step: a double-click or a retry can never create a second booking.
   const [idempotencyKey] = useState(newKey);
   const [balance, setBalance] = useState<number | null>(null);
+  // false when the server has no payment provider and simulated top-ups are switched off.
+  const [demoMoney, setDemoMoney] = useState(true);
   const [balanceError, setBalanceError] = useState(false);
   const [toppingUp, setToppingUp] = useState(false);
 
@@ -74,7 +76,11 @@ export function PaymentStep({ facility, chosen, onBack, onBooked, onSlotTaken }:
     let active = true;
     walletService
       .get(user.id)
-      .then((overview) => active && setBalance(overview.balance))
+      .then((overview) => {
+        if (!active) return;
+        setBalance(overview.balance);
+        setDemoMoney(overview.demoMoney !== false);
+      })
       .catch(() => active && setBalanceError(true));
     return () => {
       active = false;
@@ -243,18 +249,24 @@ export function PaymentStep({ facility, chosen, onBack, onBooked, onSlotTaken }:
                 <p className="text-text-muted">
                   You need {formatPKR(shortfall)} more to pay {formatPKR(price)}.
                 </p>
-                <Button type="button" variant="secondary" onClick={() => void topUp()} disabled={toppingUp}>
-                  {toppingUp ? (
-                    <>
-                      <Loader2 size={16} className="animate-spin" /> Adding…
-                    </>
-                  ) : (
-                    `Add ${formatPKR(topUpAmount)} to wallet`
-                  )}
-                </Button>
-                <p className="text-xs text-text-faint">
-                  Demo top-up: no real money is charged. <Link to="/wallet" className="underline">Open wallet</Link>
-                </p>
+                {demoMoney ? (
+                  <>
+                    <Button type="button" variant="secondary" onClick={() => void topUp()} disabled={toppingUp}>
+                      {toppingUp ? (
+                        <>
+                          <Loader2 size={16} className="animate-spin" /> Adding…
+                        </>
+                      ) : (
+                        `Add ${formatPKR(topUpAmount)} to wallet`
+                      )}
+                    </Button>
+                    <p className="text-xs text-text-faint">
+                      Demo top-up: no real money is charged. <Link to="/wallet" className="underline">Open wallet</Link>
+                    </p>
+                  </>
+                ) : (
+                  <p className="text-xs text-text-faint">Adding money isn’t available yet. Choose bank transfer or pay at the venue.</p>
+                )}
               </div>
             )}
             {balance !== null && shortfall === 0 && (

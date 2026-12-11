@@ -46,6 +46,14 @@ services:
         sync: false
       - key: MAIL_MODE
         value: smtp
+      # Simulated wallet top-ups and payouts (no payment provider is connected). Keep "off" for a public site;
+      # set "on" only for a demo deployment where everyone knows the money isn't real.
+      - key: WALLET_DEMO_MONEY
+        value: "off"
+      # Pending database migrations run only when this names the newest pending file, i.e. after you took a backup.
+      # See DEPLOYMENT.md, "Database migrations". Leave empty when nothing is pending.
+      - key: MIGRATE_CONFIRM
+        sync: false
       - key: SMTP_HOST # e.g. smtp-relay.brevo.com
         sync: false
       - key: SMTP_PORT

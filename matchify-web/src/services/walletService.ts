@@ -25,6 +25,8 @@ export interface WalletTransaction {
 export interface WalletOverview {
   balance: number;
   recent: WalletTransaction[];
+  /** false: top-ups and withdrawals are switched off (no payment provider). Missing (demo mode, older API) = on. */
+  demoMoney?: boolean;
 }
 
 export interface WalletMoveResult {

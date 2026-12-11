@@ -5,6 +5,8 @@ export interface Mailer {
   sendPasswordReset(to: string, name: string, link: string): Promise<void>;
   /** Any other account email (staff invitations, suspension notices). Optional so simple test doubles still fit. */
   send?(to: string, subject: string, text: string): Promise<void>;
+  /** Checks the connection and login to the mail server without sending anything (SMTP only). */
+  verify?(): Promise<void>;
 }
 
 /** Development mailer: prints the message to the server console. */
@@ -68,6 +70,9 @@ export function smtpMailer(options: { host: string; port: number; user?: string;
       );
     },
     send: deliver,
+    async verify() {
+      await transport.verify();
+    },
   };
 }
 
@@ -83,6 +88,7 @@ let current: Mailer = initial();
 export const mailer = {
   sendPasswordReset: (to: string, name: string, link: string) => current.sendPasswordReset(to, name, link),
   send: (to: string, subject: string, text: string) => current.send?.(to, subject, text) ?? Promise.resolve(),
+  verify: () => current.verify?.() ?? Promise.resolve(),
 };
 
 /** Tests swap in a recorder. */

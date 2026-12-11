@@ -2,7 +2,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { authOf, requireAuth, requireRole, requireVerifiedEmail } from '../auth/middleware.js';
 import { pool, withTransaction, type Queryable } from '../db.js';
-import { conflict } from '../errors.js';
+import { config } from '../config.js';
+import { conflict, HttpError } from '../errors.js';
 import { pkr } from '../bookings/actions.js';
 import { reference } from '../bookings/view.js';
 
@@ -45,7 +46,7 @@ walletRouter.get('/', async (req, res) => {
     'SELECT * FROM wallet_transactions WHERE user_id = $1 ORDER BY created_at DESC, wallet_tx_id DESC LIMIT 10',
     [userId],
   );
-  res.json({ balance: await balanceOf(userId), recent: rows.map(toTx) });
+  res.json({ balance: await balanceOf(userId), recent: rows.map(toTx), demoMoney: config.walletDemoMoney });
 });
 
 walletRouter.get('/transactions', async (req, res) => {
@@ -86,12 +87,20 @@ async function move(userId: string, amount: number, type: 'topup' | 'payout', ke
   });
 }
 
+/** No payment provider is connected: money can only be "moved" in demo mode (WALLET_DEMO_MONEY). */
+const NO_REAL_PAYMENTS = 'Adding or withdrawing money isn’t available yet: no payment provider is connected. You can still pay at the venue or by bank transfer.';
+function requireDemoMoney(): void {
+  if (!config.walletDemoMoney) throw new HttpError(503, NO_REAL_PAYMENTS);
+}
+
 walletRouter.post('/topup', requireRole('player', 'team_captain', 'ground_owner'), requireVerifiedEmail, async (req, res) => {
+  requireDemoMoney();
   const body = moveBody.parse(req.body);
   res.status(201).json(await move(authOf(req).userId, body.amount, 'topup', body.idempotency_key, 'Wallet top-up (demo)'));
 });
 
 walletRouter.post('/payout', requireRole('ground_owner'), requireVerifiedEmail, async (req, res) => {
+  requireDemoMoney();
   const body = moveBody.parse(req.body);
   res.status(201).json(await move(authOf(req).userId, -body.amount, 'payout', body.idempotency_key, 'Payout to bank account (demo)'));
 });
