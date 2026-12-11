@@ -8,6 +8,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { CreateMatchModal } from '@/components/matches/CreateMatchModal';
+import { AttendanceConfirm } from '@/components/bookings/AttendanceConfirm';
 import { Tabs } from '@/components/ui/Tabs';
 import { BookingStatusBadge } from '@/components/dashboard/BookingStatusBadge';
 import { PaymentStatusBadge } from '@/components/ui/PaymentStatusBadge';
@@ -163,6 +164,7 @@ export function MyBookings() {
                       {tabOf(b) === 'upcoming' && (
                         <div className="mt-4 border-t border-border pt-4">
                           <div className="flex flex-wrap gap-2">
+                            {(b.status === 'pending' || b.status === 'confirmed') && <AttendanceConfirm bookingId={b.id} />}
                             {matchIds[b.id] ? (
                               <Link to={`/matches/${matchIds[b.id]}`} className="inline-flex h-8 items-center rounded-lg border border-border px-3 text-sm text-text hover:bg-surface-raised">
                                 View match

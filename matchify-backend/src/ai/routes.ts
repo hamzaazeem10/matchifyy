@@ -11,6 +11,8 @@ import { logEvent } from './notify.js';
 import { demandFor, scoreBookings } from './predictions.js';
 import { recommendFor } from './recommendations.js';
 import { searchAreas } from './areas.js';
+import { attendanceConfirmed, CONFIRM_KIND } from './attendance.js';
+import { describe, notifyFacility } from '../bookings/actions.js';
 import { nearbyPlaces } from './nearbyPlaces.js';
 import { recommendQuery, recommendVenues } from './recommendEngine.js';
 import { findFacilities, searchQuery } from '../venues/discovery.js';
@@ -130,7 +132,48 @@ aiRouter.get('/no-show', requireRole('ground_owner', 'facility_staff', 'admin'),
     [ids, auth.role === 'admin', auth.userId],
   );
   const scores = await scoreBookings(rows.map((r) => r.booking_id));
-  res.json([...scores.values()]);
+  const confirmed = await attendanceConfirmed(rows.map((r) => r.booking_id));
+  res.json([...scores.values()].map((s) => ({ ...s, confirmed: confirmed.has(s.bookingId) })));
+});
+
+/** The player's own upcoming bookings they've confirmed ("I'm coming"), for My bookings. */
+aiRouter.get('/attendance-confirmations', requireRole('player', 'team_captain'), async (req, res) => {
+  const me = authOf(req).userId;
+  const q = z.object({ booking_ids: z.string().max(2000) }).parse(req.query);
+  const ids = [...new Set(q.booking_ids.split(',').map((s) => s.trim()).filter((s) => /^\d{1,18}$/.test(s)))].slice(0, 200);
+  const { rows } = await pool.query<{ booking_id: string }>('SELECT booking_id::text FROM bookings WHERE booking_id = ANY($1::bigint[]) AND user_id = $2', [ids, me]);
+  res.json({ confirmed: [...(await attendanceConfirmed(rows.map((r) => r.booking_id)))] });
+});
+
+/**
+ * POST /ai/bookings/:id/attendance-confirmation — "I'm coming", for the player's own upcoming booking. Repeating it
+ * changes nothing. If the owner was warned about this booking, they're told once that the player confirmed.
+ */
+aiRouter.post('/bookings/:id/attendance-confirmation', requireRole('player', 'team_captain'), async (req, res) => {
+  const me = authOf(req).userId;
+  const id = parseId(req.params.id, 'Booking');
+  const { rows } = await pool.query<{ owner_id: string; ground_id: string; booking_id: string; first_name: string; ground_name: string; court_name: string; slot_date: string; start_time: string; end_time: string; alerted: boolean; upcoming: boolean; status: string }>(
+    `SELECT g.owner_id, g.ground_id, b.booking_id, u.first_name, g.ground_name, c.court_name, s.slot_date, s.start_time, s.end_time,
+            b.owner_alerted_at IS NOT NULL AS alerted, (s.slot_date + s.start_time) > app_now() AS upcoming, b.booking_status AS status
+       FROM bookings b JOIN users u ON u.user_id = b.user_id JOIN slots s ON s.slot_id = b.slot_id JOIN courts c ON c.court_id = s.court_id JOIN grounds g ON g.ground_id = c.ground_id
+      WHERE b.booking_id = $1 AND b.user_id = $2`,
+    [id, me],
+  );
+  const b = rows[0];
+  if (!b) throw notFound('Booking not found. It may have been removed.');
+  if (b.status !== 'Pending' && b.status !== 'Confirmed') throw conflict('Only an active booking can be confirmed.');
+  if (!b.upcoming) throw conflict('This session has already started.');
+  const { rowCount } = await pool.query(`INSERT INTO ai_notification_log (user_id, kind, key) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING`, [me, CONFIRM_KIND, id]);
+  if (rowCount && b.alerted) {
+    const client = await pool.connect();
+    try {
+      await notifyFacility(client, b, 'Player confirmed', `${b.first_name} confirmed they’re coming to ${describe(b)}.`);
+    } finally {
+      client.release();
+    }
+  }
+  if (rowCount) await logEvent('attendance_confirmation', 'accepted');
+  res.json({ bookingId: id, confirmed: true });
 });
 
 /** Demand forecast for the owner's facilities (or one). */

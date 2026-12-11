@@ -12,29 +12,44 @@ const FRESH_MINUTES = 30;
 
 export interface NoShowScore {
   bookingId: string;
-  probability: number;
-  level: 'Low' | 'Medium' | 'High';
+  /** null when the player has no attendance record yet: no estimate rather than a guess. */
+  probability: number | null;
+  level: 'Low' | 'Medium' | 'High' | 'Unknown';
   reasons: string[];
   source: 'model' | 'estimate';
 }
 
-const levelOf = (p: number): NoShowScore['level'] => (p >= OWNER_ALERT_THRESHOLD ? 'High' : p >= 0.4 ? 'Medium' : 'Low');
+/** The reason given (and stored) for a player with no marked sessions yet. */
+export const NO_HISTORY = 'no attendance record yet';
 
-/** Without the model: from reliability, payment and how late the booking was made (the model's strongest signals). */
+const levelOf = (p: number | null): NoShowScore['level'] => (p === null ? 'Unknown' : p >= OWNER_ALERT_THRESHOLD ? 'High' : p >= 0.4 ? 'Medium' : 'Low');
+
+/**
+ * Without the model: from the player's recorded attendance, payment and how late the booking was made (the model's
+ * strongest signals). A player with nothing marked yet gets "Unknown": having no history isn't evidence of risk.
+ */
 async function estimate(ids: string[], db: Queryable): Promise<NoShowScore[]> {
-  const { rows } = await db.query<{ booking_id: string; reliability: string | null; prepaid: boolean; lead_hours: number }>(
-    `SELECT b.booking_id, u.reliability_score AS reliability,
+  const { rows } = await db.query<{ booking_id: string; attended: number; no_shows: number; prepaid: boolean; lead_hours: number }>(
+    `SELECT b.booking_id, rb.attended, rb.no_shows,
             EXISTS (SELECT 1 FROM payments p WHERE p.booking_id = b.booking_id AND p.payment_status = 'Paid') AS prepaid,
             extract(epoch FROM ((s.slot_date + s.start_time) AT TIME ZONE 'Asia/Karachi') - (b.booked_at AT TIME ZONE 'UTC')) / 3600.0 AS lead_hours
-       FROM bookings b JOIN users u ON u.user_id = b.user_id JOIN slots s ON s.slot_id = b.slot_id
+       FROM bookings b JOIN slots s ON s.slot_id = b.slot_id CROSS JOIN LATERAL reliability_breakdown(b.user_id) rb
       WHERE b.booking_id = ANY($1::bigint[])`,
     [ids],
   );
   return rows.map((r) => {
-    const rel = Number(r.reliability ?? 80);
-    let p = 0.08 + Math.max(0, (80 - rel) / 100) * 0.9 + (r.prepaid ? 0 : 0.1) + (r.lead_hours < 3 ? 0.07 : 0);
-    p = Math.max(0.02, Math.min(0.95, p));
-    const reasons = [...(rel < 60 ? ['missed earlier sessions'] : []), ...(!r.prepaid ? ['not paid in advance'] : []), ...(r.lead_hours < 3 ? ['booked in the last 3 hours'] : [])];
+    const marked = r.attended + r.no_shows;
+    if (marked === 0) return { bookingId: r.booking_id, probability: null, level: 'Unknown' as const, reasons: [NO_HISTORY], source: 'estimate' as const };
+    // Their own no-show rate, pulled towards a typical 10% as if from 2 sessions, so one miss isn't treated as a habit
+    // while a clear record (4 of 5 missed) still counts.
+    const rate = (r.no_shows + 0.2) / (marked + 2);
+    let p = 0.05 + rate * 0.85 + (r.prepaid ? 0 : 0.08) + (r.lead_hours < 3 ? 0.05 : 0);
+    p = Math.max(0.02, Math.min(0.9, p)); // never certain either way
+    const reasons = [
+      ...(r.no_shows > 0 ? [`missed ${r.no_shows} of ${marked} recorded sessions`] : []),
+      ...(!r.prepaid ? ['not paid in advance'] : []),
+      ...(r.lead_hours < 3 ? ['booked in the last 3 hours'] : []),
+    ];
     return { bookingId: r.booking_id, probability: Math.round(p * 1000) / 1000, level: levelOf(p), reasons, source: 'estimate' as const };
   });
 }
@@ -53,14 +68,15 @@ export async function scoreBookings(ids: string[], db: Queryable = pool, force =
   );
   const stale: string[] = [];
   for (const r of rows) {
-    const usable = r.fresh && r.no_show_risk !== null && (r.no_show_source === 'model' || !aiAvailable());
+    const scored = r.no_show_risk !== null || (r.no_show_reasons ?? []).includes(NO_HISTORY);
+    const usable = r.fresh && scored && (r.no_show_source === 'model' || !aiAvailable());
     if (!force && usable) {
-      const p = Number(r.no_show_risk);
+      const p = r.no_show_risk === null ? null : Number(r.no_show_risk);
       out.set(r.booking_id, { bookingId: r.booking_id, probability: p, level: levelOf(p), reasons: r.no_show_reasons ?? [], source: r.no_show_source ?? 'model' });
     } else stale.push(r.booking_id);
   }
   if (!stale.length) return out;
-  const ai = await aiCall<{ predictions: { booking_id: string; probability: number; reasons: string[] }[] }>('/predict/no-show', { booking_ids: stale.slice(0, 500) });
+  const ai = await aiCall<{ predictions: { booking_id: string; probability: number | null; reasons: string[] }[] }>('/predict/no-show', { booking_ids: stale.slice(0, 500) });
   const scored: NoShowScore[] = ai
     ? ai.predictions.map((p) => ({ bookingId: p.booking_id, probability: p.probability, level: levelOf(p.probability), reasons: p.reasons, source: 'model' as const }))
     : await estimate(stale, db);

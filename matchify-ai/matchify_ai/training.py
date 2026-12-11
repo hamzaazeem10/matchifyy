@@ -66,6 +66,9 @@ def train_noshow(reason: str) -> dict:
     live, live_meta = _live("noshow")
 
     metrics: dict = {}
+    # Full classification evaluation (accuracy, precision, recall, F1, confusion matrix, ROC-AUC, majority baseline) on
+    # real sessions only, with a time-ordered train/validation/test split; "insufficient_data" until there are enough.
+    metrics["accuracy_report"] = noshow.experiment(real, "real")
     if test_real is not None:
         metrics["evaluated_on"] = f"the newest {len(test_real)} real sessions (not used for training)"
         metrics["candidate"] = noshow.evaluate(candidate, test_real)

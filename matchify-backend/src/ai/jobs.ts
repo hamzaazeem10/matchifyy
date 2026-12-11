@@ -5,6 +5,8 @@ import { aiCall, aiConfigured } from './client.js';
 import { injuryRisk } from './injury.js';
 import { notifyMatchFound } from './matching.js';
 import { logEvent, sendOnce } from './notify.js';
+import { attendanceConfirmed } from './attendance.js';
+import { preferencesOf } from '../notifications/routes.js';
 import { demandFor, OWNER_ALERT_THRESHOLD, REMINDER_THRESHOLD, scoreBookings } from './predictions.js';
 import { expireChallenges } from './rivals.js';
 import { habitsOf, personalSuggestions } from './suggestions.js';
@@ -49,7 +51,7 @@ export async function onBookingCreated(bookingId: string, userId: string): Promi
   try {
     const scores = await scoreBookings([bookingId]);
     const s = scores.get(bookingId);
-    if (s && s.probability >= OWNER_ALERT_THRESHOLD) await alertOwner(bookingId);
+    if (s && s.probability !== null && s.probability >= OWNER_ALERT_THRESHOLD) await alertOwner(bookingId);
     const risk = await injuryRisk(userId);
     if (risk.level === 'High' || risk.level === 'Critical') {
       const { rows } = await pool.query<{ week: string }>(`SELECT to_char(app_now(), 'IYYY-IW') AS week`);
@@ -82,7 +84,7 @@ async function alertOwner(bookingId: string): Promise<void> {
     [bookingId],
   );
   const b = rows[0];
-  if (!b || b.alerted) return;
+  if (!b || b.alerted || (await attendanceConfirmed([bookingId])).size) return;
   const claimed = await pool.query('UPDATE bookings SET owner_alerted_at = now() WHERE booking_id = $1 AND owner_alerted_at IS NULL', [bookingId]);
   if (!claimed.rowCount) return;
   const client = await pool.connect();
@@ -120,12 +122,16 @@ export async function noShowSweep(): Promise<{ scored: number; reminders: number
     [REMINDER_THRESHOLD],
   );
   let reminders = 0;
+  const confirmed = await attendanceConfirmed(due.map((b) => b.booking_id));
   for (const b of due) {
+    // Claimed first, so a retried or overlapping sweep never sends the same reminder twice.
     const claimed = await pool.query('UPDATE bookings SET reminder_sent_at = now() WHERE booking_id = $1 AND reminder_sent_at IS NULL', [b.booking_id]);
     if (!claimed.rowCount) continue;
+    if (confirmed.has(b.booking_id)) continue; // they've already said they're coming
+    if (!(await preferencesOf(b.user_id)).categories.booking.inApp) continue; // booking notifications switched off
     await pool.query(`SELECT 1 FROM create_notification($1, 'booking', 'See you soon?', $2, $3)`, [
       b.user_id,
-      `Your booking at ${b.ground_name} starts soon (${describe(b)}). If you can’t make it, cancel now so someone else can play.`,
+      `Your booking at ${b.ground_name} starts soon (${describe(b)}). Tap “I’m coming” in My bookings, or cancel now if you can’t make it so someone else can play.`,
       b.booking_id,
     ]);
     reminders++;

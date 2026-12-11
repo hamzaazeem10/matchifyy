@@ -26,22 +26,34 @@ export function NoShowRisk({ booking }: { booking: BookingWithDetails }) {
   }, [eligible, booking.id]);
 
   if (!eligible || !score) return null;
-  const tone = score.level === 'High' ? 'danger' : score.level === 'Medium' ? 'warning' : 'brand';
+  const unknown = score.level === 'Unknown' || score.probability === null;
+  const tone = unknown ? 'neutral' : score.level === 'High' ? 'danger' : score.level === 'Medium' ? 'warning' : 'brand';
   return (
     <div aria-label="No-show risk" className="mt-3 rounded-lg border border-border bg-surface-raised px-3 py-2.5">
       <div className="flex items-center justify-between gap-3">
         <p className="flex items-center gap-1.5 text-xs text-text-muted">
           <Sparkles size={12} aria-hidden="true" /> No-show risk
         </p>
-        <Badge tone={tone} dot>
-          {score.level}
-        </Badge>
+        <span className="flex items-center gap-1.5">
+          {score.confirmed && <Badge tone="info">Confirmed coming</Badge>}
+          <Badge tone={tone} dot>
+            {unknown ? 'Not enough history' : score.level}
+          </Badge>
+        </span>
       </div>
-      <p className="mt-1 text-sm text-text">About {Math.round(score.probability * 100)}% chance this player doesn’t turn up.</p>
-      {score.reasons.length > 0 && <p className="mt-0.5 text-xs text-text-muted">Why: {score.reasons.join(', ')}.</p>}
+      {unknown ? (
+        <p className="mt-1 text-sm text-text">This player has no attendance record yet, so there’s no estimate. That isn’t a sign of risk.</p>
+      ) : (
+        <>
+          <p className="mt-1 text-sm text-text">Estimated {Math.round(score.probability! * 100)}% chance this player doesn’t turn up.</p>
+          {score.reasons.length > 0 && <p className="mt-0.5 text-xs text-text-muted">Based on: {score.reasons.join(', ')}.</p>}
+        </>
+      )}
+      {score.confirmed && <p className="mt-1 text-xs text-text-muted">The player tapped “I’m coming” for this booking.</p>}
       <p className="mt-1 text-xs text-text-faint">
-        {score.level === 'High' ? 'We’ll remind them 2 hours before. You could ask for payment in advance. ' : ''}
-        {score.source === 'model' ? 'From Matchify’s no-show model.' : 'An estimate from their record (the AI model is unavailable).'} A hint, not a decision.
+        {score.level === 'High' && !score.confirmed ? 'We’ll remind them 2 hours before. You could ask for payment in advance. ' : ''}
+        {unknown ? '' : score.source === 'model' ? 'From Matchify’s no-show model. ' : 'An estimate from their attendance record (the AI model is unavailable). '}
+        A hint, not a decision.
       </p>
     </div>
   );

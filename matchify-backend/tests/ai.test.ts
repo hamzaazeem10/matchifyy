@@ -13,7 +13,7 @@ import { noShowSweep, weeklySlotSuggestions } from '../src/ai/jobs.js';
 import { locationScore, skillScore } from '../src/ai/matching.js';
 import { rivalriesFrom, type Encounter } from '../src/ai/rivals.js';
 import { config } from '../src/config.js';
-import { app, pool, register, request, uniqueUser } from './helpers.js';
+import { app, pool, recordAttendance, register, request, uniqueUser } from './helpers.js';
 
 afterAll(async () => {
   await new Promise((r) => setTimeout(r, 300)); // let after-booking checks finish
@@ -262,8 +262,8 @@ describe('owner predictions (rule-based without the AI service)', () => {
     const b = await book(other, slots[16]!);
     const r = await request(app).get('/api/ai/no-show').query({ booking_ids: b }).set(as(owner));
     expect(r.status).toBe(200);
-    expect(r.body[0]).toMatchObject({ bookingId: b, source: 'estimate', level: expect.stringMatching(/Low|Medium|High/) });
-    expect(r.body[0].reasons).toContain('not paid in advance');
+    // This player has nothing marked yet: no estimate rather than a guess.
+    expect(r.body[0]).toMatchObject({ bookingId: b, source: 'estimate', level: 'Unknown', probability: null, reasons: ['no attendance record yet'] });
     const stranger = await register(uniqueUser({ role: 'ground_owner' }));
     expect((await request(app).get('/api/ai/no-show').query({ booking_ids: b }).set(as(stranger))).body).toEqual([]);
     expect((await request(app).get('/api/ai/no-show').query({ booking_ids: b }).set(as(player))).status).toBe(403);
@@ -288,8 +288,12 @@ describe('owner predictions (rule-based without the AI service)', () => {
 describe('smart notifications', () => {
   it('reminds a risky player 2 hours before and tells the owner once', async () => {
     const risky = await register(uniqueUser({ full_name: 'Risky Rafay' }));
-    await pool.query('UPDATE users SET reliability_score = 20 WHERE user_id = $1', [risky.user.id]);
-    const b = await book(risky, slots[17]!);
+    // A real record of missed sessions (a stored score alone is no longer taken as evidence).
+    await recordAttendance(risky.user.id, courtId, owner.user.id, ['Absent', 'Absent', 'Absent', 'Absent', 'Present']);
+    // Players with missed sessions can't pay cash at the venue (an existing rule): bank transfer, still unpaid.
+    const res = await request(app).post('/api/bookings').set(as(risky)).send({ slot_id: slots[17], payment_method: 'bank_transfer', idempotency_key: randomUUID() });
+    expect(res.status).toBe(201);
+    const b = res.body.booking.id as string;
     await sleep(300); // after-booking check alerts the owner straight away
     await pool.query(
       `UPDATE slots SET slot_date = (app_now() + interval '90 minutes')::date, start_time = date_trunc('minute', app_now() + interval '90 minutes')::time,

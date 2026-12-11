@@ -11,8 +11,9 @@ import math
 
 import numpy as np
 import pandas as pd
+from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.linear_model import LogisticRegression
-from sklearn.metrics import brier_score_loss, log_loss, roc_auc_score
+from sklearn.metrics import accuracy_score, brier_score_loss, confusion_matrix, f1_score, log_loss, precision_score, recall_score, roc_auc_score
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 
@@ -65,8 +66,12 @@ RISKY = {
     "prior_reliability": lambda v: v < 0.7,
     "prior_noshow_rate": lambda v: v > 0.25,
     "prior_cancel_rate": lambda v: v > 0.25,
-    "new_player": lambda v: v == 1,
+    # Having no history is not evidence of risk: such bookings are "Unknown" (see predict), never flagged for it.
+    "new_player": lambda v: False,
 }
+
+# Marked sessions (attended or missed) a player needs before their risk is assessed at all.
+MIN_HISTORY = 1
 
 
 def features(df: pd.DataFrame) -> pd.DataFrame:
@@ -136,9 +141,17 @@ def level(p: float) -> str:
     return "Low"
 
 
+def has_history(rows: pd.DataFrame) -> pd.Series:
+    """At least one session marked attended or missed before this booking."""
+    present = pd.to_numeric(rows["prior_present"], errors="coerce").fillna(0)
+    absent = pd.to_numeric(rows["prior_absent"], errors="coerce").fillna(0)
+    return (present + absent) >= MIN_HISTORY
+
+
 def predict(model: Pipeline, rows: pd.DataFrame) -> list[dict]:
     if rows.empty:
         return []
+    known = has_history(rows)
     X = features(rows)
     probs = model.predict_proba(X)[:, 1]
     scaler: StandardScaler = model.named_steps["scale"]
@@ -146,6 +159,11 @@ def predict(model: Pipeline, rows: pd.DataFrame) -> list[dict]:
     scaled = scaler.transform(X)
     out = []
     for i, (_, row) in enumerate(rows.iterrows()):
+        if not bool(known.iloc[i]):
+            # No attendance record yet: no estimate rather than a guess, and never a reminder or alert because of it.
+            out.append({"booking_id": str(row["booking_id"]), "probability": None, "level": "Unknown",
+                        "reasons": ["no attendance record yet"], "send_reminder": False, "alert_owner": False})
+            continue
         contrib = coefs * scaled[i]
         # Features pushing the risk up, strongest first. "prepaid" raises risk when it's 0 (not paid), etc.
         order = np.argsort(-contrib)
@@ -174,3 +192,101 @@ def split_by_time(real: pd.DataFrame, holdout_share: float = 0.2, minimum: int =
     if test["no_show"].nunique() < 2:
         return real, None
     return real.iloc[:-n_test], test
+
+
+# ---------------------------------------------------------------- full evaluation (classification metrics)
+def classification_metrics(y: np.ndarray, p: np.ndarray, threshold: float) -> dict:
+    """Accuracy and the rest at a decision threshold, with the majority-class baseline to compare against."""
+    y = np.asarray(y).astype(int)
+    pred = (np.asarray(p) >= threshold).astype(int)
+    majority = int(round(y.mean())) if len(y) else 0
+    tn, fp, fn, tp = confusion_matrix(y, pred, labels=[0, 1]).ravel()
+    out = {
+        "rows": int(len(y)),
+        "class_distribution": {"showed_up": int((y == 0).sum()), "no_show": int((y == 1).sum())},
+        "threshold": round(float(threshold), 3),
+        "accuracy": round(float(accuracy_score(y, pred)), 4),
+        "majority_baseline_accuracy": round(float((y == majority).mean()), 4),
+        "precision_no_show": round(float(precision_score(y, pred, zero_division=0)), 4),
+        "recall_no_show": round(float(recall_score(y, pred, zero_division=0)), 4),
+        "f1_no_show": round(float(f1_score(y, pred, zero_division=0)), 4),
+        "confusion_matrix": {"tn": int(tn), "fp": int(fp), "fn": int(fn), "tp": int(tp)},
+    }
+    if len(set(y)) == 2:
+        out["roc_auc"] = round(float(roc_auc_score(y, p)), 4)
+    return out
+
+
+def split_train_val_test(data: pd.DataFrame, val_share: float = 0.2, test_share: float = 0.2) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Time-ordered: oldest for training, then validation, newest for the test. Rows must be sorted by session time.
+    Every feature is computed from history before its own session, so nothing from a later session leaks backwards."""
+    n = len(data)
+    n_test = max(1, math.ceil(n * test_share))
+    n_val = max(1, math.ceil(n * val_share))
+    return data.iloc[: n - n_val - n_test], data.iloc[n - n_val - n_test : n - n_test], data.iloc[n - n_test :]
+
+
+def _candidates() -> dict:
+    lr = lambda c, cw: Pipeline([("scale", StandardScaler()), ("lr", LogisticRegression(C=c, class_weight=cw, max_iter=1000))])
+    out = {f"logistic C={c}{' balanced' if cw else ''}": lr(c, cw) for c in (0.1, 0.5, 2.0) for cw in (None, "balanced")}
+    out["gradient boosting"] = HistGradientBoostingClassifier(max_iter=200, learning_rate=0.05, max_leaf_nodes=15, random_state=0)
+    return out
+
+
+def _best_threshold(y: np.ndarray, p: np.ndarray) -> float:
+    """On validation only: the threshold with the best F1 for no-shows (recall matters), not a test-set number."""
+    best, best_f1 = REMINDER_THRESHOLD, -1.0
+    for t in np.arange(0.05, 0.96, 0.01):
+        f = f1_score(y, (p >= t).astype(int), zero_division=0)
+        if f > best_f1 + 1e-9:
+            best, best_f1 = float(t), f
+    return best
+
+
+# What the evaluation needs before its numbers mean anything.
+MIN_ROWS, MIN_NO_SHOWS = 200, 20
+TARGET_ACCURACY = 0.80
+
+
+def experiment(data: pd.DataFrame, source: str) -> dict:
+    """Model selection on validation, one final look at the untouched test set.
+
+    `data`: labelled sessions sorted oldest first (features from before each session). `source` says what the rows are
+    ("real" or "synthetic") and is copied into the report, so a synthetic run is never mistaken for a real result.
+    """
+    y_all = data["no_show"].astype(int) if len(data) else pd.Series(dtype=int)
+    report: dict = {"source": source, "rows": int(len(data)), "no_shows": int(y_all.sum()), "target_accuracy": TARGET_ACCURACY}
+    if len(data) < MIN_ROWS or y_all.sum() < MIN_NO_SHOWS or y_all.sum() == len(y_all):
+        report.update(status="insufficient_data", target_met=False,
+                      reason=f"needs at least {MIN_ROWS} labelled sessions with {MIN_NO_SHOWS}+ no-shows; has {len(data)} with {int(y_all.sum())}")
+        return report
+    train, val, test = split_train_val_test(data)
+    if val["no_show"].nunique() < 2 or test["no_show"].nunique() < 2:
+        report.update(status="insufficient_data", target_met=False, reason="validation or test period has only one outcome")
+        return report
+    Xtr, ytr = features(train), train["no_show"].astype(int)
+    Xva, yva = features(val), val["no_show"].astype(int).to_numpy()
+    tried = []
+    for name, model in _candidates().items():
+        model.fit(Xtr, ytr)
+        p = model.predict_proba(Xva)[:, 1]
+        tried.append({"model": name, "val_auc": round(float(roc_auc_score(yva, p)), 4), "val_log_loss": round(float(log_loss(yva, p, labels=[0, 1])), 4)})
+    best = max(tried, key=lambda t: (t["val_auc"], -t["val_log_loss"]))
+    chosen = _candidates()[best["model"]].fit(Xtr, ytr)
+    threshold = _best_threshold(yva, chosen.predict_proba(Xva)[:, 1])
+    validation = classification_metrics(yva, chosen.predict_proba(Xva)[:, 1], threshold)
+    # Refit on train + validation with the chosen settings, then the test set is used exactly once.
+    final = _candidates()[best["model"]].fit(pd.concat([Xtr, features(val)]), pd.concat([ytr, val["no_show"].astype(int)]))
+    train_metrics = classification_metrics(pd.concat([ytr, val["no_show"].astype(int)]).to_numpy(), final.predict_proba(pd.concat([Xtr, features(val)]))[:, 1], threshold)
+    test_metrics = classification_metrics(test["no_show"].astype(int).to_numpy(), final.predict_proba(features(test))[:, 1], threshold)
+    beats_baseline = test_metrics["accuracy"] > test_metrics["majority_baseline_accuracy"]
+    report.update(
+        status="evaluated",
+        split={"train": int(len(train)), "validation": int(len(val)), "test": int(len(test)), "order": "by session time"},
+        candidates=tried, chosen=best["model"], validation=validation, train=train_metrics, test=test_metrics,
+        overfitting_gap=round(train_metrics["accuracy"] - test_metrics["accuracy"], 4),
+        # The target counts only on real data and only when it also beats "predict that everyone shows up".
+        target_met=bool(source == "real" and test_metrics["accuracy"] > TARGET_ACCURACY and beats_baseline),
+        beats_majority_baseline=bool(beats_baseline),
+    )
+    return report

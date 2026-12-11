@@ -48,3 +48,22 @@ export async function register(body = uniqueUser()) {
 }
 
 export { pool, request };
+
+let pastDay = 30;
+/**
+ * Real attendance history for a player: past bookings on `courtId` that the venue marked present or absent. Each gets
+ * its own past day, so the slots never overlap.
+ */
+export async function recordAttendance(userId: string, courtId: string, ownerId: string, marks: ('Present' | 'Absent')[]) {
+  for (const status of marks) {
+    const { rows } = await pool.query<{ slot_id: string }>(
+      `INSERT INTO slots (court_id, slot_date, start_time, end_time, price, status) VALUES ($1, app_now()::date - $2::int, '06:00', '07:00', 2000, 'Booked') RETURNING slot_id`,
+      [courtId, pastDay++],
+    );
+    const { rows: b } = await pool.query<{ booking_id: string }>(
+      `INSERT INTO bookings (user_id, slot_id, amount, booking_status, payment_status) VALUES ($1, $2, 2000, 'Completed', 'Paid') RETURNING booking_id`,
+      [userId, rows[0]!.slot_id],
+    );
+    await pool.query(`INSERT INTO booking_attendance (booking_id, status, marked_at, marked_by) VALUES ($1, $2, now(), $3)`, [b[0]!.booking_id, status, ownerId]);
+  }
+}

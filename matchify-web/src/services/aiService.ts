@@ -40,6 +40,8 @@ import type {
  */
 
 const live = () => isLive('ai');
+/** Demo mode only: bookings confirmed with "I'm coming" in this visit. */
+const demoConfirmed = new Set<string>();
 const originParams = (origin?: GeoPoint | null) => (origin ? { lat: origin.lat, lng: origin.lng } : {});
 
 // ---------------------------------------------------------------- demo-mode helpers
@@ -204,6 +206,22 @@ export const aiService = {
       );
     }
     return api.get<NoShowScore[]>('/ai/no-show', { params: { booking_ids: bookingIds.join(',') } });
+  },
+
+  /** Which of the player's own bookings they've confirmed ("I'm coming"). */
+  async attendanceConfirmations(bookingIds: string[]): Promise<string[]> {
+    if (!bookingIds.length) return [];
+    if (!live()) return mockDelay(bookingIds.filter((id) => demoConfirmed.has(id)), 100);
+    return (await api.get<{ confirmed: string[] }>('/ai/attendance-confirmations', { params: { booking_ids: bookingIds.join(',') } })).confirmed;
+  },
+
+  /** "I'm coming" for the player's own upcoming booking. Repeating it changes nothing. */
+  async confirmAttendance(bookingId: string): Promise<void> {
+    if (!live()) {
+      demoConfirmed.add(bookingId);
+      return mockDelay(undefined, 150);
+    }
+    await api.post(`/ai/bookings/${bookingId}/attendance-confirmation`, {});
   },
 
   async demand(facilityId?: string, days = 7): Promise<DemandForecast[]> {

@@ -202,3 +202,50 @@ def test_llm_reply_uses_the_configured_model_and_never_raises(monkeypatch):
     assert [m["role"] for m in sent["messages"]].count("system") == 1  # only ours
     assert len(sent["messages"]) == 1 + 5 + 1  # system, the last 6 turns minus the one that wasn’t user/assistant, the question
     assert chatbot.llm_reply("boom", {"language": "en"}) is None
+
+
+# ---------------------------------------------------------------- no-show: Phase 5 (no history, full evaluation)
+def _serving_row(booking_id, present, absent, total):
+    return {"booking_id": booking_id, "lead_time_hours": 48, "start_hour": 19, "dow": 3, "prepaid": True, "payment_method": "Wallet",
+            "amount": 2500, "prior_present": present, "prior_absent": absent, "prior_cancelled": 0, "prior_total": total}
+
+
+def test_no_history_is_unknown_not_risky():
+    model = noshow.fit(synthetic.noshow_rows(600, seed=3))
+    out = noshow.predict(model, pd.DataFrame([_serving_row("1", 0, 0, 0), _serving_row("2", 0, 0, 2), _serving_row("3", 6, 0, 6), _serving_row("4", 1, 5, 6)]))
+    by = {o["booking_id"]: o for o in out}
+    for new in ("1", "2"):  # nothing marked yet (even with cancelled/unmarked bookings): no estimate, no action
+        assert by[new]["level"] == "Unknown" and by[new]["probability"] is None
+        assert by[new]["send_reminder"] is False and by[new]["alert_owner"] is False
+    assert by["3"]["probability"] < by["4"]["probability"]  # a reliable record vs repeated no-shows
+    assert {"missed earlier sessions", "lower reliability so far"} & set(by["4"]["reasons"])
+    assert all("first booking" not in r for o in out for r in o["reasons"])
+
+
+def test_experiment_refuses_to_judge_too_little_data():
+    small = synthetic.noshow_rows(120, seed=4)
+    r = noshow.experiment(small, "real")
+    assert r["status"] == "insufficient_data" and r["target_met"] is False and "needs at least" in r["reason"]
+    assert noshow.experiment(small.iloc[0:0], "real")["status"] == "insufficient_data"
+
+
+def test_experiment_selects_on_validation_and_reports_test_once():
+    data = synthetic.noshow_rows(3000, seed=11)
+    r = noshow.experiment(data, "synthetic")
+    again = noshow.experiment(data, "synthetic")
+    assert r == again  # reproducible
+    assert r["status"] == "evaluated" and r["split"] == {"train": 1800, "validation": 600, "test": 600, "order": "by session time"}
+    t = r["test"]
+    for key in ("accuracy", "majority_baseline_accuracy", "precision_no_show", "recall_no_show", "f1_no_show", "roc_auc", "confusion_matrix", "class_distribution"):
+        assert key in t
+    cm = t["confusion_matrix"]
+    assert cm["tn"] + cm["fp"] + cm["fn"] + cm["tp"] == 600
+    assert r["chosen"] in {c["model"] for c in r["candidates"]}
+    assert r["target_met"] is False  # synthetic rows can never satisfy the real-data target
+    assert 0.05 <= t["threshold"] <= 0.95
+
+
+def test_metrics_compare_with_predicting_everyone_shows_up():
+    y = np.array([0] * 90 + [1] * 10)
+    m = noshow.classification_metrics(y, np.zeros(100), 0.5)
+    assert m["accuracy"] == 0.9 and m["majority_baseline_accuracy"] == 0.9 and m["recall_no_show"] == 0.0

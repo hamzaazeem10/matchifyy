@@ -116,10 +116,13 @@ export interface InjuryRisk {
 
 export interface NoShowScore {
   bookingId: string;
-  probability: number;
-  level: 'Low' | 'Medium' | 'High';
+  /** null when the player has no attendance record yet (level "Unknown"): no estimate rather than a guess. */
+  probability: number | null;
+  level: 'Low' | 'Medium' | 'High' | 'Unknown';
   reasons: string[];
   source: AiSource;
+  /** The player has said they're coming ("I'm coming"). */
+  confirmed?: boolean;
 }
 
 export interface DemandForecast {
