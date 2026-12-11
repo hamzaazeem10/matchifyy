@@ -33,8 +33,11 @@ with simpler rules, so the site keeps working.
      matchify-backend/  matchify-web/  matchify-ai/
    ```
    `.gitignore` keeps `.env` files out. Check with `git status` that no `.env` is listed before the first commit.
-3. **Database migrations.** Deploys run them automatically (`node dist/cli/migrate.js`); they only apply files not yet
-   applied and never delete data. To run them by hand from your machine: `npm run migrate` in `matchify-backend`.
+3. **Database migrations.** Every deploy runs the migration runner (`node dist/cli/migrate.js`). It applies only files
+   not yet applied and never deletes data, but in production it **stops until you confirm a backup** by setting
+   `MIGRATE_CONFIRM` to the newest pending file (see "Database migrations" in section 3). A brand-new, empty database
+   first needs the baseline schema: see section 2c. `npm run migrate -- --status` shows what's pending without
+   changing anything.
 4. **Read-only user for the AI service.** In the Supabase SQL editor, open `matchify-ai/readonly_user.sql`, replace
    the password, run it. The AI service connects as `matchify_ai.<project-ref>` through the Session pooler.
 5. **Email.** Any SMTP provider works (Brevo, SendGrid, Mailgun, Amazon SES; Gmail with an app password for testing).
@@ -76,6 +79,95 @@ docker compose up -d
 
 Caddy gets and renews the HTTPS certificate on its own. Update: `git pull && docker compose build && docker compose
 run --rm migrate && docker compose up -d`. Logs: `docker compose logs -f api` (or `web`, `ai`).
+
+## 2c. Staging on Render (a separate copy, before production)
+
+Staging is a full copy of Matchify on its **own** database, for testing before production. Never point a staging
+service at the production Supabase project, and don't copy production data into it (it holds real people's details).
+
+**Why not the same Blueprint:** `render.yaml` uses fixed service names (`matchify`, `matchify-ai`), so a staging copy
+from it would clash with production later. Create the two staging services by hand instead and keep `render.yaml`
+for production. Staging needs paid instances too: the private AI service, its disk and the pre-deploy step aren't
+available on free ones.
+
+### Staging database (Supabase)
+
+1. Create a **new Supabase project** (e.g. `matchify-staging`) in Southeast Asia (Singapore), with its own strong
+   database password (never the production one).
+2. **Load the baseline schema first.** The migrations change tables that only the baseline creates, so on an empty
+   database they fail without it. In the staging project's SQL Editor run
+   `matchify-backend/db/baseline/000_supabase_schema_snapshot.sql` (or `psql "<staging URI>" -f` that file).
+3. Connection string: Connect → **Session pooler** (port 5432). Not the Transaction pooler (the API keeps a listening
+   connection for live notifications, which needs session mode) and not the direct connection (IPv6 only; Render
+   connects over IPv4). This, with the staging password, is `DATABASE_URL`.
+4. After the first deploy has applied the migrations, create the AI service's read-only user: edit the password in
+   `matchify-ai/readonly_user.sql` (don't commit it) and run it in the staging SQL Editor. The AI service then uses
+   `matchify_ai.<staging-project-ref>` through the Session pooler as `AI_DATABASE_URL`.
+
+### Staging services (Render dashboard)
+
+1. **AI service first:** New → **Private Service** → this repository, branch `main` (or a `staging` branch if
+   staging shouldn't follow every push).
+   - Name `matchify-ai-staging`, region Singapore, runtime Python, root directory `matchify-ai`.
+   - Build `pip install -r requirements.txt`; start `uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1`.
+   - Disk: name `models`, mount path `/data/models`, 1 GB.
+   - Environment: `PYTHON_VERSION=3.13.5`, `MATCHIFY_MODEL_DIR=/data/models`, `AI_DATABASE_SSL=true`,
+     `AI_API_KEY` (a long random value, 24+ characters), and `AI_DATABASE_URL` once the read-only user exists.
+2. **Website and API:** New → **Web Service** → same repository and branch.
+   - Name `matchify-staging`, region Singapore, runtime Node, root directory empty.
+   - Build: `cd matchify-web && npm ci --include=dev --no-audit --no-fund && npm run build && cd ../matchify-backend && npm ci --include=dev --no-audit --no-fund && npm run build`
+   - Pre-deploy: `cd matchify-backend && node dist/cli/migrate.js`
+   - Start: `cd matchify-backend && node dist/server.js`; health check path `/api/health`.
+   - Environment (see section 4 for each):
+
+     | Setting | Staging value |
+     | --- | --- |
+     | `NODE_ENV` | `production` (staging runs exactly like production) |
+     | `NODE_VERSION` | `22` |
+     | `WEB_DIST` | `../matchify-web/dist` |
+     | `TRUST_PROXY` | `1` |
+     | `VITE_LIVE_MODULES` | `auth,venues,bookings,people,community,reports,pricing,staff,ai` |
+     | `APP_URL` | the staging address Render shows, `https://….onrender.com` |
+     | `DATABASE_URL`, `DATABASE_SSL` | staging Session pooler URI; `true` |
+     | `JWT_SECRET` | Render's "Generate" (its own value, not production's) |
+     | `WALLET_DEMO_MONEY` | `on`, so testers can top up demo money (labelled "Demo money") |
+     | `MAIL_MODE` | `log` until SMTP is ready (emails appear in the Render log), then `smtp` with `SMTP_*`, `MAIL_FROM` |
+     | `AI_SERVICE_URL` | the AI service's internal `host:port` from its Render page |
+     | `AI_API_KEY` | the **same** value as on the AI service |
+     | `AI_JOBS` | `on` |
+     | `AI_PROVIDER` | `none`, or `groq` / `gemini` with a key |
+     | `MIGRATE_CONFIRM` | `016_auth_hardening.sql` for the first deploy only (the newest file in `db/migrations`); delete it after that deploy succeeds |
+
+   The site and the API share one address, so `CORS_ORIGINS` isn't needed. Decide whether pushes should redeploy
+   staging automatically (Settings → Auto-Deploy).
+
+### First staging deploy, in order
+
+1. Create the staging Supabase project and load the baseline (above).
+2. Create the AI service and wait until it's live (it trains its first models on synthetic data in seconds).
+3. Create the web service with `MIGRATE_CONFIRM` set and deploy. The deploy log lists migrations 001 to the newest as
+   `running … done`, then the health check passes.
+4. **Delete `MIGRATE_CONFIRM` once that first migration succeeded.** It's a one-time setting: leave it unset
+   afterwards, and set it again only for the next migration, after taking a new backup (an old value never
+   confirms a newer migration).
+5. Run `readonly_user.sql` on staging, set `AI_DATABASE_URL` on the AI service and redeploy it.
+6. In the web service's Shell: `cd matchify-backend && node dist/cli/create-admin.js --email <you> --name "<name>"`.
+7. With SMTP set up, in the same Shell: `cd matchify-backend && npm run mail:test:prod -- --to <you>`.
+
+### Staging smoke test
+
+- `https://<staging>/api/health` returns `{"status":"ok"}`; the log has no configuration errors, and shows
+  `[mail] SMTP ready` (or log mode).
+- Admin signs in; Admin → AI shows the AI service connected.
+- Register a player with a Gmail address (an unapproved domain is refused); the verification email arrives (or is in
+  the log) and the reminder banner clears after confirming.
+- An owner adds a facility, a court and slots; the admin approves; a player books; the owner confirms; a bank
+  transfer can be approved.
+- Wallet shows "Demo money"; a top-up, a wallet payment and its refund all work.
+- Signed in on two tabs, both stay signed in after the access token refreshes; sign-out ends the session; password
+  reset works.
+- Matches (save balanced teams), tournaments, reviews, notifications and the assistant work; admin analytics and
+  reports load.
 
 ## 3. After the first deploy
 
