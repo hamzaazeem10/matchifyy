@@ -1,8 +1,9 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { authOf, requireAuth, requireRole } from '../auth/middleware.js';
 import { pool, withTransaction, type Queryable } from '../db.js';
-import { conflict, forbidden, HttpError, notFound } from '../errors.js';
+import { badRequest, conflict, forbidden, HttpError, notFound } from '../errors.js';
+import { balanceTeams, describeSplit, pairKey, rate, type BalancePlayer, type PairHistory } from './teamBalance.js';
 import { parseId } from '../venues/access.js';
 import { describe } from '../bookings/actions.js';
 import { loadMatchRow, matchDetail } from '../matches/view.js';
@@ -302,4 +303,149 @@ matchInvitationsRouter.delete('/invitations/:invitationId', async (req, res) => 
   if (inv.status !== 'pending') throw new HttpError(409, `This invitation was already ${inv.status}.`);
   await pool.query(`UPDATE match_invitations SET status = 'cancelled', responded_at = now() WHERE invitation_id = $1 AND status = 'pending'`, [invitationId]);
   res.json(await matchDetail(inv.match_id, me));
+});
+
+// ------------------------------------------------------------------ team balancing (Phase 7)
+/** The match's confirmed players with what balancing may use: their level for this sport and peer ratings. */
+async function balancePlayers(matchId: string, db: Queryable = pool): Promise<BalancePlayer[]> {
+  const { rows } = await db.query<{ user_id: string; name: string; skill: string | null; reviews: number; avg: string | null }>(
+    `SELECT u.user_id::text, concat_ws(' ', u.first_name, u.last_name) AS name,
+            (SELECT ps.skill_level FROM player_sports ps
+               JOIN courts c ON c.sport_id = ps.sport_id JOIN slots s ON s.court_id = c.court_id JOIN bookings b ON b.slot_id = s.slot_id
+              WHERE b.booking_id = m.booking_id AND ps.user_id = u.user_id) AS skill,
+            (SELECT count(*)::int FROM player_reviews pr WHERE pr.reviewed_user_id = u.user_id) AS reviews,
+            (SELECT avg(pr.rating) FROM player_reviews pr WHERE pr.reviewed_user_id = u.user_id) AS avg
+       FROM match_players mp JOIN matches m ON m.match_id = mp.match_id JOIN users u ON u.user_id = mp.user_id
+      WHERE mp.match_id = $1 AND mp.player_status = 'Active'`,
+    [matchId],
+  );
+  return rows.map((r) => ({ userId: r.user_id, name: r.name, skillLevel: r.skill, reviews: r.reviews, averageRating: r.avg === null ? null : Number(r.avg) }));
+}
+
+/**
+ * Which of these players were on the same team in earlier saved matches (not this one, not cancelled), and how often.
+ * Only players who were in the team when it was saved count (someone who rejoined later wasn't placed by it).
+ */
+async function pairHistory(matchId: string, userIds: string[], db: Queryable = pool): Promise<PairHistory> {
+  if (userIds.length < 2) return new Map();
+  const { rows } = await db.query<{ a: string; b: string; n: number }>(
+    `SELECT x.user_id::text AS a, y.user_id::text AS b, count(*)::int AS n
+       FROM match_players x
+       JOIN match_players y ON y.match_id = x.match_id AND y.team_side = x.team_side AND y.user_id > x.user_id
+       JOIN matches mt ON mt.match_id = x.match_id
+      WHERE x.user_id = ANY($2::bigint[]) AND y.user_id = ANY($2::bigint[]) AND mt.match_id <> $1
+        AND mt.teams_saved_at IS NOT NULL AND mt.match_status <> 'Cancelled' AND x.team_side IS NOT NULL
+        AND x.player_status = 'Active' AND y.player_status = 'Active'
+        AND x.joined_at <= mt.teams_saved_at AND y.joined_at <= mt.teams_saved_at
+      GROUP BY 1, 2`,
+    [matchId, userIds],
+  );
+  return new Map(rows.map((r) => [pairKey(r.a, r.b), r.n]));
+}
+
+async function organizerMatch(req: Request) {
+  const auth = authOf(req);
+  const id = parseId(req.params.id as string, 'Match');
+  const m = await loadMatchRow(id, auth.userId);
+  if (m.relation !== 'organizer' && auth.role !== 'admin') throw forbidden('Only the organizer can arrange teams.');
+  if (m.lifecycle !== 'scheduled') throw conflict('Teams can only be arranged before the match.');
+  return id;
+}
+
+/** GET /matches/:id/teams/suggestion — the most even split of the players who are in right now. */
+matchInvitationsRouter.get('/:id/teams/suggestion', async (req, res) => {
+  const id = await organizerMatch(req);
+  const players = await balancePlayers(id);
+  if (players.length < 2) throw conflict('At least 2 players need to be in the match to make teams.');
+  const history = await pairHistory(id, players.map((p) => p.userId));
+  res.json({ players: players.length, balance: balanceTeams(players, history) });
+});
+
+/** The exact current players, each once, sizes at most one apart; else the request is refused. */
+function checkArrangement(players: BalancePlayer[], teamA: string[], teamB: string[]) {
+  const inMatch = new Set(players.map((p) => p.userId));
+  const chosen = [...teamA, ...teamB];
+  if (new Set(chosen).size !== chosen.length) throw badRequest('A player can only be on one team, once.');
+  if (chosen.length !== inMatch.size || chosen.some((u) => !inMatch.has(u))) {
+    throw conflict('The players in this match have changed. Generate the teams again.');
+  }
+  if (Math.abs(teamA.length - teamB.length) > 1) throw badRequest('The teams can differ by one player at most.');
+}
+
+const arrangement = z.object({
+  teamA: z.array(z.union([z.string(), z.number()]).transform(String)).min(1).max(100),
+  teamB: z.array(z.union([z.string(), z.number()]).transform(String)).min(1).max(100),
+});
+
+/**
+ * POST /matches/:id/teams/evaluate — how even a hand-arranged split is (after the organizer swaps players). It must
+ * use exactly the players in the match now, each once, with team sizes at most one apart.
+ */
+matchInvitationsRouter.post('/:id/teams/evaluate', async (req, res) => {
+  const id = await organizerMatch(req);
+  const { teamA, teamB } = arrangement.parse(req.body);
+  const players = await balancePlayers(id);
+  checkArrangement(players, teamA, teamB);
+  const rated = new Map(rate(players).map((p) => [p.userId, p]));
+  const history = await pairHistory(id, players.map((p) => p.userId));
+  res.json({ players: players.length, balance: describeSplit(teamA.map((u) => rated.get(u)!), teamB.map((u) => rated.get(u)!), 'arranged by the organizer', history) });
+});
+
+/**
+ * PUT /matches/:id/teams — the organizer confirms the teams. In one transaction with the match locked, the arrangement
+ * is checked against the players in the match at that moment (a join or leave in between fails the save), then each
+ * player is told which team they're on. Saving again replaces the teams; nothing else ever changes them.
+ */
+matchInvitationsRouter.put('/:id/teams', async (req, res) => {
+  const auth = authOf(req);
+  const id = parseId(req.params.id, 'Match');
+  const { teamA, teamB } = arrangement.parse(req.body);
+  await withTransaction(async (db) => {
+    await db.query('SELECT 1 FROM matches WHERE match_id = $1 FOR UPDATE', [id]);
+    const m = await loadMatchRow(id, auth.userId, db);
+    if (m.relation !== 'organizer' && auth.role !== 'admin') throw forbidden('Only the organizer can save teams.');
+    if (m.lifecycle !== 'scheduled') throw conflict('Teams can only be saved before the match.');
+    checkArrangement(await balancePlayers(id, db), teamA, teamB);
+    await db.query(
+      `UPDATE match_players SET team_side = CASE WHEN user_id = ANY($2::bigint[]) THEN 1 ELSE 2 END
+        WHERE match_id = $1 AND player_status = 'Active'`,
+      [id, teamA],
+    );
+    await db.query('UPDATE matches SET teams_saved_at = now(), teams_saved_by = $2 WHERE match_id = $1', [id, auth.userId]);
+    for (const [side, list] of [['A', teamA], ['B', teamB]] as const) {
+      for (const u of list) {
+        if (u === m.creator_id) continue;
+        await notifyMatch(db, u, 'match', 'Teams are set', `${m.title}: you’re on Team ${side}.`, id);
+      }
+    }
+  });
+  await logEvent('team_balance', 'accepted');
+  res.json(await savedTeams(id));
+});
+
+/** The saved teams, by name, for anyone in the match (and admins); players who joined since are listed apart. */
+async function savedTeams(matchId: string, db: Queryable = pool) {
+  const { rows: m } = await db.query<{ saved_at: Date | null }>('SELECT teams_saved_at AS saved_at FROM matches WHERE match_id = $1', [matchId]);
+  const savedAt = m[0]?.saved_at ?? null;
+  if (!savedAt) return { savedAt: null, teams: null, unassigned: [] as { userId: string; name: string }[], outOfDate: false };
+  const { rows } = await db.query<{ user_id: string; name: string; side: number | null }>(
+    `SELECT mp.user_id::text, concat_ws(' ', u.first_name, u.last_name) AS name,
+            CASE WHEN mp.joined_at <= mt.teams_saved_at THEN mp.team_side END AS side
+       FROM match_players mp JOIN users u ON u.user_id = mp.user_id JOIN matches mt ON mt.match_id = mp.match_id
+      WHERE mp.match_id = $1 AND mp.player_status = 'Active'
+      ORDER BY u.first_name, u.last_name, mp.user_id`,
+    [matchId],
+  );
+  const pick = (side: number | null) => rows.filter((r) => r.side === side).map((r) => ({ userId: r.user_id, name: r.name }));
+  const unassigned = pick(null);
+  return { savedAt: savedAt.toISOString(), teams: [{ name: 'Team A', players: pick(1) }, { name: 'Team B', players: pick(2) }], unassigned, outOfDate: unassigned.length > 0 };
+}
+
+/** GET /matches/:id/teams — saved teams for the organizer, the players in the match, or an admin. */
+matchInvitationsRouter.get('/:id/teams', async (req, res) => {
+  const auth = authOf(req);
+  const id = parseId(req.params.id, 'Match');
+  const m = await loadMatchRow(id, auth.userId);
+  if (m.relation !== 'organizer' && m.relation !== 'player' && auth.role !== 'admin') throw forbidden('Only the players in this match can see its teams.');
+  res.json(await savedTeams(id));
 });

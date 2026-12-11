@@ -125,6 +125,36 @@ export interface NoShowScore {
   confirmed?: boolean;
 }
 
+// ---------------------------------------------------------------- team balancing (Phase 7)
+export interface BalancedPlayer {
+  userId: string;
+  name: string;
+  skillLevel: string | null;
+  strength: number;
+  unknown: boolean;
+  basis: string;
+}
+
+export interface TeamBalance {
+  teams: [{ players: BalancedPlayer[]; strength: number; average: number; unknownPlayers: number }, { players: BalancedPlayer[]; strength: number; average: number; unknownPlayers: number }];
+  difference: number;
+  evenness: number;
+  verdict: 'Very even' | 'Even' | 'Uneven';
+  sizes: [number, number];
+  method: string;
+  repeatedPairs?: number;
+  explanation: string[];
+}
+
+/** GET /matches/:id/teams: the organizer's confirmed teams, by name. */
+export interface SavedTeams {
+  savedAt: string | null;
+  teams: { name: string; players: { userId: string; name: string }[] }[] | null;
+  /** Players who joined after the teams were saved. */
+  unassigned: { userId: string; name: string }[];
+  outOfDate: boolean;
+}
+
 export interface DemandWindow {
   dow: number;
   hour: number;

@@ -9,6 +9,8 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { AttendancePanel, JoinRequestsPanel, PlayersList } from '@/components/matches/MatchDetailParts';
 import { InvitationAnswer, SuggestedPlayersPanel } from '@/components/ai/MatchInvites';
+import { TeamBalancer } from '@/components/ai/TeamBalancer';
+import { SavedTeamsCard } from '@/components/ai/SavedTeams';
 import { PlayersProgress, SkillBadge } from '@/components/matches/MatchBits';
 import { matchStatusText } from '@/utils/matchStatus';
 import { useAuth } from '@/hooks/useAuth';
@@ -31,6 +33,7 @@ export function MatchDetailPage() {
   const { id = '' } = useParams();
   const { user } = useAuth();
   const toast = useToast();
+  const [teamsVersion, setTeamsVersion] = useState(0);
   const [state, setState] = useState<State | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [acting, setActing] = useState(false);
@@ -161,6 +164,8 @@ export function MatchDetailPage() {
           {m.relation === 'organizer' && live && (m.spotsLeft > 0 || (m.invitations?.length ?? 0) > 0) && (
             <SuggestedPlayersPanel match={m} onChanged={(match) => setState({ id, status: 'ready', match })} />
           )}
+          {(m.relation === 'organizer' || m.relation === 'player') && live && <SavedTeamsCard matchId={m.id} refreshKey={`${m.playersCount}:${teamsVersion}`} />}
+          {m.relation === 'organizer' && live && m.lifecycle === 'scheduled' && m.playersCount >= 2 && <TeamBalancer match={m} onSaved={() => setTeamsVersion((v) => v + 1)} />}
         </div>
 
         <aside aria-label="Match actions" className="flex flex-col gap-6">

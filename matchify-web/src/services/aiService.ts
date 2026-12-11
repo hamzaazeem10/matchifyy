@@ -11,6 +11,8 @@ import type {
   GuestReply,
   DemandForecast,
   DemandInsights,
+  TeamBalance,
+  SavedTeams,
   FacilityRecommendation,
   RecommendationArea,
   RecommendationQuery,
@@ -223,6 +225,30 @@ export const aiService = {
       return mockDelay(undefined, 150);
     }
     await api.post(`/ai/bookings/${bookingId}/attendance-confirmation`, {});
+  },
+
+  /** The most even split of a match's current players (organizer only). */
+  async teamSuggestion(matchId: string): Promise<{ players: number; balance: TeamBalance }> {
+    if (!live()) throw new ApiRequestError('Team balancing needs the live backend.', 400);
+    return api.get(`/matches/${matchId}/teams/suggestion`);
+  },
+
+  /** How even a hand-arranged split is; fails if the match's players changed meanwhile. */
+  async evaluateTeams(matchId: string, teamA: string[], teamB: string[]): Promise<{ players: number; balance: TeamBalance }> {
+    if (!live()) throw new ApiRequestError('Team balancing needs the live backend.', 400);
+    return api.post(`/matches/${matchId}/teams/evaluate`, { teamA, teamB });
+  },
+
+  /** The organizer confirms the teams; every player is told theirs. */
+  async saveTeams(matchId: string, teamA: string[], teamB: string[]): Promise<SavedTeams> {
+    if (!live()) throw new ApiRequestError('Saving teams needs the live backend.', 400);
+    return api.put(`/matches/${matchId}/teams`, { teamA, teamB });
+  },
+
+  /** Saved teams for anyone in the match. */
+  async matchTeams(matchId: string): Promise<SavedTeams> {
+    if (!live()) return mockDelay({ savedAt: null, teams: null, unassigned: [], outOfDate: false }, 100);
+    return api.get(`/matches/${matchId}/teams`);
   },
 
   /** One venue's demand insights from its own past slots. Demo mode has no history, and says so. */
