@@ -26,6 +26,7 @@ import { findFacilities, searchQuery, type Summary } from '../venues/discovery.j
 import { areaById } from './areas.js';
 import { aiCall } from './client.js';
 import { habitsOf, km, type Habits } from './suggestions.js';
+import { liveBooking } from '../bookings/eligibility.js';
 
 // ------------------------------------------------------------------ input
 export const TIMES = { morning: [6, 12], afternoon: [12, 17], evening: [17, 21], night: [21, 24] } as const;
@@ -298,12 +299,12 @@ async function signalsFor(
       ? db.query<{ ground_id: string; n: number }>(
           `WITH peers AS (
              SELECT DISTINCT b.user_id FROM bookings b JOIN slots s ON s.slot_id = b.slot_id JOIN courts c ON c.court_id = s.court_id
-              WHERE c.ground_id = ANY($2::bigint[]) AND b.user_id <> $1 AND b.booking_status NOT IN ('Cancelled', 'Rejected')
+              WHERE c.ground_id = ANY($2::bigint[]) AND b.user_id <> $1 AND ${liveBooking('b')}
                 AND s.slot_date >= app_now()::date - 365)
            SELECT c.ground_id::text AS ground_id, count(DISTINCT b.user_id)::int AS n
              FROM bookings b JOIN slots s ON s.slot_id = b.slot_id JOIN courts c ON c.court_id = s.court_id
             WHERE b.user_id IN (SELECT user_id FROM peers) AND c.ground_id = ANY($3::bigint[]) AND NOT (c.ground_id = ANY($2::bigint[]))
-              AND b.booking_status NOT IN ('Cancelled', 'Rejected') AND s.slot_date >= app_now()::date - 365
+              AND ${liveBooking('b')} AND s.slot_date >= app_now()::date - 365
             GROUP BY c.ground_id`,
           [userId, playedIds, ids],
         )

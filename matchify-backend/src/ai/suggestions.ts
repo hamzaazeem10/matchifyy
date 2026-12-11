@@ -2,6 +2,7 @@ import { BOOKING_ELIGIBLE_SQL, ELIGIBLE_FROM } from '../bookings/eligibility.js'
 import { pool, type Queryable } from '../db.js';
 import { hhmm } from '../venues/access.js';
 import { sportSlug } from '../sports.js';
+import { liveBooking } from '../bookings/eligibility.js';
 
 /*
  * Slot suggestions (proposal 6.14):
@@ -112,7 +113,7 @@ export async function habitsOf(userId: string, db: Queryable = pool): Promise<Ha
        JOIN courts c ON c.court_id = s.court_id
        JOIN grounds g ON g.ground_id = c.ground_id
        JOIN sports sp ON sp.sport_id = c.sport_id
-      WHERE b.booking_status NOT IN ('Cancelled', 'Rejected')
+      WHERE ${liveBooking('b')}
         AND s.slot_date BETWEEN app_now()::date - 120 AND app_now()::date + 14
         AND (b.user_id = $1 OR EXISTS (SELECT 1 FROM matches m JOIN match_players mp ON mp.match_id = m.match_id
                                         WHERE m.booking_id = b.booking_id AND mp.user_id = $1 AND mp.player_status = 'Active' AND m.match_status <> 'Cancelled'))
@@ -159,7 +160,7 @@ export async function personalSuggestions(userId: string, origin: { lat: number;
     `${OPEN_SLOTS}
        AND s.slot_date <= app_now()::date + 7
        AND NOT EXISTS (SELECT 1 FROM bookings b2 JOIN slots s2 ON s2.slot_id = b2.slot_id
-                        WHERE b2.user_id = $1 AND b2.booking_status NOT IN ('Cancelled', 'Rejected')
+                        WHERE b2.user_id = $1 AND ${liveBooking('b2')}
                           AND s2.slot_date = s.slot_date AND s2.start_time < s.end_time AND s.start_time < s2.end_time)
      ORDER BY s.slot_date, s.start_time
      LIMIT 2000`,

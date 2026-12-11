@@ -1,5 +1,6 @@
 import { pool, type Queryable } from '../db.js';
 import { aiAvailable, aiCall } from './client.js';
+import { liveBooking } from '../bookings/eligibility.js';
 
 /*
  * No-show risk and demand forecasts, from the AI service, with rule-based stand-ins when it's unavailable.
@@ -110,7 +111,7 @@ interface AiFacility {
 async function historyForecast(groundIds: string[], days: number, db: Queryable): Promise<DemandForecast[]> {
   const { rows: heat } = await db.query<{ ground_id: string; dow: number; hour: number; score: number }>(
     `SELECT c.ground_id, extract(isodow FROM s.slot_date)::int AS dow, extract(hour FROM s.start_time)::int AS hour,
-            avg((EXISTS (SELECT 1 FROM bookings b WHERE b.slot_id = s.slot_id AND b.booking_status NOT IN ('Cancelled', 'Rejected')))::int)::float AS score
+            avg((EXISTS (SELECT 1 FROM bookings b WHERE b.slot_id = s.slot_id AND ${liveBooking('b')}))::int)::float AS score
        FROM slots s JOIN courts c ON c.court_id = s.court_id
       WHERE c.ground_id = ANY($1::bigint[]) AND s.slot_date BETWEEN app_now()::date - 56 AND app_now()::date - 1 AND s.status <> 'Blocked'
       GROUP BY 1, 2, 3`,
@@ -126,7 +127,7 @@ async function historyForecast(groundIds: string[], days: number, db: Queryable)
   );
   const { rows: typical } = await db.query<{ ground_id: string; per_day: number }>(
     `SELECT c.ground_id, count(*)::float / 56 AS per_day FROM bookings b JOIN slots s ON s.slot_id = b.slot_id JOIN courts c ON c.court_id = s.court_id
-      WHERE c.ground_id = ANY($1::bigint[]) AND b.booking_status NOT IN ('Cancelled', 'Rejected') AND s.slot_date BETWEEN app_now()::date - 56 AND app_now()::date - 1
+      WHERE c.ground_id = ANY($1::bigint[]) AND ${liveBooking('b')} AND s.slot_date BETWEEN app_now()::date - 56 AND app_now()::date - 1
       GROUP BY 1`,
     [groundIds],
   );

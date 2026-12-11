@@ -56,10 +56,24 @@ def _live(name: str):
 
 
 # ---------------------------------------------------------------- no-show
+def _skip(name: str, version: str, reason: str, real_rows: int) -> dict:
+    """Synthetic training is off and real data is still too thin: no model, recorded as an attempt with its reason."""
+    need = config.MIN_REAL_ROWS[name]
+    meta = {
+        "version": version, "reason": reason, "promoted": False,
+        "decision": f"not trained: synthetic training is off and there are {real_rows} real rows (needs {need})",
+        "data": {"real_rows": real_rows, "synthetic_rows": 0, "real_share": 1.0},
+    }
+    log.info("%s: %s", name, meta["decision"])
+    return meta
+
+
 def train_noshow(reason: str) -> dict:
     version = registry.new_version()
     real = _real(queries.NOSHOW_TRAINING)
-    syn = synthetic.noshow_rows()
+    if not config.SYNTHETIC_TRAINING and len(real) < config.MIN_REAL_ROWS["noshow"]:
+        return _skip("noshow", version, reason, len(real))
+    syn = synthetic.noshow_rows() if config.SYNTHETIC_TRAINING else synthetic.noshow_rows().iloc[0:0]
     train_real, test_real = noshow.split_by_time(real) if len(real) else (real, None)
     data, weights, share = blend.combine(train_real, syn, config.REAL_DATA_TARGET["noshow"])
     candidate = noshow.fit(data, weights)
@@ -106,7 +120,9 @@ def train_demand(reason: str) -> dict:
     version = registry.new_version()
     raw = _real(queries.DEMAND_TRAINING, {"days": 180})
     real = demand.prepare(raw) if len(raw) else pd.DataFrame(columns=["ground_key", "sport", "dow", "hour", "hours", "price_ratio", "booked", "slot_date"])
-    syn = synthetic.demand_rows()
+    if not config.SYNTHETIC_TRAINING and len(real) < config.MIN_REAL_ROWS["demand"]:
+        return _skip("demand", version, reason, len(real))
+    syn = synthetic.demand_rows() if config.SYNTHETIC_TRAINING else synthetic.demand_rows().iloc[0:0]
     train_real, test_real = demand.split_by_time(real) if len(real) else (real, None)
     cols = ["ground_key", "sport", "dow", "hour", "hours", "price_ratio", "booked"]
     data, weights, share = blend.combine(train_real[cols], syn[cols], config.REAL_DATA_TARGET["demand"])

@@ -125,13 +125,21 @@ export function Facilities() {
   async function handleToggleClose(facility: FacilityWithDetails) {
     const nextStatus: GroundStatus =
       facility.status === 'temporarily_closed' ? 'active' : 'temporarily_closed';
-    const updated = await groundService.setStatus(facility.id, nextStatus);
-    setFacilities((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+    try {
+      const updated = await groundService.setStatus(facility.id, nextStatus);
+      setFacilities((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+    } catch (err) {
+      toast({ title: 'Couldn’t change the facility', description: err instanceof Error ? err.message : 'Please try again.', tone: 'error' });
+    }
   }
 
   async function handleDelete(facility: FacilityWithDetails) {
-    await groundService.remove(facility.id);
-    setFacilities((prev) => prev.filter((f) => f.id !== facility.id));
+    try {
+      await groundService.remove(facility.id);
+      setFacilities((prev) => prev.filter((f) => f.id !== facility.id));
+    } catch (err) {
+      toast({ title: 'Couldn’t delete the facility', description: err instanceof Error ? err.message : 'Please try again.', tone: 'error' });
+    }
   }
 
   return (

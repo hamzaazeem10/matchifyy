@@ -5,31 +5,32 @@ import { stopListening } from './notifications/live.js';
 import { config } from './config.js';
 import { pool } from './db.js';
 import { mailer } from './mail.js';
+import { log } from './logger.js';
 
 async function main() {
   const { rows } = await pool.query<{ timezone: string }>('SHOW timezone');
   if (rows[0]?.timezone && !/^(UTC|Etc\/UTC|GMT)$/i.test(rows[0].timezone)) {
-    console.warn(`[db] Database timezone is ${rows[0].timezone}; Matchify expects UTC (Supabase's default).`);
+    log.warn(`[db] Database timezone is ${rows[0].timezone}; Matchify expects UTC (Supabase's default).`);
   }
 
   if (config.isProduction && config.MAIL_MODE === 'log') {
-    console.warn('[mail] MAIL_MODE=log in production: password-reset and invitation links go to the server log, not to users. Set MAIL_MODE=smtp.');
+    log.warn('[mail] MAIL_MODE=log in production: password-reset and invitation links go to the server log, not to users. Set MAIL_MODE=smtp.');
   }
   if (config.MAIL_MODE === 'smtp') {
     // At start-up, not on first use: a wrong password or host shows in the deploy log straight away.
     mailer
       .verify()
-      .then(() => console.info(`[mail] SMTP ready (${config.SMTP_HOST}:${config.SMTP_PORT}).`))
-      .catch((error: Error) => console.error(`[mail] SMTP check FAILED (${config.SMTP_HOST}:${config.SMTP_PORT}): ${error.message}. Password-reset and verification emails will not arrive.`));
+      .then(() => log.info(`[mail] SMTP ready (${config.SMTP_HOST}:${config.SMTP_PORT}).`))
+      .catch((error: Error) => log.error(`[mail] SMTP check FAILED (${config.SMTP_HOST}:${config.SMTP_PORT}): ${error.message}. Password-reset and verification emails will not arrive.`));
   }
-  if (!config.AI_SERVICE_URL) console.info('[ai] AI_SERVICE_URL is not set: AI features use their rule-based answers.');
+  if (!config.AI_SERVICE_URL) log.info('[ai] AI_SERVICE_URL is not set: AI features use their rule-based answers.');
 
   const server = createApp().listen(config.PORT, () => {
-    console.info(`Matchify API listening on http://localhost:${config.PORT}/api`);
+    log.info(`Matchify API listening on http://localhost:${config.PORT}/api`);
   });
 
   // Completes finished sessions (paying owners for wallet bookings) and expires requests nobody confirmed in time.
-  const settle = () => settleDueBookings().catch((error) => console.error('[settle]', error));
+  const settle = () => settleDueBookings().catch((error) => log.error('[settle]', { error }));
   void settle();
   const settler = setInterval(settle, 60_000);
   settler.unref();
@@ -52,6 +53,6 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error('Failed to start:', error);
+  log.error('Failed to start:', { error });
   process.exit(1);
 });

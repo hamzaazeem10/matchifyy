@@ -11,6 +11,8 @@ import { demandFor, OWNER_ALERT_THRESHOLD, REMINDER_THRESHOLD, scoreBookings } f
 import { expireChallenges } from './rivals.js';
 import { habitsOf, personalSuggestions } from './suggestions.js';
 import { suggestionCache } from './routes.js';
+import { log } from '../logger.js';
+import { liveBooking } from '../bookings/eligibility.js';
 
 /*
  * Smart notifications (proposal 6.14) and scheduled retraining. An event-driven part runs when something happens
@@ -63,7 +65,7 @@ export async function onBookingCreated(bookingId: string, userId: string): Promi
       });
     }
   } catch (error) {
-    console.error('[ai] after-booking checks failed', error);
+    log.error('[ai] after-booking checks failed', { error });
   }
 }
 
@@ -71,7 +73,7 @@ export async function onMatchCreated(matchId: string): Promise<void> {
   try {
     await notifyMatchFound(matchId);
   } catch (error) {
-    console.error('[ai] match-found notifications failed', error);
+    log.error('[ai] match-found notifications failed', { error });
   }
 }
 
@@ -152,7 +154,7 @@ export async function noShowSweep(): Promise<{ scored: number; reminders: number
 export async function peakHourSweep(c: Clock): Promise<number> {
   const { rows: players } = await pool.query<{ user_id: string }>(
     `SELECT DISTINCT b.user_id FROM bookings b JOIN slots s ON s.slot_id = b.slot_id JOIN users u ON u.user_id = b.user_id
-      WHERE b.booking_status NOT IN ('Cancelled', 'Rejected') AND s.slot_date >= app_now()::date - 60 AND u.is_active AND NOT coalesce(u.is_simulated, false)
+      WHERE ${liveBooking('b')} AND s.slot_date >= app_now()::date - 60 AND u.is_active AND NOT coalesce(u.is_simulated, false)
       LIMIT 500`,
   );
   let sent = 0;
@@ -163,7 +165,7 @@ export async function peakHourSweep(c: Clock): Promise<number> {
     for (const w of h.windows) {
       const { rows } = await pool.query<{ date: string; booked: number; total: number; mine: boolean; ground_name: string }>(
         `SELECT s.slot_date::text AS date, count(*) FILTER (WHERE s.status = 'Booked')::int AS booked, count(*)::int AS total,
-                bool_or(EXISTS (SELECT 1 FROM bookings b WHERE b.slot_id = s.slot_id AND b.user_id = $1 AND b.booking_status NOT IN ('Cancelled', 'Rejected'))) AS mine,
+                bool_or(EXISTS (SELECT 1 FROM bookings b WHERE b.slot_id = s.slot_id AND b.user_id = $1 AND ${liveBooking('b')})) AS mine,
                 min(g.ground_name) AS ground_name
            FROM slots s JOIN courts c ON c.court_id = s.court_id JOIN grounds g ON g.ground_id = c.ground_id
           WHERE c.ground_id = ANY($2::bigint[]) AND s.status <> 'Blocked'
@@ -194,7 +196,7 @@ export async function peakHourSweep(c: Clock): Promise<number> {
 export async function weeklySlotSuggestions(): Promise<number> {
   const { rows } = await pool.query<{ user_id: string; week: string }>(
     `SELECT DISTINCT b.user_id, to_char(app_now(), 'IYYY-IW') AS week FROM bookings b JOIN slots s ON s.slot_id = b.slot_id JOIN users u ON u.user_id = b.user_id
-      WHERE b.booking_status NOT IN ('Cancelled', 'Rejected') AND s.slot_date >= app_now()::date - 60 AND u.is_active
+      WHERE ${liveBooking('b')} AND s.slot_date >= app_now()::date - 60 AND u.is_active
         AND NOT EXISTS (SELECT 1 FROM bookings b2 JOIN slots s2 ON s2.slot_id = b2.slot_id
                          WHERE b2.user_id = b.user_id AND b2.booking_status IN ('Pending', 'Confirmed') AND s2.slot_date BETWEEN app_now()::date AND app_now()::date + 7)
       LIMIT 500`,
@@ -247,7 +249,31 @@ async function matchFoundSweep(): Promise<void> {
   for (const r of rows) await notifyMatchFound(r.match_id);
 }
 
+/** Only one API instance runs a sweep at a time (others skip that tick); notifications are deduplicated anyway. */
+const SWEEP_LOCK = 4_206_317;
+
 export async function sweep(): Promise<void> {
+  const client = await pool.connect();
+  try {
+    const { rows } = await client.query<{ ok: boolean }>('SELECT pg_try_advisory_lock($1) AS ok', [SWEEP_LOCK]);
+    if (!rows[0]?.ok) return;
+    try {
+      await sweepOnce();
+    } finally {
+      await client.query('SELECT pg_advisory_unlock($1)', [SWEEP_LOCK]);
+    }
+  } finally {
+    client.release();
+  }
+}
+
+/** Claims a once-only run (any instance); false when another instance already did it. */
+async function claimRun(job: string, runKey: string): Promise<boolean> {
+  const { rowCount } = await pool.query('INSERT INTO job_runs (job, run_key) VALUES ($1, $2) ON CONFLICT DO NOTHING', [job, runKey]);
+  return (rowCount ?? 0) > 0;
+}
+
+async function sweepOnce(): Promise<void> {
   const c = await clock();
   await noShowSweep();
   await expireChallenges();
@@ -259,6 +285,7 @@ export async function sweep(): Promise<void> {
     if (c.hour === 18) await demandSurgeSweep(c);
     if (aiConfigured() && c.dow === config.AI_RETRAIN_DAY && c.hour === config.AI_RETRAIN_HOUR && lastRetrainDay !== c.date) {
       lastRetrainDay = c.date;
+      if (!(await claimRun('weekly_retrain', c.date))) return;
       await aiCall('/admin/retrain', { reason: 'weekly' }, { timeoutMs: 10_000 });
     }
   }
@@ -266,7 +293,7 @@ export async function sweep(): Promise<void> {
 
 export function startAiJobs(): void {
   if (config.AI_JOBS !== 'on' || timer) return;
-  const run = () => sweep().catch((error) => console.error('[ai] sweep failed', error));
+  const run = () => sweep().catch((error) => log.error('[ai] sweep failed', { error }));
   setTimeout(run, 15_000).unref();
   timer = setInterval(run, SWEEP_MS);
   timer.unref();

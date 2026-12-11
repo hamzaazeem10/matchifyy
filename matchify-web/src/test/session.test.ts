@@ -25,12 +25,23 @@ describe('session storage', () => {
     expect(localStorage.getItem('matchify_token')).toBeNull();
   });
 
-  it('keeps a refreshed token in the same place as the session', () => {
+  it('keeps a refreshed token in memory only, and the profile where the session is', () => {
     sessionStore.save({ user, token: 'old' }, false);
     sessionStore.replace('new', { ...user, full_name: 'Saad A.' });
-    expect(sessionStorage.getItem('matchify_token')).toBe('new');
     expect(sessionStore.get()).toEqual({ user: { ...user, full_name: 'Saad A.' }, token: 'new' });
     expect(localStorage.getItem('matchify_session')).toBeNull();
+    // The token never reaches Web Storage, where an injected script could read it.
+    expect(sessionStorage.getItem('matchify_token')).toBeNull();
+    expect(sessionStorage.getItem('matchify_session')).not.toContain('new');
+  });
+
+  it('moves a token left in storage by an older version into memory, and drops it once signed out elsewhere', () => {
+    sessionStore.clear(); // nothing in memory from an earlier test
+    localStorage.setItem('matchify_session', JSON.stringify({ user, token: 'legacy' }));
+    expect(sessionStore.getToken()).toBe('legacy');
+    expect(localStorage.getItem('matchify_session')).not.toContain('legacy');
+    localStorage.clear(); // e.g. signed out in another tab
+    expect(sessionStore.getToken()).toBeNull();
   });
 });
 

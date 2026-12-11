@@ -39,12 +39,17 @@ export function Notifications() {
   });
 
   async function handleMarkAll() {
-    await markAllAsRead();
-    toast({ title: 'All notifications marked as read', tone: 'success' });
+    try {
+      await markAllAsRead();
+      toast({ title: 'All notifications marked as read', tone: 'success' });
+    } catch (err) {
+      toast({ title: 'Couldn’t mark them as read', description: err instanceof Error ? err.message : 'Please try again.', tone: 'error' });
+    }
   }
 
   async function handleOpen(id: string, actionPath?: string) {
-    await markAsRead(id);
+    // Opening the linked page matters more than the read mark: go there even if marking fails.
+    await markAsRead(id).catch(() => undefined);
     if (actionPath) navigate(actionPath);
   }
 

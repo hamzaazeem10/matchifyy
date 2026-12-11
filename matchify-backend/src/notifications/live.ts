@@ -2,6 +2,7 @@ import type { Response } from 'express';
 import pg from 'pg';
 import { config } from '../config.js';
 import { sslOptions } from '../db.js';
+import { log } from '../logger.js';
 
 /**
  * Pushes "your notifications changed" to a user's open browser tabs.
@@ -30,7 +31,7 @@ async function connect(): Promise<void> {
     if (msg.channel === CHANNEL && msg.payload) deliver(msg.payload);
   });
   client.on('error', (error) => {
-    console.warn('[live] listener lost its connection:', error.message);
+    log.warn('[live] listener lost its connection:', { error: error.message });
     void client.end().catch(() => undefined);
     if (listener === client) listener = null;
     scheduleReconnect();
@@ -54,7 +55,7 @@ export async function ensureListening(): Promise<void> {
   if (listener) return;
   connecting ??= connect()
     .catch((error: Error) => {
-      console.warn('[live] could not listen for notifications:', error.message);
+      log.warn('[live] could not listen for notifications:', { error: error.message });
       scheduleReconnect();
     })
     .finally(() => {

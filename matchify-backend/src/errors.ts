@@ -1,5 +1,6 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { ZodError } from 'zod';
+import { log } from './logger.js';
 
 /** An error whose message is safe to show to the user. */
 export class HttpError extends Error {
@@ -51,7 +52,7 @@ export const notFoundHandler: RequestHandler = (req, _res, next) => {
   next(notFound(`No endpoint for ${req.method} ${req.path}.`));
 };
 
-export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
+export const errorHandler: ErrorRequestHandler = (error, req, res, _next) => {
   let http: HttpError | null = null;
   if (error instanceof HttpError) http = error;
   else if (error instanceof ZodError) {
@@ -66,8 +67,11 @@ export const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
   else if (error?.type === 'entity.too.large') http = new HttpError(413, 'The request body is too large.');
 
   if (!http) {
-    console.error('[unhandled]', error);
+    log.error('unhandled error', { requestId: req.id, method: req.method, path: req.path, error });
     http = new HttpError(500, 'Something went wrong on our side. Please try again.');
+    // The id lets a user report the problem and lets us find this exact log line; it reveals nothing else.
+    res.status(500).json({ message: http.message, requestId: req.id });
+    return;
   }
   res.status(http.status).json(http.details ? { message: http.message, errors: http.details } : { message: http.message });
 };

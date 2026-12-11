@@ -22,6 +22,7 @@ import { formatRelativeTime } from '@/utils/formatters';
 import type { AdminFacilityList, AdminFacilityRow } from '@/types';
 
 type TabKey = 'pending' | 'all';
+const HIDDEN_LABEL = { owner_inactive: 'owner account suspended or closed', removed: 'facility removed', closed: 'facility closed', no_courts: 'no active courts' } as const;
 const statusLabel = { active: 'Open', temporarily_closed: 'Temporarily closed', inactive: 'Closed' } as const;
 
 export function AdminFacilities() {
@@ -66,6 +67,7 @@ export function AdminFacilities() {
         <div>
           <p className="text-sm text-text">{f.name}</p>
           <p className="text-xs text-text-faint">{f.city}</p>
+          {f.hiddenReason && <p className="mt-0.5 text-xs font-medium text-warning">Hidden from players: {HIDDEN_LABEL[f.hiddenReason]}</p>}
         </div>
       ),
     },

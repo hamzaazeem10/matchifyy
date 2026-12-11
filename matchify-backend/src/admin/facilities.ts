@@ -4,6 +4,7 @@ import { requireAuth, requireRole } from '../auth/middleware.js';
 import { pool, withTransaction, type Queryable } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
 import { parseId } from '../venues/access.js';
+import { COURT_BOOKABLE_SQL } from '../bookings/eligibility.js';
 
 /** Admin review of facilities: approve or reject new ones, and close or reopen approved ones. */
 export const adminFacilitiesRouter = Router();
@@ -23,6 +24,7 @@ interface AdminRow {
   approval_reason: string | null;
   created_at: Date;
   courts_count: number;
+  hidden_reason: 'owner_inactive' | 'removed' | 'closed' | 'no_courts' | null;
   rating: number;
   total_reviews: number;
 }
@@ -30,7 +32,14 @@ interface AdminRow {
 const ROW_SELECT = `
   SELECT g.ground_id, g.ground_name, g.owner_id, u.first_name, u.last_name, g.city, g.operating_status,
          g.approval_status, g.approval_reason, g.created_at, g.rating, g.total_reviews,
-         (SELECT count(*)::int FROM courts c WHERE c.ground_id = g.ground_id) AS courts_count
+         (SELECT count(*)::int FROM courts c WHERE c.ground_id = g.ground_id) AS courts_count,
+         -- Why an approved facility still isn't shown to players (same rules as Discover: GROUND_VISIBLE_SQL).
+         CASE WHEN g.approval_status <> 'approved' THEN NULL
+              WHEN NOT u.is_active THEN 'owner_inactive'
+              WHEN NOT g.is_active THEN 'removed'
+              WHEN g.operating_status <> 'active' THEN 'closed'
+              WHEN NOT EXISTS (SELECT 1 FROM courts c WHERE c.ground_id = g.ground_id AND ${COURT_BOOKABLE_SQL}) THEN 'no_courts'
+         END AS hidden_reason
     FROM grounds g JOIN users u ON u.user_id = g.owner_id`;
 
 function toRow(r: AdminRow) {
@@ -45,6 +54,7 @@ function toRow(r: AdminRow) {
     ...(r.approval_reason ? { approvalReason: r.approval_reason } : {}),
     submittedAt: r.created_at.toISOString(),
     courtsCount: r.courts_count,
+    ...(r.hidden_reason ? { hiddenReason: r.hidden_reason } : {}),
     rating: Number(r.rating),
     reviewsCount: r.total_reviews,
   };

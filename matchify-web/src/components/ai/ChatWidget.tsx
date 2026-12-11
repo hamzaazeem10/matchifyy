@@ -584,6 +584,9 @@ function ChatPanel() {
             >
               <Send size={17} aria-hidden="true" />
             </button>
+            <p className="w-full text-[11px] leading-snug text-text-faint">
+              Some answers may be written by an AI service (Groq or Google Gemini), which then receives your question and the account details needed to answer it. Don’t share passwords or payment details.
+            </p>
             {text.length >= MAX_MESSAGE - 50 && (
               <p id="assistant-input-count" className="w-full text-end text-xs text-text-muted" aria-live="polite">
                 {text.length}/{MAX_MESSAGE} characters{text.length >= MAX_MESSAGE ? ' (the limit)' : ''}

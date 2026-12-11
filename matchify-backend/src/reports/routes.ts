@@ -7,6 +7,7 @@ import { badRequest, forbidden } from '../errors.js';
 import { PEOPLE_CTE } from '../admin/users.js';
 import { buildReport, daysBetween, filtersFor, MAX_RANGE_DAYS, reportQuery, scopeOf, type ReportQuery, type Scope } from './analytics.js';
 import { sendReport, type Report } from './render.js';
+import { liveBooking } from '../bookings/eligibility.js';
 
 /*
  * GET /reports/:type?from&to[&ground_id&sport_id&court_id]&format=json|csv|pdf
@@ -128,7 +129,7 @@ async function revenueReport(scope: Scope, q: ReportQuery): Promise<Report> {
   const where = await filtersFor(scope, q, params);
   const { rows } = await pool.query<{ slot_date: string; ground_name: string; method: string; status: string; amount: string; live: boolean }>(
     `SELECT s.slot_date::text AS slot_date, g.ground_name, p.payment_method AS method, p.payment_status AS status, p.amount,
-            b.booking_status NOT IN ('Cancelled', 'Rejected') AS live
+            ${liveBooking('b')} AS live
        FROM payments p
        JOIN bookings b ON b.booking_id = p.booking_id JOIN slots s ON s.slot_id = b.slot_id
        JOIN courts c ON c.court_id = s.court_id JOIN grounds g ON g.ground_id = c.ground_id
@@ -271,7 +272,7 @@ async function usersReport(q: ReportQuery): Promise<Report> {
      SELECT p.first_name, p.last_name, p.email, p.phone, p.role, p.status, p.created_at::date::text AS joined,
             (SELECT to_char(max(coalesce(us.last_used_at, us.created_at)) AT TIME ZONE 'Asia/Karachi', 'YYYY-MM-DD') FROM user_sessions us WHERE us.user_id = p.user_id) AS last_active,
             (SELECT count(*)::int FROM bookings b JOIN slots s ON s.slot_id = b.slot_id
-              WHERE b.user_id = p.user_id AND s.slot_date BETWEEN $1 AND $2 AND b.booking_status NOT IN ('Cancelled', 'Rejected')) AS bookings,
+              WHERE b.user_id = p.user_id AND s.slot_date BETWEEN $1 AND $2 AND ${liveBooking('b')}) AS bookings,
             (SELECT count(*)::int FROM match_players mp JOIN matches m ON m.match_id = mp.match_id JOIN bookings b ON b.booking_id = m.booking_id
                JOIN slots s ON s.slot_id = b.slot_id
               WHERE mp.user_id = p.user_id AND mp.player_status = 'Active' AND m.match_status <> 'Cancelled' AND s.slot_date BETWEEN $1 AND $2) AS matches,

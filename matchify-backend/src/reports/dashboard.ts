@@ -4,6 +4,7 @@ import { settleDueBookings, webBookingStatus } from '../bookings/view.js';
 import { pkr, time12 } from '../bookings/actions.js';
 import { pool } from '../db.js';
 import { addDays } from './analytics.js';
+import { liveBooking } from '../bookings/eligibility.js';
 
 /*
  * GET /owner/dashboard — everything the owner's home page shows, in one call.
@@ -43,7 +44,7 @@ ownerDashboardRouter.get('/dashboard', async (req, res) => {
   const [{ rows: days }, { rows: slots }, { rows: todays }, { rows: pending }, { rows: events }] = await Promise.all([
     pool.query<DayRow>(
       `SELECT s.slot_date::text AS slot_date,
-              count(*) FILTER (WHERE b.booking_status NOT IN ('Cancelled', 'Rejected'))::int AS live,
+              count(*) FILTER (WHERE ${liveBooking('b')})::int AS live,
               coalesce(sum((SELECT sum(p.amount) FROM payments p WHERE p.booking_id = b.booking_id AND p.payment_status = 'Paid')), 0) AS revenue
          FROM bookings b JOIN slots s ON s.slot_id = b.slot_id JOIN courts c ON c.court_id = s.court_id JOIN grounds g ON g.ground_id = c.ground_id
         WHERE ${scope} AND s.slot_date BETWEEN $2 AND $3
@@ -63,7 +64,7 @@ ownerDashboardRouter.get('/dashboard', async (req, res) => {
               g.ground_name, c.court_name, sp.sport_name, b.amount, b.booking_status, s.end_time <= $3::time AS ended
          FROM bookings b JOIN slots s ON s.slot_id = b.slot_id JOIN courts c ON c.court_id = s.court_id JOIN grounds g ON g.ground_id = c.ground_id
          JOIN sports sp ON sp.sport_id = c.sport_id JOIN users u ON u.user_id = b.user_id
-        WHERE ${scope} AND s.slot_date = $2 AND b.booking_status NOT IN ('Cancelled', 'Rejected')
+        WHERE ${scope} AND s.slot_date = $2 AND ${liveBooking('b')}
         ORDER BY s.start_time, c.court_name`,
       [auth.userId, today, nowTime],
     ),

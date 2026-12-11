@@ -9,6 +9,7 @@
  * session still ends as Completed, so counting by booking status always gave 0.
  */
 import { pool, type Queryable } from '../db.js';
+import { liveBooking } from '../bookings/eligibility.js';
 
 /** SQL: the booking aliased `alias` was marked as a no-show by the venue. The one definition used everywhere. */
 export const isNoShow = (alias: string) => `EXISTS (SELECT 1 FROM booking_attendance ba WHERE ba.booking_id = ${alias}.booking_id AND ba.status = 'Absent')`;
@@ -43,7 +44,7 @@ export async function behaviourSummary(db: Queryable = pool): Promise<BehaviourS
         WHERE s.slot_date > app_now()::date - $1::int
      ), b AS (
        SELECT e.*, EXISTS (SELECT 1 FROM payments p WHERE p.booking_id = e.booking_id AND p.payment_status = 'Paid') AS prepaid
-         FROM every e WHERE e.booking_status NOT IN ('Cancelled', 'Rejected')
+         FROM every e WHERE ${liveBooking('e')}
      )
      SELECT (SELECT count(*)::int FROM b) AS bookings,
             (SELECT extract(hour FROM start_time)::int FROM b GROUP BY 1 ORDER BY count(*) DESC, 1 LIMIT 1) AS busiest_hour,

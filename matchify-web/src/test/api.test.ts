@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sessionStore } from '@/services/sessionStore';
 import { api, ApiRequestError } from '@/services/api';
 
 const respond = (status: number, body?: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -15,7 +16,7 @@ afterEach(() => {
 
 describe('API client', () => {
   it('sends the token, JSON headers, and only the query parameters that have a value', async () => {
-    localStorage.setItem('matchify_token', 'abc123');
+    sessionStore.save({ user: { id: '1', full_name: 'Saad Ahmed', email: 's@gmail.com', role: 'player' }, token: 'abc123' }, true);
     const fetchMock = stubFetch(respond(200, { ok: true }));
     await api.get('/bookings', { params: { page: 2, search: undefined, onlyPaid: false } });
 

@@ -1,4 +1,5 @@
 import { config } from '../config.js';
+import { log } from '../logger.js';
 
 /*
  * The only way the app talks to the AI service. Every call has a short time limit, and after repeated failures the
@@ -43,7 +44,7 @@ export async function aiCall<T>(path: string, body?: unknown, opts: { timeoutMs?
     if (res.status >= 500 || res.status === 401) throw new Error(`AI service answered ${res.status}`);
     if (!res.ok) {
       // A 4xx is our request's fault, not the service being down: don't trip the breaker.
-      console.warn(`[ai] ${path} -> ${res.status}`);
+      log.warn(`[ai] ${path} -> ${res.status}`);
       return null;
     }
     failures = 0;
@@ -53,7 +54,7 @@ export async function aiCall<T>(path: string, body?: unknown, opts: { timeoutMs?
     if (failures >= FAILURES_TO_OPEN) {
       openUntil = Date.now() + OPEN_MS;
       failures = 0;
-      console.warn(`[ai] unavailable (${(error as Error).message}); using fallbacks for ${OPEN_MS / 1000}s`);
+      log.warn(`[ai] unavailable (${(error as Error).message}); using fallbacks for ${OPEN_MS / 1000}s`);
     }
     return null;
   } finally {

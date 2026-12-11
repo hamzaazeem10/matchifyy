@@ -84,3 +84,28 @@ def test_retraining_runs_one_at_a_time_in_the_background():
         time.sleep(0.05)
     assert job.state["status"] == "finished" and done == [1]
     assert job.state["results"]["recommend"]["promoted"] is True
+
+
+def test_synthetic_training_off_waits_for_enough_real_data(monkeypatch):
+    monkeypatch.setattr(config, "SYNTHETIC_TRAINING", False)
+    monkeypatch.setattr(training, "_real", lambda sql, params=None: real_sessions(120))  # below the 200-row minimum
+    meta = training.train_noshow("test")
+    assert not meta["promoted"]
+    assert "synthetic training is off" in meta["decision"]
+    assert registry.current_version("noshow") is None  # nothing served: the app's rule-based answers are used
+
+    monkeypatch.setattr(training, "_real", lambda sql, params=None: real_sessions(400))
+    meta = training.train_noshow("test")
+    assert meta["promoted"]
+    assert meta["data"]["synthetic_rows"] == 0 and meta["data"]["real_rows"] == 400
+
+
+def test_a_model_that_learnt_from_synthetic_rows_is_not_served_when_switched_off(monkeypatch):
+    import app
+
+    training.train_noshow("test")  # no database: synthetic only
+    app.reload_models()
+    assert "noshow" in app._models
+    monkeypatch.setattr(config, "SYNTHETIC_TRAINING", False)
+    app.reload_models()
+    assert "noshow" not in app._models

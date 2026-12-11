@@ -27,6 +27,8 @@ import {
   type UserRow,
 } from './store.js';
 import { randomToken, sha256, signAccessToken } from './tokens.js';
+import { log } from '../logger.js';
+import { limiterStore } from '../rateLimitStore.js';
 
 export const authRouter = Router();
 
@@ -35,6 +37,7 @@ const INACTIVE_ACCOUNT = 'This account has been suspended or deactivated. Please
 
 /** Brute-force protection for endpoints that take a password or send email. */
 const sensitiveLimiter = rateLimit({
+  store: limiterStore('sensitive'),
   windowMs: 15 * 60 * 1000,
   limit: 20,
   standardHeaders: 'draft-8',
@@ -50,6 +53,7 @@ const sensitiveLimiter = rateLimit({
  * guesses over many addresses can't brute-force one account. Successful sign-ins don't count.
  */
 const accountLimiter = rateLimit({
+  store: limiterStore('account'),
   windowMs: 15 * 60 * 1000,
   limit: 10,
   skipSuccessfulRequests: true,
@@ -64,6 +68,7 @@ const accountLimiter = rateLimit({
 
 /** Per address, whatever the IP: at most 3 reset or verification emails to one inbox in 15 minutes. */
 const emailSendLimiter = rateLimit({
+  store: limiterStore('emailSend'),
   windowMs: 15 * 60 * 1000,
   limit: 3,
   standardHeaders: false,
@@ -83,8 +88,9 @@ const strongPassword = z.string().superRefine((value, ctx) => {
 function refreshCookieOptions(maxAgeMs?: number): CookieOptions {
   return {
     httpOnly: true,
-    secure: config.isProduction,
-    sameSite: 'lax',
+    // SameSite=None (frontend on another site) is only allowed with Secure; config refuses it outside production.
+    secure: config.isProduction || config.COOKIE_SAMESITE === 'none',
+    sameSite: config.COOKIE_SAMESITE,
     path: config.refreshCookiePath,
     ...(maxAgeMs ? { maxAge: maxAgeMs } : {}),
   };
@@ -138,7 +144,7 @@ function sendVerification(to: string, name: string, link: string): void {
       'Confirm your Matchify email',
       `Hi ${name},\n\nPlease confirm this is your email address:\n\n${link}\n\nThe link works once and expires in ${config.emailVerifyTtlHours} hours. If you didn't create a Matchify account, ignore this email.`,
     )
-    .catch((error) => console.error('[mail] verification email failed', error));
+    .catch((error) => log.error('[mail] verification email failed', { error }));
 }
 
 /** GET /auth/email-domains — the approved providers, so the sign-up form checks exactly what the server checks. */
@@ -212,7 +218,17 @@ authRouter.post('/login', sensitiveLimiter, accountLimiter, async (req, res) => 
 });
 
 // ------------------------------------------------------------------ refresh / logout / me
+/**
+ * The only endpoints that act on the cookie alone. A custom header can't be added by another site's form or link, and
+ * a cross-origin script sending it must first pass the CORS allow-list, so this stops CSRF even with SameSite=None.
+ */
+export const CLIENT_HEADER = 'x-matchify-client';
+function requireClientHeader(req: Request): void {
+  if (req.get(CLIENT_HEADER) !== 'web') throw forbidden('This request must come from the Matchify app.');
+}
+
 authRouter.post('/refresh', async (req, res) => {
+  requireClientHeader(req);
   const presented: unknown = req.cookies?.[config.refreshCookieName];
   if (typeof presented !== 'string' || !presented) throw unauthorized(SESSION_ENDED);
 
@@ -237,6 +253,7 @@ authRouter.post('/refresh', async (req, res) => {
 });
 
 authRouter.post('/logout', async (req, res) => {
+  requireClientHeader(req);
   const presented: unknown = req.cookies?.[config.refreshCookieName];
   if (typeof presented === 'string' && presented) await revokeSessionByHash(sha256(presented));
   clearRefreshCookie(res);
@@ -267,7 +284,7 @@ authRouter.post('/forgot-password', sensitiveLimiter, emailSendLimiter, async (r
     const link = `${config.APP_URL}/reset-password?token=${encodeURIComponent(token)}`;
     // Not awaited: waiting only when the account exists would reveal which emails have accounts by response time.
     void mailer.sendPasswordReset(user.email, fullName(user), link).catch((error) => {
-      console.error('[mail] password reset email failed', error);
+      log.error('[mail] password reset email failed', { error });
     });
   }
   // Same answer either way, so the form cannot be used to discover which emails have accounts.

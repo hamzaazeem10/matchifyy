@@ -38,6 +38,9 @@ interface RequestOptions extends RequestInit {
 }
 
 // Endpoints where a 401 means "wrong credentials" or "no session", not "access token expired".
+/** Sent on every API call; the server requires it where only the sign-in cookie is used (refresh, logout), against CSRF. */
+const CLIENT_HEADERS = { 'X-Matchify-Client': 'web' };
+
 const NO_REFRESH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout', '/auth/forgot-password', '/auth/reset-password', '/auth/verify-email', '/auth/email-domains'];
 
 let refreshInFlight: Promise<boolean> | null = null;
@@ -49,11 +52,12 @@ let refreshInFlight: Promise<boolean> | null = null;
 function refreshAccessToken(): Promise<boolean> {
   refreshInFlight ??= (async () => {
     try {
-      let res = await fetch(`${API_BASE_URL}/auth/refresh`, { method: 'POST', credentials: 'include' });
+      const init: RequestInit = { method: 'POST', credentials: 'include', headers: CLIENT_HEADERS };
+      let res = await fetch(`${API_BASE_URL}/auth/refresh`, init);
       // 409: another tab refreshed a moment ago and the browser now holds its new cookie, so try once more.
       if (res.status === 409) {
         await new Promise((r) => setTimeout(r, 300));
-        res = await fetch(`${API_BASE_URL}/auth/refresh`, { method: 'POST', credentials: 'include' });
+        res = await fetch(`${API_BASE_URL}/auth/refresh`, init);
       }
       if (!res.ok) return false;
       const body = (await res.json()) as { token?: string; user?: AuthUser };
@@ -69,6 +73,13 @@ function refreshAccessToken(): Promise<boolean> {
   return refreshInFlight;
 }
 
+/** The access token for a request; after a reload (signed in, token not in memory yet) it's fetched first. */
+async function currentToken(path: string): Promise<string | null> {
+  const memory = sessionStore.getToken();
+  if (memory || !sessionStore.hasSession() || NO_REFRESH_PATHS.includes(path)) return memory;
+  return (await refreshAccessToken()) ? sessionStore.getToken() : null;
+}
+
 async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
   const { params, headers, ...rest } = options;
 
@@ -82,13 +93,14 @@ async function request<T>(path: string, options: RequestOptions = {}, retried = 
     if (query) url += `?${query}`;
   }
 
-  const token = sessionStore.getToken();
+  const token = await currentToken(path);
 
   const response = await fetch(url, {
     ...rest,
     credentials: 'include',
     headers: {
       'Content-Type': 'application/json',
+      ...CLIENT_HEADERS,
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...headers,
     },
@@ -145,7 +157,7 @@ export const api = {
  * expired token once, like every other request.
  */
 export async function readEventStream(path: string, onEvent: (event: string) => void, signal: AbortSignal, retried = false): Promise<void> {
-  const token = sessionStore.getToken();
+  const token = await currentToken(path);
   const response = await fetch(`${API_BASE_URL}${path}`, {
     credentials: 'include',
     headers: { Accept: 'text/event-stream', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
@@ -177,7 +189,7 @@ export async function readEventStream(path: string, onEvent: (event: string) => 
 /** Downloads a file (CSV, PDF) with the user's access token and returns it with the name the server gave it. */
 export async function downloadFile(path: string, params: Record<string, string | undefined>, retried = false): Promise<{ blob: Blob; filename: string }> {
   const query = new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => e[1] !== undefined)).toString();
-  const token = sessionStore.getToken();
+  const token = await currentToken(path);
   const response = await fetch(`${API_BASE_URL}${path}${query ? `?${query}` : ''}`, {
     credentials: 'include',
     headers: token ? { Authorization: `Bearer ${token}` } : {},

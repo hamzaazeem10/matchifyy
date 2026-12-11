@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import pg from 'pg';
 import { config } from './config.js';
+import { log } from './logger.js';
 
 export function sslOptions(): pg.PoolConfig['ssl'] {
   if (!config.DATABASE_SSL) return false;
   if (config.DATABASE_CA_CERT) return { ca: readFileSync(config.DATABASE_CA_CERT, 'utf8'), rejectUnauthorized: true };
   if (config.isProduction) {
-    console.warn('[db] DATABASE_CA_CERT is not set: the connection is encrypted but the server certificate is not verified.');
+    log.warn('[db] DATABASE_CA_CERT is not set: the connection is encrypted but the server certificate is not verified.');
   }
   return { rejectUnauthorized: false };
 }

@@ -79,6 +79,8 @@ export interface AdminFacilityRow {
   courtsCount: number;
   rating: number;
   reviewsCount: number;
+  /** Approved but not shown to players, and why. */
+  hiddenReason?: 'owner_inactive' | 'removed' | 'closed' | 'no_courts';
 }
 
 export interface AdminFacilityQuery {

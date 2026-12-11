@@ -39,6 +39,15 @@ GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
 # llama-3.3-70b-versatile was shut down by Groq on 16 Aug 2026; gpt-oss-120b is their recommended replacement.
 GROQ_MODEL = os.environ.get("GROQ_MODEL", "openai/gpt-oss-120b")
 
+# on: while real data is thin, the no-show and demand models also learn from synthetic rows (their share shrinks as
+# real data grows, see blend.py). off: they learn from real data only and aren't trained until there is enough of it
+# (MIN_REAL_ROWS); meanwhile no model is served and the app's rule-based answers are used.
+SYNTHETIC_TRAINING = os.environ.get("SYNTHETIC_TRAINING", "on").strip().lower() != "off"
+MIN_REAL_ROWS = {
+    "noshow": int(os.environ.get("NOSHOW_MIN_REAL_ROWS", 200)),
+    "demand": int(os.environ.get("DEMAND_MIN_REAL_ROWS", 1000)),
+}
+
 # How much real data it takes before synthetic data is no longer used (per model).
 REAL_DATA_TARGET = {
     "noshow": int(os.environ.get("NOSHOW_REAL_TARGET", 600)),

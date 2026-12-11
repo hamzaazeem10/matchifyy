@@ -8,6 +8,7 @@
  */
 import { pool, type Queryable } from '../db.js';
 import { parseLocation } from '../venues/discovery.js';
+import { liveBooking } from '../bookings/eligibility.js';
 
 const HISTORY_DAYS = 56; // 8 weeks
 const TEST_DAYS = 14; // backtest: the newest 2 weeks, predicted from the 6 before
@@ -125,7 +126,7 @@ export async function demandInsights(groundId: string, db: Queryable = pool): Pr
   const { rows } = await db.query<SlotRow>(
     `SELECT s.slot_date::text AS slot_date, extract(isodow FROM s.slot_date)::int AS dow, extract(hour FROM s.start_time)::int AS hour,
             sp.sport_name AS sport, (app_now()::date - s.slot_date)::int AS age_days,
-            EXISTS (SELECT 1 FROM bookings b WHERE b.slot_id = s.slot_id AND b.booking_status NOT IN ('Cancelled', 'Rejected')) AS booked
+            EXISTS (SELECT 1 FROM bookings b WHERE b.slot_id = s.slot_id AND ${liveBooking('b')}) AS booked
        FROM slots s JOIN courts c ON c.court_id = s.court_id JOIN sports sp ON sp.sport_id = c.sport_id
       WHERE c.ground_id = $1 AND s.status <> 'Blocked'
         AND s.slot_date >= app_now()::date - $2::int AND s.slot_date < app_now()::date
@@ -143,7 +144,7 @@ export async function demandInsights(groundId: string, db: Queryable = pool): Pr
   const { rows: area } = region
     ? await db.query<{ sport: string; venues: number; offered: number; booked: number }>(
         `SELECT sp.sport_name AS sport, count(DISTINCT g.ground_id)::int AS venues, count(*)::int AS offered,
-                count(*) FILTER (WHERE EXISTS (SELECT 1 FROM bookings b WHERE b.slot_id = s.slot_id AND b.booking_status NOT IN ('Cancelled', 'Rejected')))::int AS booked
+                count(*) FILTER (WHERE EXISTS (SELECT 1 FROM bookings b WHERE b.slot_id = s.slot_id AND ${liveBooking('b')}))::int AS booked
            FROM slots s JOIN courts c ON c.court_id = s.court_id JOIN grounds g ON g.ground_id = c.ground_id JOIN sports sp ON sp.sport_id = c.sport_id
           WHERE g.ground_id <> $1 AND g.approval_status = 'approved' AND g.is_active AND s.status <> 'Blocked'
             AND s.slot_date >= app_now()::date - $2::int AND s.slot_date < app_now()::date

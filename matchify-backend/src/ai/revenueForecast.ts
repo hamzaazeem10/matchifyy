@@ -15,6 +15,7 @@
  */
 import { pool, type Queryable } from '../db.js';
 import { demandFor } from './predictions.js';
+import { liveBooking } from '../bookings/eligibility.js';
 
 const TEST_DAYS = 14;
 const TRAIN_DAYS = 42;
@@ -136,7 +137,7 @@ const ROWS = `SELECT s.slot_date::text AS date, extract(isodow FROM s.slot_date)
                      s.price::float AS price, (app_now()::date - s.slot_date)::int AS age,
                      b.amount IS NOT NULL AS booked, COALESCE(b.amount, 0)::float AS amount
                 FROM slots s JOIN courts c ON c.court_id = s.court_id
-                LEFT JOIN LATERAL (SELECT bk.amount FROM bookings bk WHERE bk.slot_id = s.slot_id AND bk.booking_status NOT IN ('Cancelled', 'Rejected') ORDER BY bk.booking_id DESC LIMIT 1) b ON true
+                LEFT JOIN LATERAL (SELECT bk.amount FROM bookings bk WHERE bk.slot_id = s.slot_id AND ${liveBooking('bk')} ORDER BY bk.booking_id DESC LIMIT 1) b ON true
                WHERE c.ground_id = $1 AND s.status <> 'Blocked' AND c.is_active IS NOT FALSE`;
 
 export async function revenueForecast(groundId: string, days = 7, db: Queryable = pool): Promise<RevenueForecast> {

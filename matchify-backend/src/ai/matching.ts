@@ -11,6 +11,7 @@ import { notifyMatch } from '../matches/routes.js';
 import { clashFor, clashMessage } from '../matches/availability.js';
 import { km } from './suggestions.js';
 import { logEvent, sendOnce } from './notify.js';
+import { liveBooking } from '../bookings/eligibility.js';
 
 /*
  * Smart player matching (proposal 6.5 and "Player Match Quality Scoring" in 6.14): when a match has open spots, rank
@@ -81,7 +82,7 @@ export async function rankCandidates(matchId: string, limit = 10, db: Queryable 
          FROM players p, m
         WHERE EXISTS (SELECT 1 FROM player_sports ps WHERE ps.user_id = p.user_id AND ps.sport_id = m.sport_id)
            OR EXISTS (SELECT 1 FROM bookings b JOIN slots s ON s.slot_id = b.slot_id JOIN courts c ON c.court_id = s.court_id
-                       WHERE b.user_id = p.user_id AND c.sport_id = m.sport_id AND b.booking_status NOT IN ('Cancelled', 'Rejected')
+                       WHERE b.user_id = p.user_id AND c.sport_id = m.sport_id AND ${liveBooking('b')}
                          AND s.slot_date >= app_now()::date - 180)
      )
      SELECT u.user_id, concat_ws(' ', u.first_name, u.last_name) AS name, coalesce(pl.sport_skill, u.skill_level) AS skill,
@@ -94,7 +95,7 @@ export async function rankCandidates(matchId: string, limit = 10, db: Queryable 
                      OR b2.user_id IN (SELECT cur.user_id FROM match_players cur WHERE cur.match_id = m.match_id AND cur.player_status = 'Active'))) AS played_together, m.lat AS venue_lat, m.lng AS venue_lng,
             coalesce(u.latitude::float, fav.lat) AS home_lat, coalesce(u.longitude::float, fav.lng) AS home_lng,
             EXISTS (SELECT 1 FROM bookings b JOIN slots s ON s.slot_id = b.slot_id
-                     WHERE b.user_id = u.user_id AND b.booking_status NOT IN ('Cancelled', 'Rejected')
+                     WHERE b.user_id = u.user_id AND ${liveBooking('b')}
                        AND s.slot_date >= app_now()::date - 120 AND extract(isodow FROM s.slot_date) = m.dow
                        AND abs(extract(hour FROM s.start_time) - m.hour) <= 1) AS habit
        FROM plays pl
@@ -104,7 +105,7 @@ export async function rankCandidates(matchId: string, limit = 10, db: Queryable 
        LEFT JOIN LATERAL (
          SELECT g.latitude::float AS lat, g.longitude::float AS lng
            FROM bookings b JOIN slots s ON s.slot_id = b.slot_id JOIN courts c ON c.court_id = s.court_id JOIN grounds g ON g.ground_id = c.ground_id
-          WHERE b.user_id = u.user_id AND g.latitude IS NOT NULL AND b.booking_status NOT IN ('Cancelled', 'Rejected')
+          WHERE b.user_id = u.user_id AND g.latitude IS NOT NULL AND ${liveBooking('b')}
           GROUP BY g.ground_id ORDER BY count(*) DESC LIMIT 1
        ) fav ON true
       WHERE u.user_id <> m.creator_id
@@ -113,7 +114,7 @@ export async function rankCandidates(matchId: string, limit = 10, db: Queryable 
         AND NOT EXISTS (SELECT 1 FROM match_invitations mi WHERE mi.match_id = m.match_id AND mi.user_id = u.user_id AND mi.status IN ('pending', 'declined'))
         -- busy then: their own booking, or a match they play in, overlapping this one
         AND NOT EXISTS (SELECT 1 FROM bookings b JOIN slots s ON s.slot_id = b.slot_id
-                         WHERE b.user_id = u.user_id AND b.booking_status NOT IN ('Cancelled', 'Rejected')
+                         WHERE b.user_id = u.user_id AND ${liveBooking('b')}
                            AND s.slot_date = m.slot_date AND s.start_time < m.end_time AND m.start_time < s.end_time)
         AND NOT EXISTS (SELECT 1 FROM match_players mp JOIN matches mt ON mt.match_id = mp.match_id JOIN bookings b ON b.booking_id = mt.booking_id
                           JOIN slots s ON s.slot_id = b.slot_id

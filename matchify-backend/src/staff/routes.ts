@@ -13,6 +13,7 @@ import { mailer } from '../mail.js';
 import { emailField, fullNameField, pkMobileField } from '../validation.js';
 import { parseId } from '../venues/access.js';
 import { primaryRole } from '../auth/roles.js';
+import { log } from '../logger.js';
 
 /*
  * Facility staff. An owner adds front-desk staff to one or more of their facilities. A new person gets a staff
@@ -157,7 +158,7 @@ staffRouter.post('/', async (req, res) => {
   const text = invite
     ? `Hi ${staff.first_name},\n\n${from} has added you as staff at ${invite.names} on Matchify.\n\nChoose your password to get started (this link works for ${INVITE_DAYS} days):\n${invite.link}`
     : `Hi ${staff.first_name},\n\n${from} has added you as staff on Matchify. Sign in to see the bookings.`;
-  await mailer.send(staff.email, 'You’ve been added as staff on Matchify', text).catch((error) => console.error('[mail] staff invite failed', error));
+  await mailer.send(staff.email, 'You’ve been added as staff on Matchify', text).catch((error) => log.error('[mail] staff invite failed', { error }));
   res.status(201).json(toStaff(staff));
 });
 
@@ -218,6 +219,6 @@ staffRouter.post('/:id/resend-invite', async (req, res) => {
   const link = `${config.APP_URL}/reset-password?token=${encodeURIComponent(token)}&invite=1`;
   await mailer
     .send(staff.email, 'Your Matchify staff invitation', `Hi ${staff.first_name},\n\nHere is a new link to choose your password (works for ${INVITE_DAYS} days):\n${link}`)
-    .catch((error) => console.error('[mail] staff invite failed', error));
+    .catch((error) => log.error('[mail] staff invite failed', { error }));
   res.json({ success: true });
 });

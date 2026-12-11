@@ -1,6 +1,7 @@
 import { findFacilities, searchQuery, type Summary } from '../venues/discovery.js';
 import { pool } from '../db.js';
 import { aiCall } from './client.js';
+import { liveBooking } from '../bookings/eligibility.js';
 
 /*
  * Facility recommendations for the home screen: the AI service ranks what Discover would show right now (hybrid
@@ -42,7 +43,7 @@ export async function recommendFor(userId: string, origin: { lat: number; lng: n
   const { rows } = await pool.query<{ sport_name: string }>(
     `SELECT sp.sport_name FROM player_sports ps JOIN sports sp ON sp.sport_id = ps.sport_id WHERE ps.user_id = $1
      UNION SELECT sp.sport_name FROM bookings b JOIN slots s ON s.slot_id = b.slot_id JOIN courts c ON c.court_id = s.court_id JOIN sports sp ON sp.sport_id = c.sport_id
-      WHERE b.user_id = $1 AND b.booking_status NOT IN ('Cancelled', 'Rejected')`,
+      WHERE b.user_id = $1 AND ${liveBooking('b')}`,
     [userId],
   );
   const liked = new Set(rows.map((r) => r.sport_name.toLowerCase()));

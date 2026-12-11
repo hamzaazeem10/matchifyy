@@ -10,6 +10,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { City } from '../facilities/discovery.js';
+import { log } from '../logger.js';
 
 export const SNAPSHOT_FILE = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'data', 'facilities', 'osm-snapshot.json');
 
@@ -66,7 +67,7 @@ export function loadAreas(file = SNAPSHOT_FILE): { all: Area[]; byId: Map<string
         }
       }
     } catch (error) {
-      console.warn('[areas] could not read the OSM snapshot:', (error as Error).message);
+      log.warn('[areas] could not read the OSM snapshot:', { error: (error as Error).message });
     }
   }
   all.sort((a, b) => a.city.localeCompare(b.city) || a.name.localeCompare(b.name, 'en', { numeric: true }));

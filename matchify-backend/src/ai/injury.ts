@@ -1,4 +1,5 @@
 import { pool, type Queryable } from '../db.js';
+import { liveBooking } from '../bookings/eligibility.js';
 
 /*
  * Injury risk advisory (proposal 6.14, "Injury Risk Flagging"): a rule-based load score from how often and how hard a
@@ -118,7 +119,7 @@ export async function sessionsOf(userId: string, db: Queryable = pool): Promise<
        FROM slots s
        JOIN courts c ON c.court_id = s.court_id
        JOIN sports sp ON sp.sport_id = c.sport_id
-       JOIN bookings b ON b.slot_id = s.slot_id AND b.booking_status NOT IN ('Cancelled', 'Rejected')
+       JOIN bookings b ON b.slot_id = s.slot_id AND ${liveBooking('b')}
       WHERE s.slot_date BETWEEN app_now()::date - 14 AND app_now()::date + 14
         AND (b.user_id = $1 OR EXISTS (
               SELECT 1 FROM matches m JOIN match_players mp ON mp.match_id = m.match_id

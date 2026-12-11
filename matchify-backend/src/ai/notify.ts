@@ -1,5 +1,6 @@
 import { pool, type Queryable } from '../db.js';
 import { preferencesOf } from '../notifications/routes.js';
+import { log } from '../logger.js';
 
 /*
  * Smart notifications go through here: each (user, kind, key) is sent at most once (ai_notification_log), optional
@@ -49,5 +50,5 @@ export async function logEvent(kind: string, action: 'shown' | 'opened' | 'booke
   if (count <= 0) return;
   await pool
     .query(`INSERT INTO ai_events (kind, action) SELECT $1, $2 FROM generate_series(1, $3)`, [kind, action, Math.min(count, 500)])
-    .catch((error) => console.error('[ai] event log failed', error));
+    .catch((error) => log.error('[ai] event log failed', { error }));
 }

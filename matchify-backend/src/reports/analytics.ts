@@ -7,6 +7,7 @@ import { pool } from '../db.js';
 import { badRequest } from '../errors.js';
 import { listSports, sportSlug } from '../sports.js';
 import { PEOPLE_CTE } from '../admin/users.js';
+import { liveBooking } from '../bookings/eligibility.js';
 
 /*
  * Analytics. Owners see their own facilities; admins see the whole platform (and user activity).
@@ -136,7 +137,7 @@ export async function buildReport(scope: Scope, q: ReportQuery) {
     pool.query<{ user_id: string; first_date: string }>(
       `SELECT b.user_id, min(s.slot_date)::text AS first_date
          FROM bookings b JOIN slots s ON s.slot_id = b.slot_id JOIN courts c ON c.court_id = s.court_id JOIN grounds g ON g.ground_id = c.ground_id
-        WHERE b.booking_status NOT IN ('Cancelled', 'Rejected') AND s.slot_date <= $2 ${scopeSql}
+        WHERE ${liveBooking('b')} AND s.slot_date <= $2 ${scopeSql}
           AND $1::date IS NOT NULL
         GROUP BY b.user_id`,
       params,

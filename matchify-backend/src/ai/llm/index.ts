@@ -2,6 +2,7 @@ import { config } from '../../config.js';
 import { geminiProvider } from './gemini.js';
 import { groqProvider } from './groq.js';
 import { LlmError, type LlmProvider, type LlmRequest, type ProviderName } from './types.js';
+import { log } from '../../logger.js';
 
 export { LlmError, type LlmRequest, type LlmTurn, type ProviderName } from './types.js';
 
@@ -66,7 +67,7 @@ export async function llmComplete(req: LlmRequest): Promise<LlmResult | null> {
       const e = error instanceof LlmError ? error : new LlmError(provider.name, controller.signal.aborted ? 'timeout' : 'unavailable');
       const rest = REST_MS[e.kind];
       if (rest) restingUntil.set(provider.name, Date.now() + rest);
-      console.warn(`[llm] ${e.message}${rest ? `; resting ${rest / 1000}s` : ''}`);
+      log.warn(`[llm] ${e.message}${rest ? `; resting ${rest / 1000}s` : ''}`);
     } finally {
       clearTimeout(timer);
     }

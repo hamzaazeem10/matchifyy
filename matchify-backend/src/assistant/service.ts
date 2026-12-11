@@ -12,6 +12,7 @@ import { conversationLanguage, type Lang } from './language.js';
 import { answerLive, liveContext, type Ask, type LiveAnswer } from './live.js';
 import { guardReply, modelTurns, staleSafe, systemPrompt, unsupportedClaim } from './prompt.js';
 import { SPORT_FACTS, sportContext } from './sports.js';
+import { log } from '../logger.js';
 
 /*
  * The conversation flow (proposal 6.14, "Chatbot Support Module"):
@@ -184,7 +185,7 @@ async function askModel(c: Ctx, text: string, history: LlmTurn[], cls: Classifie
   if (!result) return null;
   const guarded = guardReply(result.text);
   if (!guarded.ok) {
-    console.warn(`[assistant] model reply rejected (${guarded.reason}, ${result.provider})`);
+    log.warn(`[assistant] model reply rejected (${guarded.reason}, ${result.provider})`);
     return { rejected: true };
   }
   // A price, rating, venue, slot, city, sport or date the model wasn't given (or took from an earlier, possibly stale,
@@ -197,7 +198,7 @@ async function askModel(c: Ctx, text: string, history: LlmTurn[], cls: Classifie
     weekday: ctx?.grounding.weekday ?? '',
   });
   if (claim) {
-    console.warn(`[assistant] model reply rejected (unsupported ${claim.kind}, ${result.provider})`);
+    log.warn(`[assistant] model reply rejected (unsupported ${claim.kind}, ${result.provider})`);
     return { ungrounded: true };
   }
   return { text: guarded.text };
@@ -260,7 +261,7 @@ export async function respond(who: Participant, text: string, history: LlmTurn[]
     try {
       live = await answerLive({ db: c.db, userId: c.userId, role: c.role, lang, text, intent: cls.intent, confidence: cls.confidence, sport: ownSport, previous });
     } catch (err) {
-      console.error('[assistant] live lookup failed', err);
+      log.error('[assistant] live lookup failed', { error: err });
       return out(lookupFailed(c), 'fallback', previous);
     }
     if (live) {
@@ -291,7 +292,7 @@ export async function respond(who: Participant, text: string, history: LlmTurn[]
     try {
       scripted = Object.hasOwn(HANDLERS, cls.intent) ? await HANDLERS[cls.intent]?.(c) : undefined;
     } catch (err) {
-      console.error('[assistant] scripted answer failed', err);
+      log.error('[assistant] scripted answer failed', { error: err });
       return out(lookupFailed(c), 'fallback', previous);
     }
     if (scripted && !scripted.preferLlm) return out(scripted, 'script');

@@ -38,11 +38,13 @@ import { rivalsRouter } from './ai/rivals.js';
 import { aiRouter } from './ai/routes.js';
 
 import { serveWeb } from './web.js';
+import { requestLogger } from './logger.js';
 
 export function createApp() {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', config.TRUST_PROXY);
+  app.use(requestLogger);
 
   // The API's own responses get Helmet's defaults; the web app (if served from here) gets its own policy in web.ts.
   app.use('/api', helmet());
@@ -50,6 +52,8 @@ export function createApp() {
     cors({
       origin: (origin, done) => done(null, !origin || config.corsOrigins.includes(origin)),
       credentials: true,
+      // Lets a frontend on another domain read the id it can quote when reporting a problem.
+      exposedHeaders: ['X-Request-Id'],
     }),
   );
   app.use(express.json({ limit: '100kb' }));

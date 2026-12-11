@@ -149,15 +149,23 @@ export function Courts() {
   }
 
   async function handleChangeStatus(court: CourtWithDetails, nextStatus: CourtStatus) {
-    const updated = await courtService.setStatus(court.id, nextStatus);
-    setCourts((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-    setDetailsCourt((prev) => (prev && prev.id === updated.id ? updated : prev));
+    try {
+      const updated = await courtService.setStatus(court.id, nextStatus);
+      setCourts((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      setDetailsCourt((prev) => (prev && prev.id === updated.id ? updated : prev));
+    } catch (err) {
+      toast({ title: 'Couldn’t change the court', description: err instanceof Error ? err.message : 'Please try again.', tone: 'error' });
+    }
   }
 
   async function handleDelete(court: CourtWithDetails) {
-    await courtService.remove(court.id);
-    setCourts((prev) => prev.filter((c) => c.id !== court.id));
-    setDetailsCourt((prev) => (prev && prev.id === court.id ? null : prev));
+    try {
+      await courtService.remove(court.id);
+      setCourts((prev) => prev.filter((c) => c.id !== court.id));
+      setDetailsCourt((prev) => (prev && prev.id === court.id ? null : prev));
+    } catch (err) {
+      toast({ title: 'Couldn’t delete the court', description: err instanceof Error ? err.message : 'Please try again.', tone: 'error' });
+    }
   }
 
   function courtFormInitialValues(mode: FormMode): CourtFormValues {

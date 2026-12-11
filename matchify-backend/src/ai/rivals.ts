@@ -7,6 +7,7 @@ import { parseId } from '../venues/access.js';
 import { sportSlug } from '../sports.js';
 import { OPEN_SLOTS, km, toSuggestion, type OpenSlot, type SlotSuggestion } from './suggestions.js';
 import { logEvent, sendOnce } from './notify.js';
+import { liveBooking } from '../bookings/eligibility.js';
 
 /*
  * Rival team detection and rematch suggestions (proposal 6.14).
@@ -144,7 +145,7 @@ async function habitHours(db: Queryable, userIds: string[]): Promise<Map<string,
   const { rows } = await db.query<{ user_id: string; dow: number; hour: number }>(
     `SELECT DISTINCT b.user_id, extract(isodow FROM s.slot_date)::int AS dow, extract(hour FROM s.start_time)::int AS hour
        FROM bookings b JOIN slots s ON s.slot_id = b.slot_id
-      WHERE b.user_id = ANY($1::bigint[]) AND b.booking_status NOT IN ('Cancelled', 'Rejected') AND s.slot_date >= app_now()::date - 120`,
+      WHERE b.user_id = ANY($1::bigint[]) AND ${liveBooking('b')} AND s.slot_date >= app_now()::date - 120`,
     [userIds],
   );
   const m = new Map<string, Set<string>>();
@@ -159,7 +160,7 @@ async function homeOf(db: Queryable, userId: string): Promise<{ lat: number; lng
        LEFT JOIN LATERAL (
          SELECT g.latitude::float AS lat, g.longitude::float AS lng FROM bookings b JOIN slots s ON s.slot_id = b.slot_id
            JOIN courts c ON c.court_id = s.court_id JOIN grounds g ON g.ground_id = c.ground_id
-          WHERE b.user_id = u.user_id AND g.latitude IS NOT NULL AND b.booking_status NOT IN ('Cancelled', 'Rejected')
+          WHERE b.user_id = u.user_id AND g.latitude IS NOT NULL AND ${liveBooking('b')}
           GROUP BY g.ground_id ORDER BY count(*) DESC LIMIT 1
        ) fav ON true
       WHERE u.user_id = $1`,
@@ -256,7 +257,7 @@ async function slotViews(db: Queryable, ids: string[]): Promise<Map<string, Slot
 const CHALLENGE_SELECT = `
   SELECT ch.*, (s.slot_date + s.end_time) <= app_now() AS slot_ended,
          EXISTS (SELECT 1 FROM bookings b JOIN teams t ON t.team_id IN (ch.challenger_team_id, ch.challenged_team_id)
-                  WHERE b.slot_id = ch.chosen_slot_id AND b.user_id = t.captain_id AND b.booking_status NOT IN ('Cancelled', 'Rejected')) AS booked_by_captain
+                  WHERE b.slot_id = ch.chosen_slot_id AND b.user_id = t.captain_id AND ${liveBooking('b')}) AS booked_by_captain
     FROM team_challenges ch LEFT JOIN slots s ON s.slot_id = ch.chosen_slot_id`;
 
 async function challengeView(db: Queryable, r: ChallengeRow, viewerTeams: Set<string>, teams: Map<string, TeamInfo>) {
@@ -533,6 +534,6 @@ export async function expireChallenges(db: Queryable = pool): Promise<void> {
        FROM slots s
       WHERE s.slot_id = ch.chosen_slot_id AND ch.status = 'accepted' AND (s.slot_date + s.start_time) <= app_now()
         AND NOT EXISTS (SELECT 1 FROM bookings b JOIN teams t ON t.team_id IN (ch.challenger_team_id, ch.challenged_team_id)
-                         WHERE b.slot_id = ch.chosen_slot_id AND b.user_id = t.captain_id AND b.booking_status NOT IN ('Cancelled', 'Rejected'))`,
+                         WHERE b.slot_id = ch.chosen_slot_id AND b.user_id = t.captain_id AND ${liveBooking('b')})`,
   );
 }

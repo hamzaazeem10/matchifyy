@@ -35,6 +35,9 @@ def reload_models() -> None:
     fresh = {}
     for name in training.MODELS:
         loaded = registry.load(name)
+        # With synthetic training switched off, a model that still learnt from synthetic rows isn't served.
+        if loaded and not config.SYNTHETIC_TRAINING and (loaded[1].get("data") or {}).get("synthetic_rows", 0) > 0:
+            continue
         if loaded:
             fresh[name] = loaded
     with _models_lock:

@@ -16,6 +16,7 @@ import { respond, type Classified, type Topic } from './service.js';
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 import { createTicket, notifyLink } from './tickets.js';
+import { limiterStore } from '../rateLimitStore.js';
 
 /*
  * Chat assistant API.
@@ -97,6 +98,7 @@ export const assistantRouter = Router();
 
 // Visitors (no account): general questions only. Mounted before requireAuth below.
 const guestLimiter = rateLimit({
+  store: limiterStore('guest'),
   windowMs: 10 * 60 * 1000,
   limit: 20,
   standardHeaders: 'draft-8',

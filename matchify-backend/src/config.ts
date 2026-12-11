@@ -38,6 +38,13 @@ const schema = z.object({
    * take money. Paying for bookings from an existing balance works either way.
    */
   WALLET_DEMO_MONEY: z.enum(['on', 'off']).optional(),
+  /**
+   * SameSite of the refresh cookie. lax: the website and the API share a site (one domain, or localhost ports).
+   * none: they are on different sites (e.g. a Vercel frontend and a Render API); needs HTTPS, so production only.
+   */
+  COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
+  /** Where rate-limit counts live. database: shared by every API instance (migration 017). Unset: database in production, memory otherwise. */
+  RATE_LIMIT_STORE: z.enum(['memory', 'database']).optional(),
   /** Email providers accepted for new accounts (auth/emailDomains.ts). Comma separated; REPLACES the built-in list. */
   EMAIL_DOMAIN_ALLOWLIST: z.string().optional(),
   /** Comma separated domains ADDED to the list (e.g. another university). */
@@ -81,6 +88,9 @@ const parsed = schema
       if (!env.SMTP_HOST) ctx.addIssue({ code: 'custom', path: ['SMTP_HOST'], message: 'required when MAIL_MODE=smtp' });
       if (!env.MAIL_FROM) ctx.addIssue({ code: 'custom', path: ['MAIL_FROM'], message: 'required when MAIL_MODE=smtp' });
     }
+    if (env.COOKIE_SAMESITE === 'none' && env.NODE_ENV !== 'production') {
+      ctx.addIssue({ code: 'custom', path: ['COOKIE_SAMESITE'], message: 'none needs HTTPS (Secure cookies): use it in production only; localhost ports already share a site' });
+    }
     if (env.NODE_ENV === 'production') {
       // Sign-in cookies are Secure in production, so the site must be served over HTTPS (localhost is fine for a trial run).
       if (!/^https:\/\/|^http:\/\/localhost[:/]/.test(env.APP_URL + '/')) ctx.addIssue({ code: 'custom', path: ['APP_URL'], message: 'must be https:// in production' });
@@ -99,6 +109,7 @@ const env = parsed.data;
 export const config = {
   ...env,
   isProduction: env.NODE_ENV === 'production',
+  RATE_LIMIT_STORE: env.RATE_LIMIT_STORE ?? (env.NODE_ENV === 'production' ? 'database' : 'memory'),
   walletDemoMoney: env.WALLET_DEMO_MONEY ? env.WALLET_DEMO_MONEY === 'on' : env.NODE_ENV !== 'production',
   corsOrigins: [env.APP_URL, ...env.CORS_ORIGINS.split(',')]
     .map((o) => o.trim().replace(/\/$/, ''))

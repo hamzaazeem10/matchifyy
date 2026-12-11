@@ -57,8 +57,13 @@ export function Login() {
 
   async function handleDemo(role: RoleName) {
     setDemoLoading(role);
-    await loginAsDemo(role);
-    toast({ title: `Signed in as ${roleLabels[role]} demo`, tone: 'info' });
+    try {
+      await loginAsDemo(role);
+      toast({ title: `Signed in as ${roleLabels[role]} demo`, tone: 'info' });
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Couldn’t start the demo. Please try again.');
+      setDemoLoading(null);
+    }
   }
 
   const busy = loading || demoLoading !== null;

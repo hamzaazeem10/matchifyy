@@ -21,6 +21,12 @@ import { DEFAULT_SETTINGS } from './settings.js';
  */
 
 /** The facility is one players can see and book at. */
+/**
+ * SQL: the booking aliased `alias` is live (it holds its slot and counts in statistics): anything but Cancelled or
+ * Rejected. The one definition: every query that counts, fills or values bookings uses it.
+ */
+export const liveBooking = (alias = 'b') => `${alias}.booking_status NOT IN ('Cancelled', 'Rejected')`;
+
 export const GROUND_VISIBLE_SQL = `g.approval_status = 'approved' AND g.operating_status = 'active' AND g.is_active
   AND EXISTS (SELECT 1 FROM users o WHERE o.user_id = g.owner_id AND o.is_active)`;
 

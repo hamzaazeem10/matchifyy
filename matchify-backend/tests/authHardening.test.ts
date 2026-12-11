@@ -178,13 +178,13 @@ describe('email verification', () => {
 describe('refresh-token reuse', () => {
   it('a stolen old token replayed after the grace window ends the whole session', async () => {
     const user = await register();
-    const first = await request(app).post('/api/auth/refresh').set('Cookie', cookieHeader(user.refresh));
+    const first = await request(app).post('/api/auth/refresh').set('X-Matchify-Client', 'web').set('Cookie', cookieHeader(user.refresh));
     const current = refreshCookie(first)!;
     await pool.query(`UPDATE user_sessions SET rotated_at = now() - interval '5 minutes' WHERE previous_refresh_token_hash IS NOT NULL AND user_id = $1`, [user.user.id]);
-    const replay = await request(app).post('/api/auth/refresh').set('Cookie', cookieHeader(user.refresh));
+    const replay = await request(app).post('/api/auth/refresh').set('X-Matchify-Client', 'web').set('Cookie', cookieHeader(user.refresh));
     expect(replay.status).toBe(401);
     // The legitimate holder is signed out too, so the thief's copy and theirs are both useless.
-    expect((await request(app).post('/api/auth/refresh').set('Cookie', cookieHeader(current))).status).toBe(401);
+    expect((await request(app).post('/api/auth/refresh').set('X-Matchify-Client', 'web').set('Cookie', cookieHeader(current))).status).toBe(401);
     expect((await me(first.body.token)).status).toBe(401);
   });
 });
@@ -200,5 +200,25 @@ describe('profile tampering', () => {
     expect(res.body).toMatchObject({ fullName: 'New Name', email: user.email.toLowerCase(), role: 'player', id: user.user.id });
     const { rows } = await pool.query('SELECT email_verified FROM users WHERE user_id = $1', [user.user.id]);
     expect(rows[0].email_verified).toBe(false);
+  });
+});
+
+describe('CSRF on the cookie-only endpoints', () => {
+  it('refresh and logout need the app header; without it nothing is rotated or ended', async () => {
+    const user = await register();
+    const bare = await request(app).post('/api/auth/refresh').set('Cookie', cookieHeader(user.refresh));
+    expect(bare.status).toBe(403);
+    expect(refreshCookie(bare)).toBeNull();
+    expect((await request(app).post('/api/auth/logout').set('Cookie', cookieHeader(user.refresh))).status).toBe(403);
+    expect((await me(user.token)).status).toBe(200); // still signed in
+    const ok = await request(app).post('/api/auth/refresh').set('X-Matchify-Client', 'web').set('Cookie', cookieHeader(user.refresh));
+    expect(ok.status).toBe(200);
+  });
+
+  it('every response carries a request id, and a 500 returns it for support', async () => {
+    const r = await request(app).get('/api/sports').set('X-Request-Id', 'trace-12345678');
+    expect(r.headers['x-request-id']).toBe('trace-12345678');
+    const odd = await request(app).get('/api/sports').set('X-Request-Id', 'bad id with spaces');
+    expect(odd.headers['x-request-id']).toMatch(/^[0-9a-f-]{36}$/); // an unsafe incoming id is replaced
   });
 });

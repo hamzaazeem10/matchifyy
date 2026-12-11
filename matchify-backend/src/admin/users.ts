@@ -5,6 +5,8 @@ import { pool, withTransaction, type Queryable } from '../db.js';
 import { conflict, forbidden, notFound } from '../errors.js';
 import { mailer } from '../mail.js';
 import { parseId } from '../venues/access.js';
+import { log } from '../logger.js';
+import { liveBooking } from '../bookings/eligibility.js';
 
 /** Admin: platform overview, the user directory, and suspending / reinstating accounts. */
 export const adminUsersRouter = Router();
@@ -77,7 +79,7 @@ const PERSON_SELECT = `
   WITH ${PEOPLE_CTE}
   SELECT p.*,
          (SELECT max(coalesce(us.last_used_at, us.created_at)) FROM user_sessions us WHERE us.user_id = p.user_id) AS last_active_at,
-         (SELECT count(*)::int FROM bookings b WHERE b.user_id = p.user_id AND b.booking_status NOT IN ('Cancelled', 'Rejected')) AS bookings_count,
+         (SELECT count(*)::int FROM bookings b WHERE b.user_id = p.user_id AND ${liveBooking('b')}) AS bookings_count,
          (SELECT count(*)::int FROM match_players mp WHERE mp.user_id = p.user_id AND mp.player_status = 'Active') AS matches_count
     FROM people p`;
 
@@ -105,7 +107,7 @@ adminUsersRouter.get('/overview', async (_req, res) => {
             (SELECT count(*)::int FROM grounds WHERE approval_status = 'approved') AS total_facilities,
             (SELECT count(*)::int FROM grounds WHERE approval_status = 'pending') AS pending_facilities,
             (SELECT count(*)::int FROM bookings b JOIN slots s ON s.slot_id = b.slot_id
-              WHERE date_trunc('month', s.slot_date) = date_trunc('month', app_now()) AND b.booking_status NOT IN ('Cancelled', 'Rejected')) AS bookings_month,
+              WHERE date_trunc('month', s.slot_date) = date_trunc('month', app_now()) AND ${liveBooking('b')}) AS bookings_month,
             (SELECT coalesce(sum(p.amount), 0) FROM payments p JOIN bookings b ON b.booking_id = p.booking_id JOIN slots s ON s.slot_id = b.slot_id
               WHERE p.payment_status = 'Paid' AND date_trunc('month', s.slot_date) = date_trunc('month', app_now())) AS revenue_month,
             (SELECT count(*)::int FROM matches m JOIN bookings b ON b.booking_id = m.booking_id JOIN slots s ON s.slot_id = b.slot_id
@@ -212,7 +214,7 @@ adminUsersRouter.patch('/users/:id/suspension', async (req, res) => {
       await db.query('UPDATE user_sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL', [id]);
       await mailer
         .send(u.email, 'Your Matchify account has been suspended', `Hi ${u.first_name},\n\nYour Matchify account has been suspended: ${reason}\n\nIf you think this is a mistake, reply to this email.`)
-        .catch((error) => console.error('[mail] suspension email failed', error));
+        .catch((error) => log.error('[mail] suspension email failed', { error }));
     } else {
       if (u.status !== 'suspended') throw conflict('This account isn’t suspended.');
       await db.query(
@@ -223,7 +225,7 @@ adminUsersRouter.patch('/users/:id/suspension', async (req, res) => {
       await db.query(`SELECT 1 FROM create_notification($1, 'system', 'Account reinstated', 'Your Matchify account has been reinstated.')`, [id]);
       await mailer
         .send(u.email, 'Your Matchify account is active again', `Hi ${u.first_name},\n\nYour Matchify account has been reinstated. You can sign in again.`)
-        .catch((error) => console.error('[mail] reinstatement email failed', error));
+        .catch((error) => log.error('[mail] reinstatement email failed', { error }));
     }
     return loadUser(id, db);
   });
