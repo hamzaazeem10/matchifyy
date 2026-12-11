@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { notifyMatchFound, skillScore, locationScore } from '../src/ai/matching.js';
 import { config } from '../src/config.js';
-import { app, pool, register, request, uniqueUser } from './helpers.js';
+import { app, pool, register, request, uniqueUser, fitCapacity } from './helpers.js';
 
 // Players left by other test files share this database and would crowd the top-10 lists; matching skips simulated
 // accounts, so they're marked simulated for this file only and restored afterwards (admin lists and stats count them).
@@ -56,7 +56,7 @@ async function sportId(name: string) {
   return (await pool.query<{ sport_id: number }>('SELECT sport_id FROM sports WHERE sport_name = $1', [name])).rows[0]!.sport_id;
 }
 async function court(name: string, sport: string) {
-  const c = await request(app).post('/api/courts').set(as(owner)).send({ facilityId: groundId, name, sportId: sport, courtType: 'Turf', isIndoor: 'indoor', capacity: '10', pricePerHour: '2000', description: '', status: 'active' });
+  const c = await request(app).post('/api/courts').set(as(owner)).send({ facilityId: groundId, name, sportId: sport, courtType: 'Turf', isIndoor: 'indoor', capacity: fitCapacity(sport), pricePerHour: '2000', description: '', status: 'active' });
   expect(c.status, JSON.stringify(c.body)).toBe(201);
   return c.body.id as string;
 }

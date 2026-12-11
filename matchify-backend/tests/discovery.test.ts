@@ -101,7 +101,11 @@ describe('admin review', () => {
     await request(app)
       .put(`/api/grounds/${facilityId}`)
       .set(as(owner))
-      .send({ ...current, address: 'House 4, Street 12', sportIds: ['sport_futsal'], latitude: '33.7215', longitude: '73.0550' });
+      // The facility form's fields only: read-only ones (id, owner_id, rating...) are refused since 6.2 hardening.
+      .send({
+        name: current.name, description: current.description, address: 'House 4, Street 12', city: current.city, phone: current.phone,
+        email: current.email, latitude: '33.7215', longitude: '73.0550', sportIds: ['sport_futsal'], status: current.status, amenities: current.amenities,
+      });
     const resubmitted = (await request(app).get(`/api/grounds/${facilityId}`).set(as(owner))).body;
     expect(resubmitted.approvalStatus).toBe('pending');
   });

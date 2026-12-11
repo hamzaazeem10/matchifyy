@@ -67,3 +67,6 @@ export async function recordAttendance(userId: string, courtId: string, ownerId:
     await pool.query(`INSERT INTO booking_attendance (booking_id, status, marked_at, marked_by) VALUES ($1, $2, now(), $3)`, [b[0]!.booking_id, status, ownerId]);
   }
 }
+
+/** A court capacity that suits the sport (padel, badminton and table tennis courts hold 4 players). */
+export const fitCapacity = (sport: string) => (['sport_padel', 'sport_badminton', 'sport_table_tennis'].includes(sport) ? '4' : '10');

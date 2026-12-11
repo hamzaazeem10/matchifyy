@@ -133,7 +133,7 @@ describe('facilities', () => {
 
   it('refuses to drop a sport that a court still uses', async () => {
     const f = await makeFacility(owner, { name: 'Arena Badminton' });
-    await makeCourt(owner, f.id, { sportId: 'sport_badminton', name: 'Badminton 1' });
+    await makeCourt(owner, f.id, { sportId: 'sport_badminton', name: 'Badminton 1', capacity: '4' }); // badminton: 4 players
     const res = await request(app).put(`/api/grounds/${f.id}`).set(as(owner)).send(facilityForm({ name: 'Arena Badminton', sportIds: ['sport_futsal'] }));
     expect(res.status).toBe(409);
     expect(res.body.message).toMatch(/Badminton 1 is a Badminton court/);
@@ -143,14 +143,14 @@ describe('facilities', () => {
 describe('courts', () => {
   it('creates a court and adds its sport to the facility automatically', async () => {
     const f = await makeFacility(owner, { name: 'North Nazimabad Sports Hub', sportIds: ['sport_futsal'] });
-    const c = await makeCourt(owner, f.id, { sportId: 'sport_padel', name: 'Padel A', courtType: 'Premium', isIndoor: 'outdoor' });
+    const c = await makeCourt(owner, f.id, { sportId: 'sport_padel', name: 'Padel A', courtType: 'Premium', isIndoor: 'outdoor', capacity: '4' }); // padel: 4 players
     expect(c).toMatchObject({
       ground_id: f.id,
       sport_id: 'sport_padel',
       sport: { id: 'sport_padel', name: 'Padel' },
       surface_type: 'Premium',
       is_indoor: false,
-      capacity: 10,
+      capacity: 4,
       base_price_per_hour: 3000,
       status: 'active',
       todaysBookingsCount: 0,

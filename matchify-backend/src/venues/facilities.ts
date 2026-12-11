@@ -7,6 +7,7 @@ import { resolveSportIds, sportSlug } from '../sports.js';
 import { emailField } from '../validation.js';
 import { assertOwnsGround, managesGround, ownerScope, parseId } from './access.js';
 import { amenitiesField } from './amenities.js';
+import { assertNoUpcomingBookings, listWindow } from './rules.js';
 
 export const facilitiesRouter = Router();
 facilitiesRouter.use(requireAuth, requireRole('ground_owner', 'facility_staff', 'admin'));
@@ -112,7 +113,27 @@ const facilityBody = z.object({
   sportIds: z.array(z.string()).min(1, 'Select at least one sport offered.').max(20),
   status: statusField.optional().default('active'),
   amenities: amenitiesField,
-});
+}).strict(); // unknown fields (owner_id, approval_status...) are refused, never silently applied
+
+/** Same owner, same name and address (any letter case): a second copy of a venue they already listed. */
+async function assertNotDuplicate(db: Queryable, ownerId: string, name: string, address: string, exceptId: string | null) {
+  // Serialises this owner's facility writes, so two simultaneous submissions can't both pass the check.
+  await db.query('SELECT 1 FROM users WHERE user_id = $1 FOR UPDATE', [ownerId]);
+  const { rowCount } = await db.query(
+    `SELECT 1 FROM grounds WHERE owner_id = $1 AND is_active AND lower(trim(ground_name)) = lower($2) AND lower(trim(address)) = lower($3)
+        AND ($4::bigint IS NULL OR ground_id <> $4::bigint)`,
+    [ownerId, name, address, exceptId],
+  );
+  if (rowCount) throw conflict('You already have a facility with this name at this address.', { name: 'Already listed at this address.' });
+}
+
+/** Taking an open facility out of service (closed or inactive) must not strand players who already booked. */
+async function assertCanChangeStatus(db: Queryable, groundId: string, next: FacilityStatus) {
+  if (next === 'active') return;
+  const { rows } = await db.query<{ operating_status: FacilityStatus }>('SELECT operating_status FROM grounds WHERE ground_id = $1 FOR UPDATE', [groundId]);
+  if (rows[0]?.operating_status === next) return;
+  await assertNoUpcomingBookings(db, { groundId }, next === 'inactive' ? 'made inactive' : 'closed');
+}
 
 async function setFacilitySports(db: Queryable, groundId: string, sportIds: number[]) {
   // A sport cannot be dropped while one of the facility's courts still offers it.
@@ -135,10 +156,13 @@ async function setFacilitySports(db: Queryable, groundId: string, sportIds: numb
 
 facilitiesRouter.get('/', async (req, res) => {
   const { userId, isAdmin } = ownerScope(req);
-  const { rows } = await pool.query<FacilityRow>(
-    `${FACILITY_SELECT} WHERE ($1::boolean OR manages_ground(g.ground_id, $2)) ORDER BY g.created_at DESC, g.ground_id DESC`,
-    [isAdmin, userId],
+  const { limit, offset } = listWindow(req.query);
+  const { rows } = await pool.query<FacilityRow & { total: number }>(
+    `SELECT f.*, count(*) OVER ()::int AS total FROM (${FACILITY_SELECT} WHERE ($1::boolean OR manages_ground(g.ground_id, $2))) f
+      ORDER BY f.created_at DESC, f.ground_id DESC LIMIT $3 OFFSET $4`,
+    [isAdmin, userId, limit, offset],
   );
+  res.setHeader('X-Total-Count', String(rows[0]?.total ?? 0));
   res.json(rows.map(toFacility));
 });
 
@@ -155,6 +179,7 @@ facilitiesRouter.post('/', requireRole('ground_owner'), requireVerifiedEmail, as
   const sportIds = await resolveSportIds(body.sportIds);
 
   const facility = await withTransaction(async (db) => {
+    await assertNotDuplicate(db, userId, body.name, body.address, null);
     const { rows } = await db.query<{ ground_id: string }>(
       `INSERT INTO grounds (owner_id, ground_name, description, address, city, latitude, longitude,
                             contact_phone, contact_email, operating_status, approval_status, amenities)
@@ -176,6 +201,8 @@ facilitiesRouter.put('/:id', requireRole('ground_owner'), async (req, res) => {
 
   const facility = await withTransaction(async (db) => {
     await assertOwnsGround(db, id, userId);
+    await assertNotDuplicate(db, userId, body.name, body.address, id);
+    await assertCanChangeStatus(db, id, body.status);
     await db.query(
       `UPDATE grounds SET ground_name = $2, description = $3, address = $4, city = $5, latitude = $6, longitude = $7,
                           contact_phone = $8, contact_email = $9, operating_status = $10, amenities = $11, updated_at = CURRENT_TIMESTAMP,
@@ -194,10 +221,14 @@ facilitiesRouter.put('/:id', requireRole('ground_owner'), async (req, res) => {
 facilitiesRouter.patch('/:id/status', requireRole('ground_owner'), async (req, res) => {
   const { userId } = ownerScope(req);
   const id = parseId(req.params.id, 'Facility');
-  const { status } = z.object({ status: statusField }).parse(req.body);
-  await assertOwnsGround(pool, id, userId);
-  await pool.query('UPDATE grounds SET operating_status = $2, updated_at = CURRENT_TIMESTAMP WHERE ground_id = $1', [id, status]);
-  res.json(await loadFacility(id));
+  const { status } = z.object({ status: statusField }).strict().parse(req.body);
+  const facility = await withTransaction(async (db) => {
+    await assertOwnsGround(db, id, userId);
+    await assertCanChangeStatus(db, id, status);
+    await db.query('UPDATE grounds SET operating_status = $2, updated_at = CURRENT_TIMESTAMP WHERE ground_id = $1', [id, status]);
+    return loadFacility(id, db);
+  });
+  res.json(facility);
 });
 
 facilitiesRouter.delete('/:id', requireRole('ground_owner'), async (req, res) => {

@@ -10,7 +10,7 @@ import { liveContext } from '../src/assistant/live.js';
 import { citiesIn } from '../src/assistant/places.js';
 import { unsupportedClaim, type Grounding } from '../src/assistant/prompt.js';
 import { config } from '../src/config.js';
-import { app, pool, register, request, uniqueUser } from './helpers.js';
+import { app, pool, register, request, uniqueUser, fitCapacity } from './helpers.js';
 
 afterAll(async () => {
   await new Promise((r) => setTimeout(r, 300));
@@ -74,13 +74,13 @@ async function venue(key: string, name: string, city: string, courts: [string, s
   expect(g.status).toBe(201);
   id[key] = g.body.id;
   for (const [n, sport, price] of courts) {
-    const c = await request(app).post('/api/courts').set(as(owner)).send({ facilityId: g.body.id, name: n, sportId: sport, courtType: 'Turf', isIndoor: 'indoor', capacity: '10', pricePerHour: String(price), description: '', status: 'active' });
+    const c = await request(app).post('/api/courts').set(as(owner)).send({ facilityId: g.body.id, name: n, sportId: sport, courtType: 'Turf', isIndoor: 'indoor', capacity: fitCapacity(sport), pricePerHour: String(price), description: '', status: 'active' });
     courtOf[`${key}:${sport}`] = c.body.id;
   }
   if (approve) expect((await request(app).patch(`/api/admin/facilities/${g.body.id}/review`).set(as(admin)).send({ decision: 'approved' })).status).toBe(200);
 }
 const setPrice = async (key: string, sport: string, name: string, price: number) => {
-  const res = await request(app).put(`/api/courts/${courtOf[`${key}:${sport}`]}`).set(as(owner)).send({ facilityId: id[key], name, sportId: sport, courtType: 'Turf', isIndoor: 'indoor', capacity: '10', pricePerHour: String(price), description: '', status: 'active' });
+  const res = await request(app).put(`/api/courts/${courtOf[`${key}:${sport}`]}`).set(as(owner)).send({ facilityId: id[key], name, sportId: sport, courtType: 'Turf', isIndoor: 'indoor', capacity: fitCapacity(sport), pricePerHour: String(price), description: '', status: 'active' });
   expect(res.status).toBe(200);
 };
 const slotAt = async (key: string, sport: string, hour: number) => {

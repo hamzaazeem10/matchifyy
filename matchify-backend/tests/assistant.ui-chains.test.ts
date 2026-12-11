@@ -3,7 +3,7 @@
 // real guest endpoint and planner. Local test database only; no language model is called.
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { app, pool, register, request, uniqueUser } from './helpers.js';
+import { app, pool, register, request, uniqueUser, fitCapacity } from './helpers.js';
 
 afterAll(async () => {
   await new Promise((r) => setTimeout(r, 300));
@@ -28,7 +28,7 @@ async function venue(key: string, name: string, city: string, courts: [string, s
   expect(g.status).toBe(201);
   id[key] = g.body.id;
   for (const [n, sport, price] of courts) {
-    const c = await request(app).post('/api/courts').set(as(owner)).send({ facilityId: g.body.id, name: n, sportId: sport, courtType: 'Turf', isIndoor: 'indoor', capacity: '10', pricePerHour: String(price), description: '', status: 'active' });
+    const c = await request(app).post('/api/courts').set(as(owner)).send({ facilityId: g.body.id, name: n, sportId: sport, courtType: 'Turf', isIndoor: 'indoor', capacity: fitCapacity(sport), pricePerHour: String(price), description: '', status: 'active' });
     courtOf[`${key}:${sport}`] = c.body.id;
   }
   expect((await request(app).patch(`/api/admin/facilities/${g.body.id}/review`).set(as(admin)).send({ decision: 'approved' })).status).toBe(200);

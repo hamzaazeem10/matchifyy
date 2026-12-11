@@ -11,7 +11,7 @@ import {
   myPayments,
   resolveGround,
 } from '../src/assistant/retrieval.js';
-import { app, pool, register, request, uniqueUser } from './helpers.js';
+import { app, pool, register, request, uniqueUser, fitCapacity } from './helpers.js';
 
 /*
  * The assistant's database lookups, against the local test database (tests/global-setup.ts). Every fixture lives in
@@ -53,7 +53,7 @@ async function newFacility(s: Session, name: string, sportIds: string[]) {
 
 async function newCourt(s: Session, facilityId: string, name: string, sportId: string, price: number) {
   const res = await request(app).post('/api/courts').set(as(s)).send({
-    facilityId, name, sportId, courtType: 'Turf', isIndoor: 'indoor', capacity: '10', pricePerHour: String(price), description: '', status: 'active',
+    facilityId, name, sportId, courtType: 'Turf', isIndoor: 'indoor', capacity: fitCapacity(sportId), pricePerHour: String(price), description: '', status: 'active',
   });
   expect(res.status).toBe(201);
   return res.body.id as string;

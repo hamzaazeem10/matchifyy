@@ -12,7 +12,7 @@ import { staleSafe, ungroundedFigure, unsupportedClaim, type Grounding } from '.
 import { availability, catalogue } from '../src/assistant/retrieval.js';
 import { respond } from '../src/assistant/service.js';
 import { config } from '../src/config.js';
-import { app, pool, register, request, uniqueUser } from './helpers.js';
+import { app, pool, register, request, uniqueUser, fitCapacity } from './helpers.js';
 
 afterAll(async () => {
   await new Promise((r) => setTimeout(r, 300));
@@ -101,7 +101,7 @@ async function newFacility(s: Session, name: string, sportIds: string[]) {
   return res.body.id as string;
 }
 async function newCourt(s: Session, facilityId: string, name: string, sportId: string, price: number) {
-  const res = await request(app).post('/api/courts').set(as(s)).send({ facilityId, name, sportId, courtType: 'Turf', isIndoor: 'indoor', capacity: '10', pricePerHour: String(price), description: '', status: 'active' });
+  const res = await request(app).post('/api/courts').set(as(s)).send({ facilityId, name, sportId, courtType: 'Turf', isIndoor: 'indoor', capacity: fitCapacity(sportId), pricePerHour: String(price), description: '', status: 'active' });
   expect(res.status).toBe(201);
   return res.body.id as string;
 }
@@ -579,7 +579,7 @@ describe('follow-ups: the conversation picks the venue, place, sport or day; the
     const list = await guest(`badminton venues in ${REGION}`);
     expect(text(await guest('how much does the first one cost?', { topic: list.body.topic }))).toMatch(/PKR 1,200/);
     const court = (await pool.query<{ court_id: string }>(`SELECT court_id FROM courts WHERE ground_id = $1 AND court_name = 'Badminton 1'`, [arena])).rows[0]!.court_id;
-    expect((await request(app).put(`/api/courts/${court}`).set(as(owner)).send({ facilityId: arena, name: 'Badminton 1', sportId: 'sport_badminton', courtType: 'Turf', isIndoor: 'indoor', capacity: '10', pricePerHour: '1300', description: '', status: 'active' })).status).toBe(200);
+    expect((await request(app).put(`/api/courts/${court}`).set(as(owner)).send({ facilityId: arena, name: 'Badminton 1', sportId: 'sport_badminton', courtType: 'Turf', isIndoor: 'indoor', capacity: '4', pricePerHour: '1300', description: '', status: 'active' })).status).toBe(200);
     const again = await guest('how much does the first one cost?', { topic: list.body.topic });
     expect(text(again)).toMatch(/PKR 1,300/);
     expect(text(again)).not.toMatch(/PKR 1,200/);
@@ -614,7 +614,7 @@ describe('follow-ups: the conversation picks the venue, place, sport or day; the
 describe('asking about a price or time from an earlier answer gets a fresh lookup', () => {
   const setPadelPrice = async (price: number) => {
     const court = (await pool.query<{ court_id: string }>(`SELECT court_id FROM courts WHERE ground_id = $1 AND court_name = 'Padel 1'`, [padel])).rows[0]!.court_id;
-    const res = await request(app).put(`/api/courts/${court}`).set(as(owner2)).send({ facilityId: padel, name: 'Padel 1', sportId: 'sport_padel', courtType: 'Turf', isIndoor: 'indoor', capacity: '10', pricePerHour: String(price), description: '', status: 'active' });
+    const res = await request(app).put(`/api/courts/${court}`).set(as(owner2)).send({ facilityId: padel, name: 'Padel 1', sportId: 'sport_padel', courtType: 'Turf', isIndoor: 'indoor', capacity: '4', pricePerHour: String(price), description: '', status: 'active' });
     expect(res.status).toBe(200);
   };
   afterAll(() => setPadelPrice(4500));
