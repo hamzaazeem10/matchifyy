@@ -11,6 +11,7 @@ import { FacilityForm } from '@/components/facilities/FacilityForm';
 import { emptyFacilityFormValues } from '@/utils/facilityConstants';
 import { FacilityDetailsModal } from '@/components/facilities/FacilityDetailsModal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { useToast } from '@/hooks/useToast';
 import { groundService } from '@/services/groundService';
 import type {
   FacilityWithDetails,
@@ -39,6 +40,9 @@ export function Facilities() {
   const [detailsFacility, setDetailsFacility] = useState<FacilityWithDetails | null>(null);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const toast = useToast();
+  // A rejected save (duplicate name, invalid value, lost session) keeps the form open and says why.
+  const saveFailed = (err: unknown) => toast({ title: 'Couldn’t save', description: err instanceof Error ? err.message : 'Please try again.', tone: 'error' });
 
   useEffect(() => {
     let active = true;
@@ -111,6 +115,8 @@ export function Facilities() {
         setFacilities((prev) => [created, ...prev]);
       }
       setFormMode(null);
+    } catch (err) {
+      saveFailed(err);
     } finally {
       setSubmitting(false);
     }

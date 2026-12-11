@@ -23,6 +23,8 @@ function validate(values: CourtFormValues): FormErrors {
     errors.capacity = 'Capacity is required.';
   } else if (!(Number(values.capacity) > 0)) {
     errors.capacity = 'Capacity must be a positive number.';
+  } else if (!Number.isInteger(Number(values.capacity)) || Number(values.capacity) > 1000) {
+    errors.capacity = 'Capacity must be a whole number (up to 1000).';
   }
 
   if (!values.pricePerHour.trim()) {

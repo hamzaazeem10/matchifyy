@@ -12,6 +12,7 @@ import { CourtForm } from '@/components/courts/CourtForm';
 import { CourtDetailsModal } from '@/components/courts/CourtDetailsModal';
 import { FacilitySelector } from '@/components/courts/FacilitySelector';
 import { emptyCourtFormValues } from '@/utils/courtConstants';
+import { useToast } from '@/hooks/useToast';
 import { courtService } from '@/services/courtService';
 import { groundService } from '@/services/groundService';
 import type {
@@ -43,6 +44,9 @@ export function Courts() {
   const [detailsCourt, setDetailsCourt] = useState<CourtWithDetails | null>(null);
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const toast = useToast();
+  // A rejected save (duplicate name, invalid value, lost session) keeps the form open and says why.
+  const saveFailed = (err: unknown) => toast({ title: 'Couldn’t save', description: err instanceof Error ? err.message : 'Please try again.', tone: 'error' });
 
   useEffect(() => {
     let active = true;
@@ -137,6 +141,8 @@ export function Courts() {
         setCourts((prev) => [created, ...prev]);
       }
       setFormMode(null);
+    } catch (err) {
+      saveFailed(err);
     } finally {
       setSubmitting(false);
     }
