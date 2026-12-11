@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { FacilityStatusBadge } from './FacilityStatusBadge';
 import { formatPKR } from '@/utils/formatters';
 import type { FacilityWithDetails } from '@/types';
+import { FacilityMap } from '@/components/map/LazyMaps';
 
 interface FacilityDetailsModalProps {
   facility: FacilityWithDetails | null;
@@ -59,6 +60,11 @@ export function FacilityDetailsModal({ facility, onClose, onEdit }: FacilityDeta
               <p className="text-sm text-text-muted">{facility.city}</p>
             </div>
           </div>
+          {facility.latitude != null && facility.longitude != null && (
+            <div className="sm:col-span-2">
+              <FacilityMap point={{ lat: facility.latitude, lng: facility.longitude }} name={facility.name} />
+            </div>
+          )}
           <div className="flex items-start gap-2.5 rounded-xl border border-border bg-surface-raised p-3">
             <Phone size={16} className="mt-0.5 shrink-0 text-text-faint" />
             <div>

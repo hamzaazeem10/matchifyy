@@ -19,6 +19,7 @@ import { ApiRequestError } from '@/services/api';
 import { matchService } from '@/services/matchService';
 import { formatDateLabel, formatTimeRange } from '@/utils/formatters';
 import type { MatchDetail, MatchRequestView } from '@/types';
+import { FacilityMap } from '@/components/map/LazyMaps';
 
 type State = { id: string; status: 'ready'; match: MatchDetail } | { id: string; status: 'notfound' | 'error' };
 type Confirm = { kind: 'leave' } | { kind: 'cancel' } | { kind: 'withdraw' } | { kind: 'decline'; request: MatchRequestView };
@@ -123,6 +124,11 @@ export function MatchDetailPage() {
             · {m.courtName} · {m.area}, {m.region}
           </li>
         </ul>
+        {m.location && (
+          <div className="mt-4">
+            <FacilityMap point={m.location} name={m.facilityName} />
+          </div>
+        )}
         <p className="mt-3 text-sm text-text-muted">
           Organised by <span className="text-text">{m.organizerName}</span>
         </p>

@@ -45,6 +45,10 @@ const schema = z.object({
   COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
   /** Where rate-limit counts live. database: shared by every API instance (migration 017). Unset: database in production, memory otherwise. */
   RATE_LIMIT_STORE: z.enum(['memory', 'database']).optional(),
+  /** Address search (OpenStreetMap Nominatim, free): the service URL, the country to search (ISO code; empty = any) and an optional contact for its User-Agent. */
+  GEOCODER_URL: z.string().url().default('https://nominatim.openstreetmap.org'),
+  GEOCODER_COUNTRY: z.string().regex(/^([a-z]{2}(,[a-z]{2})*)?$/, 'comma-separated two-letter country codes').default('pk'),
+  GEOCODER_CONTACT: z.string().max(200).optional(),
   /** Email providers accepted for new accounts (auth/emailDomains.ts). Comma separated; REPLACES the built-in list. */
   EMAIL_DOMAIN_ALLOWLIST: z.string().optional(),
   /** Comma separated domains ADDED to the list (e.g. another university). */
@@ -110,6 +114,8 @@ export const config = {
   ...env,
   isProduction: env.NODE_ENV === 'production',
   RATE_LIMIT_STORE: env.RATE_LIMIT_STORE ?? (env.NODE_ENV === 'production' ? 'database' : 'memory'),
+  /** Nominatim's policy asks for an identifying User-Agent; it never contains secrets. */
+  geocoderUserAgent: `Matchify/1.0 (${env.GEOCODER_CONTACT || env.APP_URL})`,
   walletDemoMoney: env.WALLET_DEMO_MONEY ? env.WALLET_DEMO_MONEY === 'on' : env.NODE_ENV !== 'production',
   corsOrigins: [env.APP_URL, ...env.CORS_ORIGINS.split(',')]
     .map((o) => o.trim().replace(/\/$/, ''))

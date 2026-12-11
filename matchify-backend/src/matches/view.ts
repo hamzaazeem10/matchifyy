@@ -20,7 +20,7 @@ export const webSkill = (db: string | null): SkillLevel => (db === 'Beginner' ? 
 export const MATCH_SELECT = `
   SELECT m.match_id, m.title, m.description, m.skill_level, m.max_players, m.match_status, m.creator_id, m.created_at, m.cancel_reason,
          b.booking_id, b.booking_status, s.slot_date, s.start_time, s.end_time,
-         c.court_name, c.capacity, sp.sport_name, c.sport_id, g.ground_id, g.ground_name, g.city, g.approval_status,
+         c.court_name, c.capacity, sp.sport_name, c.sport_id, g.ground_id, g.ground_name, g.city, g.approval_status, g.latitude, g.longitude,
          concat_ws(' ', u.first_name, u.last_name) AS organizer_name,
          (SELECT count(*) FROM match_players mp WHERE mp.match_id = m.match_id AND mp.player_status = 'Active')::int AS players_count,
          (SELECT count(*) FROM join_requests jr WHERE jr.match_id = m.match_id AND jr.request_status = 'Pending')::int AS pending_count,
@@ -66,6 +66,8 @@ export interface MatchRow {
   ground_name: string;
   city: string;
   approval_status: string;
+  latitude: string | null;
+  longitude: string | null;
   organizer_name: string;
   players_count: number;
   pending_count: number;
@@ -84,6 +86,7 @@ export function toSummary(r: MatchRow) {
     facilityName: r.ground_name,
     area,
     region,
+    ...(r.latitude != null && r.longitude != null ? { location: { lat: Number(r.latitude), lng: Number(r.longitude) } } : {}),
     courtName: r.court_name,
     date: r.slot_date,
     startTime: hhmm(r.start_time),

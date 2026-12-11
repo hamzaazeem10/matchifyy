@@ -45,7 +45,7 @@ with simpler rules, so the site keeps working.
    `SMTP_PASS` and `MAIL_FROM`. Password resets and staff invitations depend on this.
 6. **Optional:** a Groq API key (`GROQ_API_KEY`) and/or a Gemini API key (`GEMINI_API_KEY`, its Google project needs
    billing) for the chat assistant's free-text answers, set on the **API**; a map tile provider for heavy
-   traffic (`VITE_MAP_TILE_URL`, `VITE_MAP_ATTRIBUTION`; the default CARTO tiles are for light use, check their terms).
+   traffic (`VITE_MAP_TILE_URL`, `VITE_MAP_ATTRIBUTION`; the default OpenStreetMap tiles are free with attribution for light use, see their tile usage policy). Address search uses OpenStreetMap Nominatim through the API (`GEOCODER_URL`, `GEOCODER_COUNTRY`, `GEOCODER_CONTACT`).
 
 ## 2a. Option A: Render (managed, simplest)
 

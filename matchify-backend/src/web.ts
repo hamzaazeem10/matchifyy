@@ -30,6 +30,8 @@ export function serveWeb(app: Express, dir: string): void {
   const headers = helmet({
     contentSecurityPolicy: { useDefaults: false, directives: WEB_CSP },
     permittedCrossDomainPolicies: false,
+    // OpenStreetMap's tile servers refuse requests without a Referer; this sends only the site's origin to other sites.
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   });
   app.use((req, res, next) => (req.path.startsWith('/api/') ? next() : headers(req, res, next)));
   app.use((_req, res, next) => {

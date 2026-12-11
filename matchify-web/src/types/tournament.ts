@@ -26,6 +26,8 @@ export interface TournamentSummary {
   facilityName: string;
   area: string;
   region: Region;
+  /** The venue's map position, when the owner has set it. */
+  location?: { lat: number; lng: number };
   startDate: string; // YYYY-MM-DD
   endDate: string;
   maxTeams: number;

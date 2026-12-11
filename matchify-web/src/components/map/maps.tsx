@@ -6,7 +6,7 @@ import 'leaflet/dist/leaflet.css';
 import './maps.css';
 import { formatPKR } from '@/utils/formatters';
 import { formatDistance } from '@/utils/geo';
-import { DEFAULT_CENTER, DEFAULT_ZOOM, MAP_ATTRIBUTION, directionsUrl, tileUrlFor } from '@/utils/mapConfig';
+import { DEFAULT_CENTER, DEFAULT_ZOOM, MAP_ATTRIBUTION, MAP_MAX_ZOOM, USING_DEFAULT_TILES, directionsUrl, osmUrl, tileUrlFor } from '@/utils/mapConfig';
 import { currentTheme, onThemeChange } from '@/utils/theme';
 import type { DiscoveredPoint, GeoPoint, MapPin } from '@/types';
 import { VERIFICATION } from '@/utils/discovered';
@@ -29,7 +29,15 @@ function Tiles() {
   const [theme, setTheme] = useState(() => currentTheme());
   useEffect(() => onThemeChange(setTheme), []);
   // key: a new layer when the theme changes, so Leaflet loads the other style.
-  return <TileLayer key={theme} url={tileUrlFor(theme)} attribution={MAP_ATTRIBUTION} />;
+  return (
+    <TileLayer
+      key={theme}
+      url={tileUrlFor(theme)}
+      attribution={MAP_ATTRIBUTION}
+      maxZoom={MAP_MAX_ZOOM}
+      className={theme === 'dark' && USING_DEFAULT_TILES ? 'matchify-tiles-dark' : undefined}
+    />
+  );
 }
 
 /** Fits the view to the points whenever they change. */
@@ -111,6 +119,14 @@ export function FacilityMap({ point, name }: { point: GeoPoint; name: string }) 
         </Popup>
       </Marker>
     </MapContainer>
+    <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+      <a href={directionsUrl(point)} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand hover:underline">
+        Get directions
+      </a>
+      <a href={osmUrl(point)} target="_blank" rel="noopener noreferrer" className="text-text-muted hover:underline">
+        View on OpenStreetMap
+      </a>
+    </p>
     </div>
   );
 }

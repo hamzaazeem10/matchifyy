@@ -19,6 +19,7 @@ import { ApiRequestError } from '@/services/api';
 import { tournamentService } from '@/services/tournamentService';
 import { minTeamsFor } from '@/types';
 import type { BracketMatch, TournamentDetail } from '@/types';
+import { FacilityMap } from '@/components/map/LazyMaps';
 
 type State = { id: string; status: 'ready'; tournament: TournamentDetail } | { id: string; status: 'notfound' | 'error' };
 type Confirm = { kind: 'generate' } | { kind: 'cancel' } | { kind: 'withdraw'; teamId: string; teamName: string };
@@ -126,6 +127,11 @@ export function TournamentDetailPage() {
             <Users size={14} /> {t.teamsCount} of {t.maxTeams} teams · {isLeague ? 'league (everyone plays everyone)' : 'knockout (single elimination)'}
           </li>
         </ul>
+        {t.location && (
+          <div className="mt-4">
+            <FacilityMap point={t.location} name={t.facilityName} />
+          </div>
+        )}
         {t.description && <p className="mt-3 text-sm text-text-muted">{t.description}</p>}
         {t.status === 'cancelled' && (
           <p role="status" className="mt-4 rounded-xl border border-border bg-surface-raised px-4 py-3 text-sm text-text-muted">

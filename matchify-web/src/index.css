@@ -223,3 +223,8 @@ input::-webkit-calendar-picker-indicator:focus {
 
 html { scroll-behavior: smooth; }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+
+/* OpenStreetMap has no dark style: darken its tiles in the dark theme (labels stay readable, water stays blue-ish). */
+.matchify-tiles-dark {
+  filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
+}

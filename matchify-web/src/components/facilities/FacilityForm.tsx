@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Crosshair, MapPin } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { PinPicker } from '@/components/map/LazyMaps';
+import { AddressSearch } from '@/components/map/AddressSearch';
+import { geoService, type GeoResult } from '@/services/geoService';
 import type { FormEvent } from 'react';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
@@ -82,6 +84,40 @@ export function FacilityForm({ formId, initialValues, onSubmit }: FacilityFormPr
   function placePin(la: number, ln: number) {
     setValues((prev) => ({ ...prev, latitude: la.toFixed(5), longitude: ln.toFixed(5) }));
     setErrors((prev) => ({ ...prev, latitude: undefined, longitude: undefined }));
+  }
+
+  /** Fills the address and city from a found place, but never overwrites what the owner already typed (unless asked). */
+  function applyPlace(place: GeoResult, overwrite: boolean) {
+    const cityText = [place.area, place.city].filter(Boolean).join(', ');
+    setValues((prev) => ({
+      ...prev,
+      address: overwrite || !prev.address.trim() ? place.label.slice(0, 300) : prev.address,
+      city: (overwrite || !prev.city.trim()) && cityText ? cityText.slice(0, 100) : prev.city,
+    }));
+    setErrors((prev) => ({ ...prev, address: undefined, city: undefined }));
+  }
+
+  function pickPlace(place: GeoResult) {
+    placePin(place.lat, place.lng);
+    applyPlace(place, false);
+    setShowMap(true);
+  }
+
+  const [lookingUp, setLookingUp] = useState(false);
+  /** "Use the pin's address": the address at the pin, replacing the address field. */
+  async function addressFromPin() {
+    if (!pin) return;
+    setLookingUp(true);
+    setLocateError(null);
+    try {
+      const place = await geoService.reverse(pin.lat, pin.lng);
+      if (place) applyPlace(place, true);
+      else setLocateError('No address is known at that spot. Type it in the Address field.');
+    } catch (err) {
+      setLocateError(err instanceof Error ? err.message : 'Couldn’t look up the address.');
+    } finally {
+      setLookingUp(false);
+    }
   }
 
   /** For owners filling the form at the venue itself. */
@@ -175,6 +211,7 @@ export function FacilityForm({ formId, initialValues, onSubmit }: FacilityFormPr
       <fieldset className="flex flex-col gap-3">
         <legend className="mb-1 text-sm font-medium text-text">Map location</legend>
         <p className="text-xs text-text-muted">Optional, but players can only find you on the map and by distance once it’s set.</p>
+        <AddressSearch onPick={pickPlace} label="Find the facility by address" />
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="secondary" size="sm" onClick={() => setShowMap((v) => !v)} aria-expanded={showMap}>
             <MapPin size={15} aria-hidden /> {showMap ? 'Hide map' : 'Pick on map'}
@@ -182,6 +219,11 @@ export function FacilityForm({ formId, initialValues, onSubmit }: FacilityFormPr
           <Button type="button" variant="secondary" size="sm" onClick={locateMe} disabled={locating}>
             <Crosshair size={15} aria-hidden /> {locating ? 'Finding you…' : 'Use my current location'}
           </Button>
+          {hasPin && (
+            <Button type="button" variant="secondary" size="sm" onClick={() => void addressFromPin()} disabled={lookingUp}>
+              {lookingUp ? 'Looking up…' : 'Use the pin’s address'}
+            </Button>
+          )}
           {hasPin && (
             <Button type="button" variant="ghost" size="sm" onClick={() => setValues((prev) => ({ ...prev, latitude: '', longitude: '' }))}>
               Clear location

@@ -26,6 +26,8 @@ export interface MatchSummary {
   facilityName: string;
   area: string;
   region: Region;
+  /** The venue's map position, when the owner has set it. */
+  location?: { lat: number; lng: number };
   courtName: string;
   date: string; // YYYY-MM-DD
   startTime: string;

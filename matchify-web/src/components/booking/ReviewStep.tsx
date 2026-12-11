@@ -6,6 +6,7 @@ import { Card, CardHeader } from '@/components/ui/Card';
 import type { ChosenSlot } from '@/components/booking/BookingSummary';
 import { formatDateLabel, formatPKR, formatTimeRange } from '@/utils/formatters';
 import type { FacilityDetail } from '@/types';
+import { FacilityMap } from '@/components/map/LazyMaps';
 
 interface ReviewStepProps {
   facility: FacilityDetail;
@@ -47,6 +48,11 @@ export function ReviewStep({ facility, chosen, onBack, onContinue }: ReviewStepP
         <p className="mt-1 text-xs text-text-faint">
           {facility.address}, {facility.area}, {facility.region}
         </p>
+        {facility.latitude != null && facility.longitude != null && (
+          <div className="mt-3">
+            <FacilityMap point={{ lat: facility.latitude, lng: facility.longitude }} name={facility.name} />
+          </div>
+        )}
       </Card>
 
       <Card>

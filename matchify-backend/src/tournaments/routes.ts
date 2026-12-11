@@ -34,7 +34,7 @@ async function notifyUser(db: Queryable, userId: string, title: string, message:
 const TOURNAMENT_SELECT = `
   SELECT tr.tournament_id, tr.tournament_name, tr.description, tr.organizer_id, tr.tournament_start::text AS start_date, tr.tournament_end::text AS end_date,
          tr.max_teams, tr.tournament_status, tr.tournament_format, tr.champion_team_id, tr.created_at,
-         sp.sport_name, tr.sport_id, g.ground_id, g.ground_name, g.city, g.approval_status,
+         sp.sport_name, tr.sport_id, g.ground_id, g.ground_name, g.city, g.approval_status, g.latitude, g.longitude,
          ch.team_name AS champion_name,
          (SELECT count(*) FROM tournament_teams tt WHERE tt.tournament_id = tr.tournament_id AND tt.registration_status = 'Approved')::int AS teams_count,
          (tr.tournament_status = 'Open' AND app_now()::date < tr.tournament_start) AS registration_open,
@@ -67,6 +67,8 @@ interface TournamentRow {
   ground_name: string;
   city: string;
   approval_status: string;
+  latitude: string | null;
+  longitude: string | null;
   champion_name: string | null;
   teams_count: number;
   registration_open: boolean;
@@ -88,6 +90,7 @@ function toSummary(r: TournamentRow) {
     facilityName: r.ground_name,
     area,
     region,
+    ...(r.latitude != null && r.longitude != null ? { location: { lat: Number(r.latitude), lng: Number(r.longitude) } } : {}),
     startDate: r.start_date,
     endDate: r.end_date,
     maxTeams: r.max_teams,
