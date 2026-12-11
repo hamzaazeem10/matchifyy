@@ -459,7 +459,21 @@ export interface AiStatus {
   events: { kind: string; action: string; n: number }[];
   notifications: { kind: string; n: number }[];
   assistant: { questions: number; scripted: number; llm: number; unsure: number; helpful: number; unhelpful: number; handoffs: number; to_label: number };
-  behaviour: { busiest_hour: number | null; busiest_day: number | null; avg_lead_hours: number | null; prepaid_share: number | null; repeat_share: number | null; noshow_rate: number | null };
+  /** Anonymised, last 60 days (proposal: user behaviour analysis). */
+  behaviour: {
+    bookings?: number;
+    busiest_hour: number | null;
+    busiest_day: number | null;
+    weekend_share?: number | null;
+    avg_lead_hours: number | null;
+    prepaid_share: number | null;
+    repeat_share: number | null;
+    /** Sessions marked Absent over sessions with attendance recorded. */
+    noshow_rate: number | null;
+    cancel_rate?: number | null;
+    late_cancel_share?: number | null;
+    top_sports?: { sport: string; share: number }[];
+  };
 }
 
 export interface QuestionToLabel {

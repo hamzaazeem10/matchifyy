@@ -11,6 +11,7 @@ import { logEvent } from './notify.js';
 import { demandFor, scoreBookings } from './predictions.js';
 import { demandInsights } from './demandInsights.js';
 import { revenueForecast } from './revenueForecast.js';
+import { behaviourSummary } from './behaviour.js';
 import { recommendFor } from './recommendations.js';
 import { searchAreas } from './areas.js';
 import { attendanceConfirmed, CONFIRM_KIND } from './attendance.js';
@@ -244,20 +245,7 @@ aiRouter.get('/status', requireRole('admin'), async (_req, res) => {
               count(*) FILTER (WHERE sender = 'user' AND label_intent IS NULL AND (confidence IS NULL OR confidence < 0.65))::int AS to_label
          FROM assistant_messages WHERE created_at > now() - interval '30 days'`,
     ),
-    // Anonymized behaviour summary: no names, only counts.
-    pool.query<{ busiest_hour: number | null; busiest_day: number | null; avg_lead_hours: number | null; prepaid_share: number | null; repeat_share: number | null; noshow_rate: number | null }>(
-      `WITH b AS (
-         SELECT b.user_id, s.slot_date, s.start_time, b.booking_status, b.booked_at,
-                EXISTS (SELECT 1 FROM payments p WHERE p.booking_id = b.booking_id AND p.payment_status = 'Paid') AS prepaid
-           FROM bookings b JOIN slots s ON s.slot_id = b.slot_id WHERE s.slot_date > app_now()::date - 60
-       )
-       SELECT (SELECT extract(hour FROM start_time)::int FROM b GROUP BY 1 ORDER BY count(*) DESC LIMIT 1) AS busiest_hour,
-              (SELECT extract(isodow FROM slot_date)::int FROM b GROUP BY 1 ORDER BY count(*) DESC LIMIT 1) AS busiest_day,
-              (SELECT avg(extract(epoch FROM ((slot_date + start_time) - (booked_at AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Karachi'))) / 3600)::float FROM b) AS avg_lead_hours,
-              (SELECT avg(prepaid::int)::float FROM b) AS prepaid_share,
-              (SELECT avg((n > 1)::int)::float FROM (SELECT user_id, count(*) AS n FROM b GROUP BY 1) x) AS repeat_share,
-              (SELECT (count(*) FILTER (WHERE booking_status = 'No-Show'))::float / nullif(count(*) FILTER (WHERE booking_status IN ('Completed', 'No-Show')), 0) FROM b) AS noshow_rate`,
-    ),
+    behaviourSummary(), // anonymised: counts and shares only (ai/behaviour.ts)
   ]);
   res.json({
     service: { configured: aiConfigured(), reachable: models !== null, available: aiAvailable() },
@@ -271,7 +259,7 @@ aiRouter.get('/status', requireRole('admin'), async (_req, res) => {
     events: events.rows,
     notifications: notes.rows,
     assistant: assistant.rows[0],
-    behaviour: behaviour.rows[0],
+    behaviour,
     knowledge: knowledgeSummary(knowledgeStore.status()),
   });
 });

@@ -1,6 +1,7 @@
 import type { Queryable } from '../db.js';
 import { reliabilityOf } from '../people/reliability.js';
 import { myBookings, myPayments } from './retrieval.js';
+import { isNoShow } from '../ai/behaviour.js';
 
 /*
  * The signed-in user's own data, for scripted answers and as facts for the language model. Every query is keyed by
@@ -128,7 +129,7 @@ export async function ownerMonth(db: Queryable, userId: string): Promise<{ booki
      )
      SELECT count(*)::int AS bookings,
             count(*) FILTER (WHERE booking_status = 'Completed')::int AS completed,
-            count(*) FILTER (WHERE booking_status = 'No-Show')::int AS no_shows,
+            count(*) FILTER (WHERE ${isNoShow('mine')})::int AS no_shows, -- marked Absent by the venue
             count(*) FILTER (WHERE booking_status IN ('Cancelled', 'Rejected'))::int AS cancelled,
             coalesce((SELECT sum(p.amount) FROM payments p JOIN mine m ON m.booking_id = p.booking_id WHERE p.payment_status = 'Paid'), 0)::float AS revenue
        FROM mine`,

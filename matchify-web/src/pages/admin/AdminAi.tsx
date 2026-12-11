@@ -224,7 +224,7 @@ function Summary({ s }: { s: AiStatus }) {
         )}
       </Card>
       <Card aria-label="How players book">
-        <CardHeader title="How players book" description="Last 60 days, no names" />
+        <CardHeader title="How players book" description={`Last 60 days, no names${b.bookings ? ` · ${b.bookings} bookings` : ''}`} />
         <dl className="grid grid-cols-2 gap-y-2 text-sm">
           <dt className="text-text-muted">Busiest time</dt>
           <dd className="text-right text-text">{b.busiest_day && b.busiest_hour !== null ? `${DAY_NAMES[b.busiest_day]} ${hourLabel(b.busiest_hour)}` : '–'}</dd>
@@ -234,8 +234,17 @@ function Summary({ s }: { s: AiStatus }) {
           <dd className="text-right text-text">{pct(b.prepaid_share)}</dd>
           <dt className="text-text-muted">Came back to book again</dt>
           <dd className="text-right text-text">{pct(b.repeat_share)}</dd>
+          <dt className="text-text-muted">Weekend share</dt>
+          <dd className="text-right text-text">{pct(b.weekend_share)}</dd>
           <dt className="text-text-muted">No-show rate</dt>
           <dd className="text-right text-text">{pct(b.noshow_rate)}</dd>
+          <dt className="text-text-muted">Cancelled by players</dt>
+          <dd className="text-right text-text">
+            {pct(b.cancel_rate)}
+            {b.late_cancel_share != null && <span className="text-text-faint"> ({pct(b.late_cancel_share)} within 24 h)</span>}
+          </dd>
+          <dt className="text-text-muted">Top sports</dt>
+          <dd className="text-right text-text">{b.top_sports?.length ? b.top_sports.map((t) => `${t.sport} ${pct(t.share)}`).join(', ') : '–'}</dd>
         </dl>
       </Card>
     </div>

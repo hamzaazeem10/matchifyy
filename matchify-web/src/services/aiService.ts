@@ -441,7 +441,7 @@ export const aiService = {
           events: [],
           notifications: [],
           assistant: { questions: 0, scripted: 0, llm: 0, unsure: 0, helpful: 0, unhelpful: 0, handoffs: 0, to_label: 0 },
-          behaviour: { busiest_hour: null, busiest_day: null, avg_lead_hours: null, prepaid_share: null, repeat_share: null, noshow_rate: null },
+          behaviour: { bookings: 0, busiest_hour: null, busiest_day: null, weekend_share: null, avg_lead_hours: null, prepaid_share: null, repeat_share: null, noshow_rate: null, cancel_rate: null, late_cancel_share: null, top_sports: [] },
         },
         200,
       );
