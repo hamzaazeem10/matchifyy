@@ -10,6 +10,7 @@ import { llmAvailable, llmStatus } from './llm/index.js';
 import { logEvent } from './notify.js';
 import { demandFor, scoreBookings } from './predictions.js';
 import { demandInsights } from './demandInsights.js';
+import { revenueForecast } from './revenueForecast.js';
 import { recommendFor } from './recommendations.js';
 import { searchAreas } from './areas.js';
 import { attendanceConfirmed, CONFIRM_KIND } from './attendance.js';
@@ -201,6 +202,19 @@ aiRouter.get('/demand/insights', requireRole('ground_owner', 'facility_staff', '
   const { rowCount } = await pool.query('SELECT 1 FROM grounds WHERE ground_id = $1 AND ($2::boolean OR manages_ground(ground_id, $3))', [id, auth.role === 'admin', auth.userId]);
   if (!rowCount) throw notFound('That facility no longer exists.');
   res.json(await demandInsights(id));
+});
+
+/**
+ * GET /ai/revenue/forecast?ground_id=&days= — expected booking value for the coming days at one venue, with a range and
+ * a backtest. The venue's owner or an admin only: staff don't see revenue (as in the revenue reports).
+ */
+aiRouter.get('/revenue/forecast', requireRole('ground_owner', 'admin'), async (req, res) => {
+  const auth = authOf(req);
+  const q = z.object({ ground_id: z.string({ error: 'Choose a facility.' }), days: z.coerce.number().int().min(1).max(14).default(7) }).parse(req.query);
+  const id = parseId(q.ground_id, 'Facility');
+  const { rowCount } = await pool.query('SELECT 1 FROM grounds WHERE ground_id = $1 AND ($2::boolean OR owner_id = $3)', [id, auth.role === 'admin', auth.userId]);
+  if (!rowCount) throw notFound('That facility no longer exists.');
+  res.json(await revenueForecast(id, q.days));
 });
 
 // ------------------------------------------------------------------ admin

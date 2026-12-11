@@ -16,6 +16,7 @@ import { groundService } from '@/services/groundService';
 import { formatDateLabel } from '@/utils/formatters';
 import { DemandForecastCard } from '@/components/ai/DemandForecast';
 import { DemandInsightsCard } from '@/components/ai/DemandInsights';
+import { RevenueForecastCard } from '@/components/ai/RevenueForecast';
 import { UserActivityCard } from '@/components/analytics/UserActivityCard';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
@@ -139,6 +140,7 @@ export function Analytics() {
 
       {!isAdmin && <DemandForecastCard facilityId={filters.facilityId !== 'all' ? filters.facilityId : undefined} names={Object.fromEntries(facilities.map((f) => [f.id, f.name]))} />}
       {!isAdmin && <DemandInsightsCard facilityId={filters.facilityId !== 'all' ? filters.facilityId : facilities[0]?.id} name={facilities.find((f) => f.id === (filters.facilityId !== 'all' ? filters.facilityId : facilities[0]?.id))?.name} />}
+      {user?.role === 'ground_owner' && <RevenueForecastCard facilityId={filters.facilityId !== 'all' ? filters.facilityId : facilities[0]?.id} name={facilities.find((f) => f.id === (filters.facilityId !== 'all' ? filters.facilityId : facilities[0]?.id))?.name} />}
 
       {error ? (
         <ErrorState title="We couldn't load analytics" description={error} onRetry={() => { setError(null); setAttempt((a) => a + 1); }} />

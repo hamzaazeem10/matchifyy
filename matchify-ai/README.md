@@ -41,6 +41,32 @@ the last 20 per model), and the admin AI page shows them.
 | Recommendations | Facilities a player may like, with reasons | Item-item collaborative filtering (players who booked here also booked there) blended with content: their sports, distance, a Bayesian rating and their usual price. New players get content and popularity. Places they already play come after new ones. |
 | Chat assistant | Which of 31 topics a question is about (English, Roman Urdu and Urdu): bookings, payments, sports, Matchify's AI features, owner tools, complaints and more | TF-IDF on words and character n-grams, logistic regression; held-out accuracy 0.74 on hand-written questions. The backend combines it with its own rules: at ≥ 0.65 confidence it answers with a scripted reply built from the user's own data; below that it asks its language model (Groq or Gemini, configured in the **backend**) or offers "did you mean" choices. Admins label uncertain questions, and those labels and answers marked helpful become training data. |
 
+### No-show evaluation: synthetic sandbox (not real-world performance)
+
+`python -m matchify_ai.noshow_sandbox` runs the evaluation on **synthetic** data from a generator with a known answer
+(a hidden per-player tendency drawn from Beta(2, 4), history drawn from it, lead time, weekend, evening, reminder,
+deposit, first booking, confirmation and reply time; labels drawn from a sigmoid with the intercept solved for about
+33% no-shows). 20,000 rows per seed, stratified 60/20/20 split, 5-fold CV on the training part, threshold chosen on
+validation, test set used once. The sandbox is never imported by training or prediction.
+
+| Seed | No-shows | Majority baseline | Bayes ceiling | LR test acc | LR AUC | LR prec / rec / F1 | HGB test acc | LR low-history / with history |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 42 | 32.7% | 0.673 | 0.867 | **0.830** | 0.886 | 0.797 / 0.643 / 0.712 | 0.825 | 0.796 (162) / 0.831 (3,838) |
+| 7 | 33.5% | 0.665 | 0.865 | **0.814** | 0.886 | 0.776 / 0.624 / 0.692 | 0.819 | 0.760 (146) / 0.816 (3,854) |
+| 2026 | 32.9% | 0.671 | 0.864 | **0.831** | 0.899 | 0.803 / 0.642 / 0.714 | 0.829 | 0.841 (157) / 0.830 (3,843) |
+
+Logistic regression clears 80% on all three seeds, 14–17 points above "everyone shows up" and 3–5 points under the
+ceiling no model can beat. Gradient boosting is no better. **These numbers describe the generator, not Matchify:** a
+synthetic score only shows that the evaluation method works when the data carries signal. Two of the sandbox's
+strongest signals (tapping "confirm" and reply time) aren't collected by Matchify today, so the production model can't
+use them.
+
+The real result comes from `noshow.experiment(real, "real")`, run at every retrain and stored as `accuracy_report` in
+the model's `meta.json`: time-ordered 60/20/20 split, model chosen on validation, threshold with the best validation
+accuracy (and, separately, the one with the best no-show F1 for reminders), then one look at the newest sessions,
+with the majority baseline and low-history accuracy beside it. It reports `insufficient_data` until there are 200
+labelled sessions with 20+ no-shows, and the 80% target only counts on real data that also beats the baseline.
+
 Reliability is not a model: the app uses one formula everywhere (the database computes it), and
 `POST /score/reliability` returns the same number.
 

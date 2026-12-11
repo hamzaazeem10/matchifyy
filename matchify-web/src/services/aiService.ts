@@ -11,6 +11,7 @@ import type {
   GuestReply,
   DemandForecast,
   DemandInsights,
+  RevenueForecast,
   TeamBalance,
   SavedTeams,
   FacilityRecommendation,
@@ -263,6 +264,18 @@ export const aiService = {
       }, 150);
     }
     return api.get<DemandInsights>('/ai/demand/insights', { params: { ground_id: facilityId } });
+  },
+
+  /** Expected booking value for the coming days at one venue. Demo mode has no slots or bookings, and says so. */
+  async revenueForecast(facilityId: string, days = 7): Promise<RevenueForecast> {
+    if (!live()) {
+      return mockDelay({
+        facilityId, source: 'history' as const, days: [], total: { confirmed: 0, expected: 0, low: 0, high: 0 }, typicalPerDay: null,
+        backtest: { status: 'insufficient_data' as const, method: 'same weekday and hour in the 6 weeks before', testDays: 0, reason: 'no history in demo mode' },
+        limitations: [],
+      }, 150);
+    }
+    return api.get<RevenueForecast>('/ai/revenue/forecast', { params: { ground_id: facilityId, days } });
   },
 
   async demand(facilityId?: string, days = 7): Promise<DemandForecast[]> {

@@ -185,6 +185,17 @@ export interface DemandInsights {
   limitations: string[];
 }
 
+/** GET /ai/revenue/forecast: expected booking value for the coming days at one venue (owner/admin only). */
+export interface RevenueForecast {
+  facilityId: string;
+  source: AiSource;
+  days: { date: string; confirmed: number; expected: number; low: number; high: number; openSlots: number; bookedSlots: number }[];
+  total: { confirmed: number; expected: number; low: number; high: number };
+  typicalPerDay: number | null;
+  backtest: { status: 'evaluated' | 'insufficient_data'; method: string; testDays: number; predicted?: number; actual?: number; dailyError?: number | null; reason?: string };
+  limitations: string[];
+}
+
 export interface DemandForecast {
   facilityId: string;
   source: AiSource;

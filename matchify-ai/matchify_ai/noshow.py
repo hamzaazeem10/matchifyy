@@ -233,14 +233,24 @@ def _candidates() -> dict:
     return out
 
 
-def _best_threshold(y: np.ndarray, p: np.ndarray) -> float:
-    """On validation only: the threshold with the best F1 for no-shows (recall matters), not a test-set number."""
-    best, best_f1 = REMINDER_THRESHOLD, -1.0
+def _best_threshold(y: np.ndarray, p: np.ndarray, objective: str = "f1") -> float:
+    """On validation only, never the test set. "f1": best F1 for no-shows (who to remind; recall matters).
+    "accuracy": best accuracy (the number the 80% target and the majority baseline are about). An F1 threshold on a
+    weak model flags many people and can score below "everyone shows up", which is what the old report did."""
+    score = (lambda t: f1_score(y, (p >= t).astype(int), zero_division=0)) if objective == "f1" else (lambda t: accuracy_score(y, (p >= t).astype(int)))
+    best, best_score = REMINDER_THRESHOLD if objective == "f1" else 0.5, -1.0
     for t in np.arange(0.05, 0.96, 0.01):
-        f = f1_score(y, (p >= t).astype(int), zero_division=0)
-        if f > best_f1 + 1e-9:
-            best, best_f1 = float(t), f
+        f = score(t)
+        if f > best_score + 1e-9:
+            best, best_score = float(t), f
     return best
+
+
+def _history_split(rows: pd.DataFrame, y: np.ndarray, p: np.ndarray, threshold: float) -> dict:
+    """Accuracy for players with no marked sessions before (the fallback case) and for those with history."""
+    h = has_history(rows).to_numpy()
+    part = lambda m: {"rows": int(m.sum()), "accuracy": round(float(accuracy_score(y[m], p[m] >= threshold)), 4) if m.any() else None}
+    return {"low_history": part(~h), "with_history": part(h)}
 
 
 # What the evaluation needs before its numbers mean anything.
@@ -273,17 +283,23 @@ def experiment(data: pd.DataFrame, source: str) -> dict:
         tried.append({"model": name, "val_auc": round(float(roc_auc_score(yva, p)), 4), "val_log_loss": round(float(log_loss(yva, p, labels=[0, 1])), 4)})
     best = max(tried, key=lambda t: (t["val_auc"], -t["val_log_loss"]))
     chosen = _candidates()[best["model"]].fit(Xtr, ytr)
-    threshold = _best_threshold(yva, chosen.predict_proba(Xva)[:, 1])
-    validation = classification_metrics(yva, chosen.predict_proba(Xva)[:, 1], threshold)
+    p_val = chosen.predict_proba(Xva)[:, 1]
+    threshold = _best_threshold(yva, p_val, "accuracy")
+    f1_threshold = _best_threshold(yva, p_val, "f1")
+    validation = classification_metrics(yva, p_val, threshold)
     # Refit on train + validation with the chosen settings, then the test set is used exactly once.
     final = _candidates()[best["model"]].fit(pd.concat([Xtr, features(val)]), pd.concat([ytr, val["no_show"].astype(int)]))
     train_metrics = classification_metrics(pd.concat([ytr, val["no_show"].astype(int)]).to_numpy(), final.predict_proba(pd.concat([Xtr, features(val)]))[:, 1], threshold)
-    test_metrics = classification_metrics(test["no_show"].astype(int).to_numpy(), final.predict_proba(features(test))[:, 1], threshold)
+    y_te, p_te = test["no_show"].astype(int).to_numpy(), final.predict_proba(features(test))[:, 1]
+    test_metrics = classification_metrics(y_te, p_te, threshold)
     beats_baseline = test_metrics["accuracy"] > test_metrics["majority_baseline_accuracy"]
     report.update(
         status="evaluated",
         split={"train": int(len(train)), "validation": int(len(val)), "test": int(len(test)), "order": "by session time"},
         candidates=tried, chosen=best["model"], validation=validation, train=train_metrics, test=test_metrics,
+        threshold_note="test uses the validation threshold with the best accuracy; test_at_f1_threshold uses the one with the best no-show F1",
+        test_at_f1_threshold=classification_metrics(y_te, p_te, f1_threshold),
+        test_by_history=_history_split(test, y_te, p_te, threshold),
         overfitting_gap=round(train_metrics["accuracy"] - test_metrics["accuracy"], 4),
         # The target counts only on real data and only when it also beats "predict that everyone shows up".
         target_met=bool(source == "real" and test_metrics["accuracy"] > TARGET_ACCURACY and beats_baseline),
