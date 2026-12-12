@@ -22,6 +22,12 @@ Start the API too (`cd ../matchify-backend && npm run dev`). The emulator reache
 npm run typecheck && npm run lint && npm test && npm run doctor
 ```
 
+With a development API running, this checks the app's sign-in code against it:
+
+```bash
+LIVE_API_URL=http://localhost:4000/api npx jest tests/live
+```
+
 ## Where things are
 
 | Folder | What's in it |
