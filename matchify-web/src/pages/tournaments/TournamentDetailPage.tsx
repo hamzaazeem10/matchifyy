@@ -10,6 +10,7 @@ import { Select } from '@/components/ui/Select';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { BracketView } from '@/components/tournaments/BracketView';
 import { ResultModal } from '@/components/tournaments/ResultModal';
+import { ScheduleModal } from '@/components/tournaments/ScheduleModal';
 import { StandingsTable } from '@/components/tournaments/StandingsTable';
 import { TournamentStatusBadge } from '@/components/tournaments/TournamentBits';
 import { dateRange } from '@/utils/tournament';
@@ -39,6 +40,7 @@ export function TournamentDetailPage() {
   const [acting, setActing] = useState(false);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [entering, setEntering] = useState<{ match: BracketMatch; roundName: string } | null>(null);
+  const [scheduling, setScheduling] = useState<{ match: BracketMatch; roundName: string } | null>(null);
   const [teamId, setTeamId] = useState('');
 
   useEffect(() => {
@@ -168,7 +170,11 @@ export function TournamentDetailPage() {
               }
             />
             {t.rounds ? (
-              <BracketView rounds={t.rounds} onEnterResult={t.isOrganizer && t.status === 'in_progress' ? (match) => setEntering({ match, roundName: t.rounds?.find((r) => r.round === match.round)?.name ?? '' }) : undefined} />
+              <BracketView
+                rounds={t.rounds}
+                onEnterResult={t.isOrganizer && t.status === 'in_progress' ? (match) => setEntering({ match, roundName: t.rounds?.find((r) => r.round === match.round)?.name ?? '' }) : undefined}
+                onSchedule={t.isOrganizer && t.status === 'in_progress' ? (match) => setScheduling({ match, roundName: t.rounds?.find((r) => r.round === match.round)?.name ?? '' }) : undefined}
+              />
             ) : (
               <p className="rounded-xl border border-dashed border-border px-4 py-8 text-center text-sm text-text-muted">
                 {isLeague ? 'The fixtures will appear here once the host closes registration.' : 'The bracket will appear here once the host closes registration. Teams are seeded in the order they registered.'}
@@ -216,7 +222,7 @@ export function TournamentDetailPage() {
                     </>
                   ) : (
                     <p className="text-sm text-text-muted">
-                      {t.status === 'in_progress' ? `Enter each result from the ${isLeague ? 'fixtures' : 'bracket'} as games are played.` : t.status === 'cancelled' ? 'This tournament was cancelled.' : 'This tournament is finished.'}
+                      {t.status === 'in_progress' ? `Set each game’s time and enter its result from the ${isLeague ? 'fixtures' : 'bracket'} as games are played.` : t.status === 'cancelled' ? 'This tournament was cancelled.' : 'This tournament is finished.'}
                     </p>
                   )}
                   {t.canCancel && (
@@ -272,6 +278,21 @@ export function TournamentDetailPage() {
             if (!user) return;
             setState({ id, status: 'ready', tournament: await tournamentService.recordResult(user, t.id, entering.match.id, a, b) });
             toast({ title: 'Result saved', description: 'Both teams have been told.', tone: 'success' });
+          }}
+        />
+      )}
+
+      {scheduling && (
+        <ScheduleModal
+          match={scheduling.match}
+          roundName={scheduling.roundName}
+          startDate={t.startDate}
+          endDate={t.endDate}
+          onClose={() => setScheduling(null)}
+          onSubmit={async (date, time) => {
+            if (!user) return;
+            setState({ id, status: 'ready', tournament: await tournamentService.scheduleGame(user, t.id, scheduling.match.id, date, time) });
+            toast({ title: 'Game time saved', tone: 'success' });
           }}
         />
       )}

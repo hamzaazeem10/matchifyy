@@ -10,6 +10,7 @@ import { Select } from '@/components/ui/Select';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { CreateTournamentModal } from '@/components/tournaments/CreateTournamentModal';
 import { TournamentCard } from '@/components/tournaments/TournamentCard';
+import { Leaderboard } from '@/components/tournaments/Leaderboard';
 import { useAuth } from '@/hooks/useAuth';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useLoad } from '@/hooks/useLoad';
@@ -50,7 +51,7 @@ export function Tournaments() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="page-title">Tournaments</h1>
-          <p className="mt-1 text-sm text-text-muted">{isOwner ? 'Host knockout tournaments and leagues at your facilities.' : 'Knockout tournaments and leagues for teams in Islamabad and Rawalpindi.'}</p>
+          <p className="mt-1 text-sm text-text-muted">{isOwner ? 'The knockout tournaments and leagues you host at your facilities.' : 'Knockout tournaments and leagues for teams in Islamabad and Rawalpindi.'}</p>
         </div>
         {isOwner && (
           <Button icon={<Plus size={16} />} onClick={() => setCreating(true)}>
@@ -123,6 +124,8 @@ export function Tournaments() {
           <Pagination page={data.result.page} totalPages={data.result.totalPages} total={data.result.total} pageSize={data.result.pageSize} onPageChange={setPage} itemLabel="tournaments" />
         </>
       )}
+
+      {!isOwner && <Leaderboard sportId={sportId} />}
 
       {creating && (
         <CreateTournamentModal

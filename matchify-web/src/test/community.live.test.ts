@@ -71,6 +71,10 @@ describe('live community module', () => {
     expect(lastCall()).toEqual({ url: '/api/tournaments/3/fixtures/44', method: 'PUT', body: { score_a: 1, score_b: 1 } });
     await m.tournamentService.cancel(owner, '3');
     expect(lastCall()).toMatchObject({ url: '/api/tournaments/3/cancel', method: 'PATCH' });
+    await m.tournamentService.scheduleGame(owner, '3', '44', '2027-01-10', '18:30');
+    expect(lastCall()).toEqual({ url: '/api/tournaments/3/fixtures/44/schedule', method: 'PUT', body: { date: '2027-01-10', time: '18:30' } });
+    await m.tournamentService.leaderboard('sport_futsal');
+    expect(lastCall()).toMatchObject({ url: '/api/tournaments/leaderboard?sportId=sport_futsal', method: 'GET' });
   });
 
   it('profiles, player reviews and my sports', async () => {

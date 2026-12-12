@@ -354,3 +354,48 @@ describe('cancelling', () => {
     expect((await all({ status: 'cancelled' })).map((x) => x.id)).toContain(t.id);
   });
 });
+
+describe('game times', () => {
+  it('drawing the fixtures gives every game a time inside the tournament dates, and never two at once', async () => {
+    const { t } = await fourTeamTournament();
+    const d = await tournamentService.generateBracket(owner, t.id);
+    const games = d.rounds!.flatMap((r) => r.matches).filter((m) => !m.bye);
+    expect(games.every((m) => m.scheduledAt && m.scheduledAt.slice(0, 10) >= t.startDate && m.scheduledAt.slice(0, 10) <= t.endDate)).toBe(true);
+    expect(new Set(games.map((m) => m.scheduledAt)).size).toBe(games.length);
+    expect(games[0]!.scheduledAt).toBe(`${t.startDate}T10:00`);
+  });
+
+  it('only the host moves a game, inside the dates, never onto another game’s time, and not once it has a result', async () => {
+    const { t, entrants } = await fourTeamTournament();
+    let d = await tournamentService.generateBracket(owner, t.id);
+    const [first, second] = d.rounds![0]!.matches;
+    await expect(tournamentService.scheduleGame(entrants[0]!.user, t.id, first!.id, t.startDate, '18:00')).rejects.toMatchObject({ statusCode: 403 });
+    await expect(tournamentService.scheduleGame(owner, t.id, first!.id, addDaysISO(t.endDate, 1), '18:00')).rejects.toMatchObject({ statusCode: 422 });
+    await expect(tournamentService.scheduleGame(owner, t.id, first!.id, second!.scheduledAt!.slice(0, 10), second!.scheduledAt!.slice(11))).rejects.toMatchObject({ statusCode: 409 });
+    d = await tournamentService.scheduleGame(owner, t.id, first!.id, t.endDate, '19:30');
+    expect(d.rounds![0]!.matches[0]!.scheduledAt).toBe(`${t.endDate}T19:30`);
+    d = await tournamentService.recordResult(owner, t.id, first!.id, 2, 1);
+    await expect(tournamentService.scheduleGame(owner, t.id, first!.id, t.endDate, '20:30')).rejects.toThrow('This game already has a result.');
+  });
+});
+
+describe('owner’s list and the leaderboard', () => {
+  it('an owner lists only the tournaments they host', async () => {
+    const mine = await all({}, owner);
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((t) => t.relation === 'organizer')).toBe(true);
+  });
+
+  it('ranks teams by titles, then wins; champions of finished tournaments are on top', async () => {
+    const board = await tournamentService.leaderboard();
+    expect(board.length).toBeGreaterThan(0);
+    expect(board[0]!.titles).toBeGreaterThanOrEqual(1);
+    expect(board.map((r) => r.rank)).toEqual(board.map((_, i) => i + 1));
+    for (let i = 1; i < board.length; i++) {
+      const [a, b] = [board[i - 1]!, board[i]!];
+      expect(a.titles > b.titles || (a.titles === b.titles && a.won >= b.won)).toBe(true);
+    }
+    const cricket = await tournamentService.leaderboard('sport_cricket');
+    expect(cricket.every((r) => r.sportName === 'Cricket')).toBe(true);
+  });
+});

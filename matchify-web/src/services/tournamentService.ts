@@ -12,6 +12,7 @@ import { leagueStandings, planLeague } from '@/utils/league';
 import type { LeagueGame } from '@/utils/league';
 import { parseLocation } from '@/utils/location';
 import { addDaysISO, todayISO } from '@/utils/slotTime';
+import { planSchedule } from '@/utils/tournament';
 import { minTeamsFor, sizesFor } from '@/types';
 import type {
   AuthUser,
@@ -19,6 +20,7 @@ import type {
   BracketRound,
   BracketSide,
   FacilityWithDetails,
+  LeaderboardRow,
   StandingRow,
   TournamentDetail,
   TournamentFormat,
@@ -66,6 +68,8 @@ interface Store {
   fixtures: Record<string, Fixture[]>;
   /** League games by tournament. */
   league: Record<string, LeagueGame[]>;
+  /** Game times by game id ("YYYY-MM-DDTHH:MM"). */
+  times: Record<string, string>;
 }
 
 function hash(value: string): number {
@@ -93,7 +97,7 @@ function seedStore(): Store {
   const facilities = groundService.getSnapshot().filter((g) => g.status === 'active');
   const courts = courtService.getSnapshot().filter((c) => c.status === 'active');
   const hostFor = (sportId: string) => (facilities.find((f) => courts.some((c) => c.ground_id === f.id && c.sport_id === sportId)) ?? facilities[0]).id;
-  const out: Store = { tournaments: [], registrations: [], fixtures: {}, league: {} };
+  const out: Store = { tournaments: [], registrations: [], fixtures: {}, league: {}, times: {} };
   const today = todayISO();
 
   const specs: { name: string; sport: string; start: number; end: number; max: number; teams: string[]; state: 'open' | 'semis' | 'done' | 'unset' }[] = [
@@ -109,9 +113,22 @@ function seedStore(): Store {
     const generated = spec.state === 'semis' || spec.state === 'done';
     out.tournaments.push({ id, ground_id: hostFor(spec.sport), name: spec.name, sport_id: spec.sport, start_date: addDaysISO(today, spec.start), end_date: addDaysISO(today, spec.end), created_at: addDaysISO(today, spec.start - 20), maxTeams: spec.max, generated, format: 'knockout' });
     spec.teams.forEach((teamId, j) => out.registrations.push({ id: `reg_${id}_${j}`, tournament_id: id, team_id: teamId, registered_at: new Date(Date.now() - (60 - j) * 3_600_000 * 24).toISOString() }));
-    if (generated) out.fixtures[id] = playOut(buildFixtures(spec.teams), spec.state === 'done' ? 'final' : 'semis', id);
+    if (generated) {
+      out.fixtures[id] = playOut(buildFixtures(spec.teams), spec.state === 'done' ? 'final' : 'semis', id);
+      scheduleGames(out, out.fixtures[id], addDaysISO(today, spec.start), addDaysISO(today, spec.end));
+    }
   });
   return out;
+}
+
+/** Gives freshly drawn games their first times (the backend does the same when it draws). */
+function scheduleGames(target: Store, games: { id: string; round: number; bye?: boolean }[], start: string, end: string): void {
+  const from = start > todayISO() ? start : todayISO();
+  const times = planSchedule(games.map((g) => ({ round: g.round, bye: !!g.bye })), from, end < from ? from : end);
+  games.forEach((g, i) => {
+    const at = times[i];
+    if (at) target.times[g.id] = at;
+  });
 }
 
 let store: Store | null = null;
@@ -203,6 +220,7 @@ function detail(t: StoredTournament, viewer: AuthUser): TournamentDetail {
               scoreB: g.scoreB,
               winnerId: g.scoreA === undefined || g.scoreA === g.scoreB ? undefined : (g.scoreA as number) > (g.scoreB as number) ? g.teamA : g.teamB,
               bye: false,
+              scheduledAt: data().times[g.id],
               state: g.scoreA !== undefined ? 'completed' : 'ready',
             })
           ),
@@ -227,6 +245,7 @@ function detail(t: StoredTournament, viewer: AuthUser): TournamentDetail {
               scoreB: f.scoreB,
               winnerId: f.winner,
               bye: f.bye,
+              scheduledAt: f.bye ? undefined : data().times[f.id],
               state: f.winner ? 'completed' : f.teamA && f.teamB ? 'ready' : 'pending',
             })
           ),
@@ -295,6 +314,8 @@ export const tournamentService = {
       const order: Record<TournamentStatus, number> = { in_progress: 0, registration: 1, completed: 2, cancelled: 3 };
       const filtered = data()
         .tournaments.map((t) => summarize(t, viewer))
+        // Owners manage the tournaments they host, so their list holds only those.
+        .filter((t) => viewer.role !== 'ground_owner' || t.relation === 'organizer')
         .filter((t) => !query.sportId || query.sportId === 'all' || t.sportId === query.sportId)
         .filter((t) => !query.status || query.status === 'all' || t.status === query.status)
         .filter((t) => !needle || [t.name, t.facilityName, t.area, t.sportName].join(' ').toLowerCase().includes(needle))
@@ -387,6 +408,7 @@ export const tournamentService = {
 
       if (t.format === 'league') data().league[t.id] = planLeague(regs.map((r) => r.team_id));
       else data().fixtures[t.id] = buildFixtures(regs.map((r) => r.team_id));
+      scheduleGames(data(), t.format === 'league' ? data().league[t.id]! : data().fixtures[t.id]!, t.start_date, t.end_date);
       t.generated = true;
       const what = t.format === 'league' ? 'fixtures are' : 'bracket is';
       regs.forEach((r) => notifyCaptain(r.team_id, t.format === 'league' ? 'Fixtures published' : 'Bracket published', `The ${t.name} ${what} ready. Check your first game.`, t.id));
@@ -424,6 +446,64 @@ export const tournamentService = {
       return mockDelay(detail(t, viewer), 400);
     }
     return api.put<TournamentDetail>(`/tournaments/${tournamentId}/fixtures/${fixtureId}`, { score_a: scoreA, score_b: scoreB });
+  },
+
+  /** The host sets or moves a game's date and time, inside the tournament's dates and before it has a result. */
+  async scheduleGame(viewer: AuthUser, tournamentId: string, fixtureId: string, date: string, time: string): Promise<TournamentDetail> {
+    if (communityMock()) {
+      const t = find(tournamentId);
+      requireOrganizer(t, viewer);
+      const status = summarize(t, viewer).status;
+      if (status === 'cancelled') throw new ApiRequestError('This tournament was cancelled.', 409);
+      if (status === 'completed') throw new ApiRequestError('This tournament has finished.', 409);
+      if (!t.generated) throw new ApiRequestError('Draw the fixtures first, then set the times.', 409);
+      const knockout = data().fixtures[t.id]?.find((f) => f.id === fixtureId);
+      const league = data().league[t.id]?.find((g) => g.id === fixtureId);
+      if (!knockout && !league) throw new ApiRequestError('That game doesn’t exist.', 404);
+      if (knockout?.bye) throw new ApiRequestError('A bye isn’t played, so it has no time.', 409);
+      if (knockout?.winner || league?.scoreA !== undefined) throw new ApiRequestError('This game already has a result.', 409);
+      if (!isDate(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new ApiRequestError('Choose a date and time.', 422);
+      if (date < t.start_date || date > t.end_date) throw new ApiRequestError(`Choose a date from ${t.start_date} to ${t.end_date}.`, 422);
+      const at = `${date}T${time}`;
+      if (Object.entries(data().times).some(([id, v]) => v === at && id !== fixtureId && (data().fixtures[t.id]?.some((f) => f.id === id) || data().league[t.id]?.some((g) => g.id === id)))) {
+        throw new ApiRequestError('Another game of this tournament starts at that time. Choose another time.', 409);
+      }
+      data().times[fixtureId] = at;
+      return mockDelay(detail(t, viewer), 300);
+    }
+    return api.put<TournamentDetail>(`/tournaments/${tournamentId}/fixtures/${fixtureId}/schedule`, { date, time });
+  },
+
+  /** Teams ranked across every tournament and league: titles, then wins, goal difference and goals scored. */
+  async leaderboard(sportId?: string): Promise<LeaderboardRow[]> {
+    if (communityMock()) {
+      const rows = new Map<string, LeaderboardRow>();
+      const row = (teamId: string, sport: string) => {
+        if (!rows.has(teamId)) rows.set(teamId, { rank: 0, teamId, teamName: teamName(teamId), sportName: sportName(sport), titles: 0, tournaments: 0, played: 0, won: 0, drawn: 0, lost: 0, goalsFor: 0, goalsAgainst: 0, goalDifference: 0 });
+        return rows.get(teamId)!;
+      };
+      const game = (sport: string, a: string, b: string, sa: number, sb: number) => {
+        const [x, y] = [row(a, sport), row(b, sport)];
+        x.played++; y.played++;
+        x.goalsFor += sa; x.goalsAgainst += sb; y.goalsFor += sb; y.goalsAgainst += sa;
+        if (sa > sb) { x.won++; y.lost++; } else if (sb > sa) { y.won++; x.lost++; } else { x.drawn++; y.drawn++; }
+      };
+      for (const t of data().tournaments) {
+        if (t.cancelled || !t.generated || (sportId && sportId !== 'all' && t.sport_id !== sportId)) continue;
+        registered(t).forEach((r) => row(r.team_id, t.sport_id).tournaments++);
+        (data().fixtures[t.id] ?? []).forEach((f) => f.teamA && f.teamB && !f.bye && f.scoreA !== undefined && game(t.sport_id, f.teamA, f.teamB, f.scoreA, f.scoreB ?? 0));
+        (data().league[t.id] ?? []).forEach((g) => g.scoreA !== undefined && game(t.sport_id, g.teamA, g.teamB, g.scoreA, g.scoreB ?? 0));
+        const champion = championFor(t);
+        if (champion) row(champion, t.sport_id).titles++;
+      }
+      const list = [...rows.values()]
+        .map((r) => ({ ...r, goalDifference: r.goalsFor - r.goalsAgainst }))
+        .sort((a, b) => b.titles - a.titles || b.won - a.won || b.goalDifference - a.goalDifference || b.goalsFor - a.goalsFor || a.teamName.localeCompare(b.teamName))
+        .slice(0, 20)
+        .map((r, i) => ({ ...r, rank: i + 1 }));
+      return mockDelay(list, 300);
+    }
+    return api.get<LeaderboardRow[]>('/tournaments/leaderboard', { params: sportId && sportId !== 'all' ? { sportId } : {} });
   },
 
   /** The host calls the tournament off before it finishes; every registered captain is told. */
