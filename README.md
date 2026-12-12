@@ -9,6 +9,7 @@ staff and bookings. Admins approve facilities, moderate reviews and monitor the 
 | `matchify-backend` | REST API, the only part that talks to the database | Node 20+, Express 5, TypeScript, PostgreSQL | 4000 |
 | `matchify-ai` | AI service: no-show risk, demand forecast, recommendations, chat intent | Python 3.11–3.13, FastAPI, scikit-learn | 8000 |
 | `matchify-web` | Website | React 19, TypeScript, Vite, Tailwind v4 | 5173 |
+| `matchify-mobile` | Android app | React Native, Expo, TypeScript | – |
 
 Hosting files at the root: `render.yaml`, `docker-compose.yml`, `Caddyfile`, `.env.example`, `.github/workflows/ci.yml`
 (see `DEPLOYMENT.md`). End-to-end QA scripts are in `qa/`.
@@ -23,4 +24,4 @@ cd matchify-web && npm install && npm run dev
 cd matchify-ai && python -m venv .venv && .venv\Scripts\python -m pip install -r requirements.txt && .venv\Scripts\python -m uvicorn app:app --port 8000
 ```
 
-Open http://localhost:5173.
+Open http://localhost:5173. For the Android app see `matchify-mobile/README.md`.
