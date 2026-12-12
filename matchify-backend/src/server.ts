@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { startAiJobs, stopAiJobs } from './ai/jobs.js';
 import { settleDueBookings } from './bookings/view.js';
 import { stopListening } from './notifications/live.js';
+import { startPushSender, stopPushSender } from './notifications/push.js';
 import { config } from './config.js';
 import { pool } from './db.js';
 import { mailer } from './mail.js';
@@ -38,9 +39,13 @@ async function main() {
   // Smart notifications, no-show scoring and the weekly retrain (AI_JOBS=on).
   startAiJobs();
 
+  // Push notifications to the Android app (FIREBASE_SERVICE_ACCOUNT).
+  startPushSender();
+
   const shutdown = () => {
     clearInterval(settler);
     stopAiJobs();
+    stopPushSender();
     void stopListening();
     server.close(() => void pool.end().then(() => process.exit(0)));
     // Let requests in flight finish; live notification streams stay open, so cut what's left after 8 seconds.
