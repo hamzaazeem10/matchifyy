@@ -42,6 +42,8 @@ export function serveWeb(app: Express, dir: string): void {
   app.use('/assets', express.static(join(root, 'assets'), { immutable: true, maxAge: '365d' }));
   // An old asset after a new release: a plain 404, not the app's page.
   app.use('/assets', (_req, res) => void res.status(404).type('text/plain').send('Not found'));
+  // Express skips folders that start with a dot. Android reads assetlinks.json here before it opens our links in the app.
+  app.use('/.well-known', express.static(join(root, '.well-known'), { index: false }));
   app.use(express.static(root, { index: false, setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') }));
   app.get(/^\/(?!api\/).*/, (_req, res) => {
     res.setHeader('Cache-Control', 'no-cache');

@@ -155,6 +155,8 @@ describe('serving the web app from the API (WEB_DIST)', () => {
     writeFileSync(join(dir, 'index.html'), '<!doctype html><title>Matchify</title>');
     writeFileSync(join(dir, 'assets', 'index-abc123.js'), 'console.log(1)');
     writeFileSync(join(dir, 'robots.txt'), 'User-agent: *');
+    mkdirSync(join(dir, '.well-known'));
+    writeFileSync(join(dir, '.well-known', 'assetlinks.json'), '[]');
     (config as { WEB_DIST: string }).WEB_DIST = dir;
     try {
       const web = createApp();
@@ -168,6 +170,8 @@ describe('serving the web app from the API (WEB_DIST)', () => {
       expect(asset.headers['cache-control']).toMatch(/max-age=31536000.*immutable/);
       expect((await request(web).get('/assets/missing.js')).status).toBe(404);
       expect((await request(web).get('/robots.txt')).text).toContain('User-agent');
+      // Android checks this file before it opens links from our emails in the app.
+      expect((await request(web).get('/.well-known/assetlinks.json')).body).toEqual([]);
       const api = await request(web).get('/api/nope');
       expect(api.status).toBe(404);
       expect(api.body.message).toBeTruthy(); // JSON, not the app
