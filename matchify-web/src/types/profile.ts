@@ -11,6 +11,14 @@ export type PlayerAttendance = 'present' | 'absent' | 'not_marked';
 
 export type ReliabilityTier = 'Excellent' | 'Good' | 'Fair' | 'Low';
 
+/** What owners, hosts and other players get about someone else: the tier, never the score (6.5 pre-merge). */
+export interface ReliabilityTierView {
+  reliabilityTier: ReliabilityTier;
+  isNew: boolean;
+  /** Must pay up front (a booking rule, below 40); not the score itself. */
+  paysUpFront: boolean;
+}
+
 export interface ReliabilityBreakdown {
   score: number; // 0-100
   tier: ReliabilityTier;

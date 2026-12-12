@@ -2,6 +2,7 @@ import { createApp } from './app.js';
 import { startAiJobs, stopAiJobs } from './ai/jobs.js';
 import { settleDueBookings } from './bookings/view.js';
 import { stopListening } from './notifications/live.js';
+import { sendNotificationEmails } from './notifications/email.js';
 import { startPushSender, stopPushSender } from './notifications/push.js';
 import { config } from './config.js';
 import { pool } from './db.js';
@@ -36,6 +37,11 @@ async function main() {
   const settler = setInterval(settle, 60_000);
   settler.unref();
 
+  // Email copies of new notifications, for users who switched email on for that kind (NOTIFICATION_EMAILS=on).
+  const emailOut = () => sendNotificationEmails().catch((error) => log.error('[mail] notification sweep', { error }));
+  const emailer = setInterval(emailOut, 60_000);
+  emailer.unref();
+
   // Smart notifications, no-show scoring and the weekly retrain (AI_JOBS=on).
   startAiJobs();
 
@@ -44,6 +50,7 @@ async function main() {
 
   const shutdown = () => {
     clearInterval(settler);
+    clearInterval(emailer);
     stopAiJobs();
     stopPushSender();
     void stopListening();

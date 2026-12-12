@@ -15,7 +15,7 @@ export function Card({ children, padding = 'md', className = '', ...props }: Car
   return (
     <div
       className={[
-        'rounded-3xl border border-border bg-surface shadow-[0_1px_2px_rgba(11,13,7,0.04)]',
+        'rounded-3xl border border-border bg-surface shadow-[var(--card-shadow)]',
         paddingClasses[padding],
         className,
       ].join(' ')}

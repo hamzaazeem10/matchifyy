@@ -1,5 +1,6 @@
 import { config } from '../config.js';
-import { pool } from '../db.js';
+import { pool, withTransaction } from '../db.js';
+import { detectNoShows } from '../attendance/penalties.js';
 import { describe, notifyFacility } from '../bookings/actions.js';
 import { aiCall, aiConfigured } from './client.js';
 import { injuryRisk } from './injury.js';
@@ -13,6 +14,8 @@ import { habitsOf, personalSuggestions } from './suggestions.js';
 import { suggestionCache } from './routes.js';
 import { log } from '../logger.js';
 import { liveBooking } from '../bookings/eligibility.js';
+import { detectOpenMatches } from './openMatches.js';
+import { expireJoinRequests } from '../matches/requests.js';
 
 /*
  * Smart notifications (proposal 6.14) and scheduled retraining. An event-driven part runs when something happens
@@ -242,11 +245,10 @@ export async function demandSurgeSweep(c: Clock): Promise<number> {
 }
 
 /** Matches created in the last day that still need players (catches matches made while the AI service was down). */
+/** Every upcoming match that still needs players (6.5 detection); notifications are deduplicated per player and match. */
 async function matchFoundSweep(): Promise<void> {
-  const { rows } = await pool.query<{ match_id: string }>(
-    `SELECT m.match_id FROM matches m WHERE m.match_status = 'Open' AND m.created_at > (now() AT TIME ZONE 'UTC') - interval '1 day'`,
-  );
-  for (const r of rows) await notifyMatchFound(r.match_id);
+  await expireJoinRequests();
+  for (const r of await detectOpenMatches()) await notifyMatchFound(r.matchId);
 }
 
 /** Only one API instance runs a sweep at a time (others skip that tick); notifications are deduplicated anyway. */
@@ -276,6 +278,7 @@ async function claimRun(job: string, runKey: string): Promise<boolean> {
 async function sweepOnce(): Promise<void> {
   const c = await clock();
   await noShowSweep();
+  if (config.NO_SHOW_AUTO_FLAG) await withTransaction((db) => detectNoShows(db));
   await expireChallenges();
   if (c.minute < 5) {
     // hourly

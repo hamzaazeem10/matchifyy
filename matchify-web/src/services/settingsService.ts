@@ -100,7 +100,7 @@ export const settingsService = {
       mockCredentials.update(user.id, { password: values.newPassword });
       return mockDelay({ success: true }, 600);
     }
-    return api.post('/auth/change-password', { current_password: values.currentPassword, new_password: values.newPassword });
+    return api.post('/auth/change-password', { ...(values.currentPassword ? { current_password: values.currentPassword } : {}), new_password: values.newPassword });
   },
 
   async getSessions(user: AuthUser): Promise<LoginSession[]> {

@@ -15,7 +15,7 @@ import {
 
 export function Landing() {
   return (
-    <div className="min-h-screen bg-ink">
+    <div className="min-h-screen app-canvas">
       <LandingNav />
       <main>
         <Hero />

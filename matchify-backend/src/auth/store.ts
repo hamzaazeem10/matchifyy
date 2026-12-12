@@ -51,6 +51,8 @@ export interface AuthUserDto {
   email: string;
   role: RoleName;
   email_verified: boolean;
+  /** true for accounts created with Google that haven't set a password yet (they sign in with Google only). */
+  google_only: boolean;
   avatar_url?: string;
 }
 
@@ -61,6 +63,7 @@ export function toAuthUser(user: UserRow): AuthUserDto {
     email: user.email,
     role: primaryRole(user.role_names),
     email_verified: user.email_verified,
+    google_only: !/^\$2[aby]\$/.test(user.password_hash),
     ...(user.profile_picture ? { avatar_url: user.profile_picture } : {}),
   };
 }

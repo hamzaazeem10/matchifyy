@@ -5,36 +5,55 @@
 
 @theme {
   /*
-   * ---- Color tokens: "matchday" ----
-   * Chalk-white pitch lines, field-olive ink and a burnt-orange kit colour (the logo's ball).
-   * Light is the default; [data-theme="dark"] below swaps every token, so components never name a theme.
-   * Text tokens are 4.5:1 or better on ink, surface and surface-raised in both themes (WCAG AA).
+   * ---- Color tokens: light "matchday orange" / dark "matchday night" ----
+   * Light: warm cream-peach pitch, white cards, a bold orange sidebar and orange kit-colour actions.
+   * Dark ([data-theme="dark"] below) swaps every token, so components never name a theme.
+   * Text tokens are 4.5:1 or better on ink, surface, surface-raised and surface-hover in both themes (WCAG AA), and
+   * white text on brand / sidebar fills is 4.5:1 or better. brand-bright is for decoration only (glows, bars, charts).
    */
-  --color-ink: #efeee7;            /* page background */
+  --color-ink: #fff4ea;            /* page background (cream-peach) */
   --color-surface: #ffffff;        /* cards, panels */
-  --color-surface-raised: #f6f5f0; /* inputs, nested blocks */
-  --color-surface-hover: #ebeae1;
-  --color-border: #dfddd2;
-  --color-border-strong: #c9c6b6;
+  --color-surface-raised: #fff8f2; /* inputs, nested blocks */
+  --color-surface-hover: #ffece0;
+  --color-border: #f6dcc9;
+  --color-border-strong: #eabd9c;
 
-  --color-text: #0b0d07;
-  --color-text-muted: #474b3d;
-  --color-text-faint: #686c5e;
+  --color-text: #1f1207;
+  --color-text-muted: #5c3d28;
+  --color-text-faint: #7a5a44;
 
-  --color-brand: #b4471e;          /* kit orange */
-  --color-brand-dim: #933a18;      /* pressed / hover */
-  --color-brand-soft: #f7e4da;
+  --color-brand: #c2410c;          /* kit orange: fills with white text, orange text on cream */
+  --color-brand-dim: #9a3412;      /* pressed / hover */
+  --color-brand-soft: #fff0e4;
+  --color-brand-bright: #f26a1b;   /* vivid orange for decoration (never under small text) */
   --color-on-brand: #ffffff;       /* text and icons on brand (and other solid status) fills */
 
-  --color-pitch: #50593d;          /* field olive: secondary accent, chips, dark bands */
-  --color-pitch-deep: #1d2114;
+  /* Selected chips, tabs and steps: orange in light, the ink pill in dark. */
+  --color-selected: #c2410c;
+  --color-on-selected: #ffffff;
 
-  --color-warning: #8a6a1f;
-  --color-warning-soft: #f6eccf;
-  --color-danger: #a51d09;
-  --color-danger-soft: #f8e0da;
-  --color-info: #2d5c9a;
-  --color-info-soft: #e1e9f5;
+  /* Sidebar: solid orange with white text in light, a plain panel in dark. */
+  --color-sidebar-text: #ffffff;
+  --color-sidebar-icon: #ffffff;
+  --color-sidebar-muted: #fff1e6;
+  --color-sidebar-hover: rgb(255 255 255 / 0.14);
+  --color-sidebar-active: rgb(255 255 255 / 0.22);
+  --color-sidebar-active-text: #ffffff;
+  --color-sidebar-active-icon: #ffffff;
+  --color-sidebar-border: rgb(255 255 255 / 0.2);
+  --color-sidebar-mark: #ffffff;
+  --color-sidebar-logo: #ffffff;
+  --color-sidebar-mark-ink: #c2410c;
+
+  --color-pitch: #7c4a2a;          /* secondary accent, chips, dark bands */
+  --color-pitch-deep: #2a1608;
+
+  --color-warning: #8a5a00;
+  --color-warning-soft: #fff3d6;
+  --color-danger: #b4180c;
+  --color-danger-soft: #ffe5df;
+  --color-info: #1d5fa8;
+  --color-info-soft: #e4effb;
 
   /* ---- Shape: rounder than Tailwind's defaults, like a kit badge ---- */
   --radius-lg: 0.7rem;
@@ -64,6 +83,23 @@
   --color-brand-soft: #3a1e10;
   --color-on-brand: #140b05;
 
+  --color-brand-bright: #e2713f;
+
+  --color-selected: #f2f1ea;
+  --color-on-selected: #14170f;
+
+  --color-sidebar-text: #b6b8a8;
+  --color-sidebar-icon: #909383;
+  --color-sidebar-muted: #909383;
+  --color-sidebar-hover: #1c2015;
+  --color-sidebar-active: #f2f1ea;
+  --color-sidebar-active-text: #14170f;
+  --color-sidebar-active-icon: #e2713f;
+  --color-sidebar-border: #2e3324;
+  --color-sidebar-mark: #e2713f;
+  --color-sidebar-logo: #f2f1ea;
+  --color-sidebar-mark-ink: #140b05;
+
   --color-pitch: #8e9a6c;
   --color-pitch-deep: #0f120a;
 
@@ -77,10 +113,32 @@
 
 html {
   color-scheme: light;
+  /* Light-only surface effects; dark mode keeps its flat look (values below). */
+  --app-canvas:
+    radial-gradient(1100px 520px at 100% -10%, rgb(255 179 128 / 0.45), transparent 60%),
+    radial-gradient(900px 480px at -10% 110%, rgb(255 205 170 / 0.5), transparent 60%),
+    linear-gradient(180deg, #fff6ee 0%, #fff1e5 100%);
+  --sidebar-skin:
+    radial-gradient(260px 140px at 0% 0%, rgb(255 255 255 / 0.12), transparent 70%),
+    radial-gradient(420px 380px at 120% 105%, rgb(255 150 70 / 0.35), transparent 70%),
+    linear-gradient(180deg, #e2590f 0%, #cf4a0b 9%, #c9470c 55%, #c2440d 100%);
+  --card-shadow: 0 1px 2px rgb(31 18 7 / 0.04), 0 14px 32px -22px rgb(194 65 12 / 0.35);
+  --brand-glow: 0 10px 22px -10px rgb(242 106 27 / 0.75);
+  --header-bg: rgb(255 246 238 / 0.78);
 }
 html[data-theme="dark"] {
   color-scheme: dark;
+  --app-canvas: var(--color-ink);
+  --sidebar-skin: var(--color-surface);
+  --card-shadow: 0 1px 2px rgb(11 13 7 / 0.04);
+  --brand-glow: 0 0 #0000;
+  --header-bg: var(--color-ink);
 }
+
+/* Page canvas and sidebar skins (see the variables above). */
+.app-canvas { background: var(--app-canvas); background-attachment: fixed; }
+.sidebar-skin { background: var(--sidebar-skin); }
+.header-skin { background: var(--header-bg); backdrop-filter: saturate(1.4) blur(10px); }
 
 /* Big condensed sports headline (hero, page titles): uppercase Oswald, tight leading. */
 .display {
@@ -111,6 +169,17 @@ html[data-theme="dark"] {
 }
 @media (min-width: 640px) {
   .page-title { font-size: 2.5rem; }
+}
+/* Light: a heavier, taller headline and a vivid kit-orange bar, like a matchday poster. */
+html:not([data-theme="dark"]) .page-title {
+  letter-spacing: 0.005em;
+}
+html:not([data-theme="dark"]) .page-title::before {
+  width: 2.75rem;
+  background: linear-gradient(90deg, var(--color-brand-bright), var(--color-brand));
+}
+@media (min-width: 640px) {
+  html:not([data-theme="dark"]) .page-title { font-size: 2.75rem; }
 }
 
 /* Theme changes fade instead of flashing. */
@@ -161,6 +230,10 @@ h1 {
 :focus-visible {
   outline: 2px solid var(--color-brand);
   outline-offset: 2px;
+}
+/* On the orange sidebar an orange ring would vanish: use white there (light mode). */
+html:not([data-theme="dark"]) .sidebar-skin :focus-visible {
+  outline-color: #ffffff;
 }
 /* Date and time fields move focus between their own parts (day, month, year), where :focus-visible can drop. */
 input[type='date']:focus,

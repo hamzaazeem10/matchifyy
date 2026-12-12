@@ -61,7 +61,7 @@ export function LandingNav() {
               <Link to="/login" className="inline-flex h-11 items-center rounded-full px-4 text-sm font-medium text-text hover:bg-surface-raised">
                 Sign in
               </Link>
-              <Link to="/register" className="inline-flex h-11 items-center gap-2 rounded-full bg-text pl-5 pr-4 text-sm font-semibold text-surface hover:bg-brand hover:text-on-brand">
+              <Link to="/register" className="inline-flex h-11 items-center gap-2 rounded-full bg-selected pl-5 pr-4 text-sm font-semibold text-on-selected shadow-[var(--brand-glow)] hover:bg-brand-dim hover:text-on-brand dark:hover:bg-brand">
                 Get started <ArrowRight size={16} aria-hidden="true" />
               </Link>
             </>

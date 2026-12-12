@@ -21,12 +21,14 @@ import type { LoginSession, PasswordFormValues } from '@/types';
 const empty: PasswordFormValues = { currentPassword: '', newPassword: '', confirmPassword: '' };
 
 function PasswordCard({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => void }) {
-  const { user } = useAuth();
+  const { user, updateUser } = useAuth();
   const toast = useToast();
   const form = useSettingsForm<PasswordFormValues>(empty, onDirtyChange);
   const [errors, setErrors] = useState<Partial<Record<keyof PasswordFormValues, string>>>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  // Accounts created with Google have no password yet: they set one without a current password.
+  const needsCurrent = user?.google_only !== true;
 
   function change(patch: Partial<PasswordFormValues>) {
     form.update(patch);
@@ -39,7 +41,7 @@ function PasswordCard({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => vo
     if (!user) return;
     const { currentPassword, newPassword, confirmPassword } = form.values;
     const next: typeof errors = {};
-    if (!currentPassword) next.currentPassword = 'Enter your current password.';
+    if (needsCurrent && !currentPassword) next.currentPassword = 'Enter your current password.';
     if (!newPassword) next.newPassword = 'Enter a new password.';
     else if (newPassword.length < 8) next.newPassword = 'Use at least 8 characters.';
     else if (getPasswordStrength(newPassword).score < 3) next.newPassword = 'Add uppercase letters, numbers or symbols to make it stronger.';
@@ -54,7 +56,8 @@ function PasswordCard({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => vo
     try {
       await settingsService.changePassword(user, form.values);
       form.markSaved(empty);
-      toast({ title: 'Password changed', description: 'Use your new password next time you sign in.', tone: 'success' });
+      if (!needsCurrent) updateUser({ google_only: false });
+      toast({ title: needsCurrent ? 'Password changed' : 'Password set', description: 'Use your new password next time you sign in.', tone: 'success' });
     } catch (err) {
       setServerError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
     } finally {
@@ -64,9 +67,14 @@ function PasswordCard({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => vo
 
   return (
     <Card>
-      <CardHeader title="Change password" description="Use a strong password you don’t use anywhere else." />
+      <CardHeader
+        title={needsCurrent ? 'Change password' : 'Set a password'}
+        description={needsCurrent ? 'Use a strong password you don’t use anywhere else.' : 'You sign in with Google. Add a password to also sign in with your email.'}
+      />
       <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
-        <PasswordInput label="Current password" autoComplete="current-password" value={form.values.currentPassword} onChange={(v) => change({ currentPassword: v })} error={errors.currentPassword} />
+        {needsCurrent && (
+          <PasswordInput label="Current password" autoComplete="current-password" value={form.values.currentPassword} onChange={(v) => change({ currentPassword: v })} error={errors.currentPassword} />
+        )}
         <div>
           <PasswordInput label="New password" autoComplete="new-password" value={form.values.newPassword} onChange={(v) => change({ newPassword: v })} error={errors.newPassword} />
           <PasswordStrengthMeter password={form.values.newPassword} />
@@ -77,7 +85,7 @@ function PasswordCard({ onDirtyChange }: { onDirtyChange: (dirty: boolean) => vo
             {serverError}
           </p>
         )}
-        <SaveBar dirty={form.dirty} saving={saving} saveLabel="Change password" onDiscard={() => { form.discard(); setErrors({}); setServerError(null); }} />
+        <SaveBar dirty={form.dirty} saving={saving} saveLabel={needsCurrent ? 'Change password' : 'Set password'} onDiscard={() => { form.discard(); setErrors({}); setServerError(null); }} />
       </form>
     </Card>
   );

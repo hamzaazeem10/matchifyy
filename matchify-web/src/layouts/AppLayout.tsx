@@ -49,7 +49,7 @@ export function AppLayout() {
 
   return (
     <NotificationsProvider role={user.role}>
-      <div className="flex h-screen overflow-hidden bg-ink">
+      <div className="flex h-screen overflow-hidden app-canvas">
         <Sidebar collapsed={collapsed} onToggle={toggleCollapsed} />
         <MobileSidebar open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} />
 

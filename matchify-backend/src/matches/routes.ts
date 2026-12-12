@@ -12,6 +12,7 @@ import { BOOKING_COLUMNS, BOOKING_FROM, settleDueBookings, toBooking, type Booki
 import { refreshReliability, LOW_RELIABILITY } from '../people/reliability.js';
 import { clashFor, clashMessage } from './availability.js';
 import { MATCH_SELECT, SKILL_LEVELS, loadMatchRow, matchDetail, toSummary, type MatchRow } from './view.js';
+import { expireJoinRequests, joinLimiter } from './requests.js';
 
 /**
  * Matches: a player turns one of their court bookings into a match others can ask to join.
@@ -210,10 +211,10 @@ matchesRouter.patch('/:id/cancel', async (req, res) => {
 });
 
 // ------------------------------------------------------------------ joining
-matchesRouter.post('/:id/requests', requireRole(...PLAYERS), async (req, res) => {
+matchesRouter.post('/:id/requests', requireRole(...PLAYERS), joinLimiter, async (req, res) => {
   const me = viewer(req);
   const id = parseId(req.params.id, 'Match');
-  const message = z.object({ message: z.string().trim().max(200).optional() }).parse(req.body ?? {}).message || null;
+  const message = z.object({ message: z.string().trim().max(200).optional() }).strict().parse(req.body ?? {}).message || null;
   await withTransaction(async (db) => {
     const m = await lockMatch(db, id, me);
     requireScheduled(m);
@@ -256,7 +257,7 @@ matchesRouter.delete('/requests/:requestId', async (req, res) => {
 matchesRouter.patch('/requests/:requestId', async (req, res) => {
   const me = viewer(req);
   const requestId = parseId(req.params.requestId, 'Request');
-  const { status } = z.object({ status: z.enum(['accepted', 'rejected'], { error: 'Choose accept or decline.' }) }).parse(req.body);
+  const { status } = z.object({ status: z.enum(['accepted', 'rejected'], { error: 'Choose accept or decline.' }) }).strict().parse(req.body);
   const matchId = await withTransaction(async (db) => {
     const { rows } = await db.query<{ match_id: string; user_id: string; request_status: string }>(
       'SELECT match_id, user_id, request_status FROM join_requests WHERE request_id = $1',
@@ -286,6 +287,8 @@ matchesRouter.patch('/requests/:requestId', async (req, res) => {
     // Joined through their request: an invitation still waiting for the same player is answered by that.
     if (status === 'accepted') {
       await db.query(`UPDATE match_invitations SET status = 'accepted', responded_at = now() WHERE match_id = $1 AND user_id = $2 AND status = 'pending'`, [m.match_id, r.user_id]);
+      // That was the last spot: the other requests can no longer be accepted, so they lapse (and are told).
+      if (m.players_count + 1 >= m.max_players) await expireJoinRequests(db, m.match_id);
     }
     await notifyMatch(
       db,
@@ -310,6 +313,7 @@ matchesRouter.delete('/:id/players/me', async (req, res) => {
     const m = await lockMatch(db, id, me);
     if (m.relation === 'organizer') throw new HttpError(422, 'Organizers can’t leave their own match. Cancel the match instead.');
     if (m.relation !== 'player') throw conflict('You’re not in this match.');
+    res.on('finish', () => void onMatchCreated(id)); // a spot opened: tell good fits nearby (never blocks this request)
     requireScheduled(m);
     await db.query(`UPDATE match_players SET player_status = 'Left' WHERE match_id = $1 AND user_id = $2`, [id, me]);
     // Leaving clears the old request, so they could ask again later.

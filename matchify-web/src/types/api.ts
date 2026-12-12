@@ -34,7 +34,22 @@ export interface AuthUser {
   role: RoleName;
   /** Missing on demo accounts and older sessions: treated as not needing a reminder. */
   email_verified?: boolean;
+  /** true for accounts created with Google that haven't set a password yet. */
+  google_only?: boolean;
   avatar_url?: string;
+}
+
+/** Sign in with Google: a new Google account must still choose a role and give a mobile number. */
+export interface GoogleSignupNeeded {
+  needsSignup: true;
+  email: string;
+  full_name: string;
+}
+
+export interface GoogleSignupDetails {
+  role: Exclude<RoleName, 'admin' | 'facility_staff'>;
+  phone: string;
+  full_name?: string;
 }
 
 export interface LoginPayload {

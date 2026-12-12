@@ -17,8 +17,8 @@ const result = (over: Partial<SuggestedPlayersResult> = {}): SuggestedPlayersRes
   spotsLeft: 4,
   completion: { maxPlayers: 10, players: 6, spotsLeft: 4, pendingInvitations: 1, pendingRequests: 0, canInviteMore: true },
   players: [
-    { userId: '1', name: 'Near Player', skillLevel: 'Intermediate', reliability: 92, distanceKm: 0, score: 0.9, compatibility: 90, breakdown: { location: 1, skill: 1, availability: 0.5, reliability: 0.92 }, reasons: ['Under 1 km from the venue', 'Reliable: turned up 4 of 4 times'], notes: [], playedTogether: 0 },
-    { userId: '2', name: 'Fresh Player', skillLevel: null, reliability: null, distanceKm: null, score: 0.6, compatibility: 60, breakdown: { location: 0.25, skill: 0.5, availability: 0.5, reliability: 0.5 }, reasons: ['Free at this time: no other booking or match'], notes: ['Skill level not set', 'New player: no attendance record yet'], playedTogether: 0 },
+    { userId: '1', name: 'Near Player', skillLevel: 'Intermediate', reliabilityTier: 'Excellent', distanceKm: 0, score: 0.9, compatibility: 90, breakdown: { location: 1, skill: 1, availability: 0.5, reliability: 0.95 }, reasons: ['Under 1 km from the venue', 'Reliable: turned up 4 of 4 times'], notes: [], playedTogether: 0 },
+    { userId: '2', name: 'Fresh Player', skillLevel: null, reliabilityTier: 'New', distanceKm: null, score: 0.6, compatibility: 60, breakdown: { location: 0.25, skill: 0.5, availability: 0.5, reliability: 0.5 }, reasons: ['Free at this time: no other booking or match'], notes: ['Skill level not set', 'New player: no attendance record yet'], playedTogether: 0 },
   ],
   ...over,
 });
@@ -48,7 +48,8 @@ describe('suggested players panel', () => {
     const [near, fresh] = within(list).getAllByRole('listitem').filter((li) => li.parentElement === list);
     expect(within(near!).getByText('90% match')).toBeTruthy();
     expect(within(near!).getByText('under 1 km')).toBeTruthy();
-    expect(within(near!).getByText('92%')).toBeTruthy();
+    expect(within(near!).getByText('Excellent')).toBeTruthy();
+    expect(within(near!).queryByText(/\d+%$/)).toBeNull(); // no numeric reliability for the organizer
     expect(within(near!).getByText(/Reliable: turned up 4 of 4 times/)).toBeTruthy();
     expect(within(fresh!).getByText('not set')).toBeTruthy();
     expect(within(fresh!).getByText('unknown')).toBeTruthy();

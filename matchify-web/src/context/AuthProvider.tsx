@@ -29,6 +29,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(next);
   }, []);
 
+  const googleSignIn = useCallback<AuthContextValue['googleSignIn']>(async (credential, details) => {
+    const result = await authService.googleSignIn(credential, details);
+    if ('needsSignup' in result) return result;
+    authService.storeSession(result, true);
+    guestChatStore.clear();
+    setSession(result);
+    return null;
+  }, []);
+
   const loginAsDemo = useCallback<AuthContextValue['loginAsDemo']>(async (role) => {
     const next = await authService.loginAsDemo(role);
     authService.storeSession(next, true);
@@ -49,8 +58,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user: session?.user ?? null, login, register, loginAsDemo, logout, updateUser }),
-    [session, login, register, loginAsDemo, logout, updateUser]
+    () => ({ user: session?.user ?? null, login, register, loginAsDemo, googleSignIn, logout, updateUser }),
+    [session, login, register, loginAsDemo, googleSignIn, logout, updateUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

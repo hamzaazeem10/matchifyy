@@ -50,6 +50,14 @@ services:
       # set "on" only for a demo deployment where everyone knows the money isn't real.
       - key: WALLET_DEMO_MONEY
         value: "off"
+      # Sign in with Google: the OAuth Web client ID (Google Cloud Console > Credentials). Empty = button hidden.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      # Card payments through Stripe Checkout (sk_test_... = test mode, no real money). Empty = no card payments.
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET # whsec_... of the endpoint https://<your site>/api/payments/stripe/webhook
+        sync: false
       # Pending database migrations run only when this names the newest pending file, i.e. after you took a backup.
       # See DEPLOYMENT.md, "Database migrations". Leave empty when nothing is pending.
       - key: MIGRATE_CONFIRM

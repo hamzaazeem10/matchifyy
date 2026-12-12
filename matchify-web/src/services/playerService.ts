@@ -1,4 +1,4 @@
-import { api, mockDelay, USE_MOCK_DATA } from './api';
+import { mockDelay, USE_MOCK_DATA } from './api';
 import { bookingService } from './bookingService';
 import { matchService } from './matchService';
 import { teamService } from './teamService';
@@ -36,8 +36,12 @@ function buildActivity(bookings: BookingWithDetails[], invitations: { id: string
 }
 
 export const playerService = {
+  /**
+   * Built from the bookings, matches and teams services, each of which talks to the backend when its module is live
+   * (there is no separate dashboard endpoint), so this works the same in demo mode and with VITE_LIVE_MODULES=all.
+   */
   async getDashboard(viewer: AuthUser): Promise<PlayerDashboardData> {
-    if (USE_MOCK_DATA) {
+    {
       const [bookings, mine, teams, invitations, played] = await Promise.all([
         bookingService.listForPlayer(viewer),
         matchService.list({ scope: 'mine', pageSize: 500 }, viewer),
@@ -99,9 +103,8 @@ export const playerService = {
           activity: buildActivity(bookings, invitations),
           performance,
         },
-        450
+        USE_MOCK_DATA ? 450 : 0
       );
     }
-    return api.get<PlayerDashboardData>('/players/me/dashboard');
   },
 };

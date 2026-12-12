@@ -9,14 +9,20 @@ import type { Express } from 'express';
  * address and sign-in cookies stay first-party. Turned on by WEB_DIST. Without it the API serves only /api.
  */
 
-/** The same policy as the nginx config: map tiles from the tile provider over https, everything else this site. */
+/**
+ * The same policy as the nginx config: map tiles from the tile provider over https, "Sign in with Google" from
+ * accounts.google.com/gsi (its script, button frame and styles), everything else this site. Card payments happen on
+ * Stripe's own page (a full redirect), so they need nothing here.
+ */
+const GSI = 'https://accounts.google.com/gsi/';
 export const WEB_CSP = {
   defaultSrc: ["'self'"],
-  scriptSrc: ["'self'"],
-  styleSrc: ["'self'", "'unsafe-inline'"],
+  scriptSrc: ["'self'", `${GSI}client`],
+  styleSrc: ["'self'", "'unsafe-inline'", `${GSI}style`],
   imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
   fontSrc: ["'self'", 'data:'],
-  connectSrc: ["'self'"],
+  connectSrc: ["'self'", GSI],
+  frameSrc: [GSI],
   objectSrc: ["'none'"],
   baseUri: ["'self'"],
   formAction: ["'self'"],
@@ -30,6 +36,8 @@ export function serveWeb(app: Express, dir: string): void {
   const headers = helmet({
     contentSecurityPolicy: { useDefaults: false, directives: WEB_CSP },
     permittedCrossDomainPolicies: false,
+    // Google's sign-in popup must be able to report back to this page.
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
     // OpenStreetMap's tile servers refuse requests without a Referer; this sends only the site's origin to other sites.
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   });

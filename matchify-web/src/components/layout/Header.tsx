@@ -27,7 +27,7 @@ export function Header({ onMenuClick }: HeaderProps) {
   }, []);
 
   return (
-    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border bg-ink px-4 lg:px-6">
+    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border/70 header-skin px-4 lg:px-6">
       <button
         onClick={onMenuClick}
         className="flex h-9 w-9 items-center justify-center rounded-lg text-text-muted hover:bg-surface-raised hover:text-text lg:hidden"
@@ -39,11 +39,11 @@ export function Header({ onMenuClick }: HeaderProps) {
       <button
         onClick={() => setSearching(true)}
         aria-keyshortcuts="Control+K Meta+K"
-        className="flex h-10 items-center gap-2 rounded-full border border-border bg-surface px-3 text-sm text-text-faint hover:border-brand/50 hover:text-text md:w-full md:max-w-sm md:px-4"
+        className="flex h-10 items-center gap-2 rounded-full border border-border bg-surface px-3 text-sm text-text-faint shadow-[var(--card-shadow)] transition-colors hover:border-brand/50 hover:text-text md:w-full md:max-w-sm md:px-4"
       >
         <Search size={16} aria-hidden="true" />
         <span className="sr-only md:not-sr-only md:flex-1 md:text-left">Search…</span>
-        <kbd aria-hidden="true" className="hidden rounded-full border border-border bg-surface-raised px-2 py-0.5 text-[10px] md:inline">Ctrl K</kbd>
+        <kbd aria-hidden="true" className="hidden rounded-full border border-border bg-surface-raised px-2 py-0.5 text-[10px] not-dark:border-brand/25 not-dark:bg-brand-soft not-dark:font-semibold not-dark:text-brand md:inline">Ctrl K</kbd>
       </button>
 
       <div className="ml-auto flex items-center gap-2">

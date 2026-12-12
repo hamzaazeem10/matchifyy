@@ -4,7 +4,7 @@ import { sessionStore } from './sessionStore';
 import { DEMO_ACCOUNTS } from '@/data/demoAccounts';
 import { mockCredentials } from '@/data/mockCredentials';
 import { suspensions } from '@/data/moderation';
-import type { AuthSession, AuthUser, LoginPayload, RegisterPayload, RoleName } from '@/types';
+import type { AuthSession, AuthUser, GoogleSignupDetails, GoogleSignupNeeded, LoginPayload, RegisterPayload, RoleName } from '@/types';
 
 /** Auth talks to the real backend when VITE_LIVE_MODULES includes "auth" (or "all"). */
 const authIsMock = () => !isLive('auth');
@@ -26,6 +26,21 @@ export const authService = {
       return mockDelay(buildMockSession(entry.user), 600);
     }
     return api.post<AuthSession>('/auth/login', { ...payload, remember });
+  },
+
+  /** The Google client ID when the server has Google sign-in switched on; null otherwise (and in demo mode). */
+  async googleClientId(): Promise<string | null> {
+    if (authIsMock()) return null;
+    const providers = await api.get<{ google: { clientId: string } | null }>('/auth/providers');
+    return providers.google?.clientId ?? null;
+  },
+
+  /**
+   * Signs in with the ID token from Google's button. A Google account without a Matchify account comes back as
+   * `needsSignup`; send the same credential again with `details` to create it.
+   */
+  async googleSignIn(credential: string, details?: GoogleSignupDetails, remember = true): Promise<AuthSession | GoogleSignupNeeded> {
+    return api.post<AuthSession | GoogleSignupNeeded>('/auth/google', { credential, remember, ...(details ?? {}) });
   },
 
   /** True while sign-in uses the built-in demo accounts rather than the backend. */

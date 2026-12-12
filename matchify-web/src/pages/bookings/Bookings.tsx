@@ -3,7 +3,7 @@ import { Link, useMatch, useNavigate, useSearchParams } from 'react-router-dom';
 import { CalendarCheck, SearchX } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { profileService } from '@/services/profileService';
-import type { ReliabilityBreakdown } from '@/types';
+import type { ReliabilityTierView } from '@/types/profile';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -75,7 +75,7 @@ export function Bookings() {
   const [detail, setDetail] = useState<{ id: string; content: DrawerContent } | null>(null);
   const [detailAttempt, setDetailAttempt] = useState(0);
   // Reliability for the players on screen, so the owner is warned about ones who often don't turn up.
-  const [reliability, setReliability] = useState<Record<string, ReliabilityBreakdown>>({});
+  const [reliability, setReliability] = useState<Record<string, ReliabilityTierView>>({});
   const [pending, setPending] = useState<PendingAction>(null);
   const [acting, setActing] = useState(false);
 
@@ -151,7 +151,7 @@ export function Bookings() {
     if (ids.length === 0) return;
     let active = true;
     profileService
-      .getReliabilityScores(ids)
+      .getReliabilityTiers(ids)
       .then((scores) => active && setReliability((prev) => ({ ...prev, ...scores })))
       .catch(() => undefined); // the warning is a convenience; the bookings list works without it
     return () => {

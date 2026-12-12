@@ -27,7 +27,7 @@ export function RecommendationCard({ rec, rank }: { rec: VenueRecommendation; ra
           {rank}
         </span>
         {rec.matchScore !== null && (
-          <span className="absolute right-2.5 top-2.5 rounded-full bg-[#b4471e] px-2.5 py-1 text-xs font-bold text-white">
+          <span className="absolute right-2.5 top-2.5 rounded-full bg-[#b4471e] px-2.5 py-1 text-xs font-bold text-white not-dark:bg-brand">
             {rec.matchScore}% match
           </span>
         )}

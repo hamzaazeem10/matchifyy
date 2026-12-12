@@ -39,6 +39,7 @@ The files in `db/migrations/` fix problems found in the schema review and add wh
 | `010_ai_features.sql` | No-show score on each booking (risk, reasons, when, reminder and owner-alert times); `notifications.link`; `ai_notification_log` (each smart notification once) and `ai_events` (were suggestions shown, opened, booked); `match_invitations`; `team_challenges` (rematches); `assistant_conversations` and `assistant_messages` (with intent, confidence, route, feedback and admin labels); `support_tickets.conversation_id`. |
 | `011_ai_noshow_source.sql` | Whether a stored no-show score came from the model or the rule-based estimate. |
 | `012_assistant_support.sql` | Chat assistant: the conversation's current topic (`last_topic`, for follow-up questions) and `cleared_at` ("Clear conversation"); `support_tickets.escalated_at` (waiting for a person). Additive only. |
+| `018_google_signin_card_payments_email.sql` | `users.google_sub` (Sign in with Google); `card_checkouts` (Stripe card top-ups, credited once); `notifications.emailed_at` (email copies; existing rows count as sent); the 6.8 cancellation-policy columns that used to be the hand-run `docs/attendance_schema_change.sql`. Additive only. |
 | `018_push_devices.sql` | Push notifications to the Android app: `push_devices` (each phone's Firebase token, tied to its sign-in) and `push_outbox` (messages waiting to be sent, filled by a trigger on `notifications`). Additive only. |
 
 `db/tests/migrations_001_003.test.sql` checks all of the above on a **throwaway copy** of the database (it rolls everything back).
@@ -127,6 +128,8 @@ Every endpoint lives under `/api`. Errors are JSON: `{ "message": "...", "errors
 | GET | `/auth/sessions` | token | Signed-in devices |
 | DELETE | `/auth/sessions/:id` | token | Sign out one other device |
 | POST | `/auth/sessions/revoke-others` | token | Sign out all other devices |
+| GET | `/auth/providers` | – | `{ google: { clientId } \| null }`: which sign-in buttons to show |
+| POST | `/auth/google` | – | `credential` (Google ID token), and for a new account `role, phone, full_name?`. Existing account (same Google id or email): signs in and links Google. New account without role/phone: `{ needsSignup, email, full_name }`. Needs `GOOGLE_CLIENT_ID` |
 | GET / PATCH | `/users/me` | token | Profile (`full_name, phone`) |
 | POST | `/users/me/deactivate` | token | `confirm_email`; owners with upcoming bookings are refused |
 | GET | `/sports` | – | The six sports, with the ids the web app uses (`sport_futsal` ...) |
@@ -199,6 +202,9 @@ Every endpoint lives under `/api`. Errors are JSON: `{ "message": "...", "errors
 | GET | `/wallet/transactions` | token | `page, page_size` |
 | POST | `/wallet/topup` | player, captain, owner | `amount (100–50,000), idempotency_key`. Simulated |
 | POST | `/wallet/payout` | owner | `amount, idempotency_key`. Simulated withdrawal |
+| POST | `/wallet/card-checkout` | player, captain, owner | `amount (500–50,000), return_path, idempotency_key` → `{ checkoutId, url }` (Stripe Checkout page). Needs `STRIPE_SECRET_KEY` |
+| POST | `/wallet/card-checkout/confirm` | token | `checkout_id`: checks with Stripe and credits the wallet once → `{ status, amount, balance, credited }` |
+| POST | `/payments/stripe/webhook` | Stripe signature | `checkout.session.completed`: credits the wallet even if the player never came back. Needs `STRIPE_WEBHOOK_SECRET` |
 | GET | `/owner/dashboard` | owner, staff | Today's figures, 7-day revenue, booking trend (7 days / 4 weeks / 3 months), today's sessions, recent activity. Staff get it without money |
 | GET | `/analytics?from&to[&ground_id&court_id&sport_id]` | owner, admin | Up to 366 days. KPIs, status mix, daily trend, peak hours and days, courts, sports, new / returning players, top players. Admins see every facility plus `userActivity` (sign-ups, sign-ins) |
 | GET | `/reports/:type?from&to[&ground_id…]&format=json\|csv\|pdf` | owner, admin | `bookings`, `revenue`, `tournaments`, `analytics`, and `users` (admins). CSV opens in Excel (UTF-8, formula-safe); PDF is A4 landscape. JSON (the on-screen preview) shows 200 rows per table |

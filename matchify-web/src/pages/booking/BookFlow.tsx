@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -15,13 +15,23 @@ import { SelectStep } from '@/components/booking/SelectStep';
 import { SlotAlternatives } from '@/components/ai/SlotAlternatives';
 import { ApiRequestError } from '@/services/api';
 import { discoveryService } from '@/services/discoveryService';
+import { walletService } from '@/services/walletService';
+import { formatPKR } from '@/utils/formatters';
 import type { CreateBookingResult, FacilityDetail } from '@/types';
 
 type Load = { id: string; status: 'ready'; facility: FacilityDetail } | { id: string; status: 'notfound' | 'error' };
 
 export function BookFlow() {
   const { id = '' } = useParams();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Back from Stripe's card page (see PaymentStep's cardReturnPath): finish this booking at the payment step.
+  const [cardReturn] = useState(() => {
+    const checkoutId = searchParams.get('card_checkout');
+    const key = searchParams.get('key');
+    return searchParams.get('pay') === 'card' && checkoutId && key ? { checkoutId, key } : undefined;
+  });
+  const [cardReturnDone, setCardReturnDone] = useState(false);
+  const cardAdvanced = useRef(false);
   const [load, setLoad] = useState<Load | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -42,6 +52,18 @@ export function BookFlow() {
       active = false;
     };
   }, [id, attempt]);
+
+  // Credit the card payment straight away, even if the slot can't be picked again (taken meanwhile): the money must
+  // land in the wallet either way. Confirming is safe to repeat; PaymentStep confirms again before it books.
+  useEffect(() => {
+    if (!cardReturn || cardReturn.checkoutId === 'cancelled') return;
+    walletService
+      .confirmCardCheckout(cardReturn.checkoutId)
+      .then((r) => {
+        if (r.status === 'paid') setNotice(`Your card payment of ${formatPKR(r.amount)} is in your Matchify wallet. Choose a time and pay from your wallet.`);
+      })
+      .catch(() => undefined);
+  }, [cardReturn]);
 
   const current = load?.id === id ? load : null;
   const back = (
@@ -113,6 +135,11 @@ export function BookFlow() {
                   if (c) {
                     setNotice(null);
                     setTakenSlotId(null);
+                    // The slot from before the card payment is selected again: carry on at the payment step.
+                    if (cardReturn && !cardAdvanced.current && c.slot.id === searchParams.get('slot')) {
+                      cardAdvanced.current = true;
+                      setStep('payment');
+                    }
                   }
                 }}
                 refreshKey={refreshKey}
@@ -130,11 +157,17 @@ export function BookFlow() {
                 facility={facility}
                 chosen={chosen}
                 onBack={() => setStep('review')}
+                cardReturn={cardReturn && !cardReturnDone ? cardReturn : undefined}
                 onBooked={(r) => {
                   setResult(r);
                   setStep('done');
+                  if (cardReturn) {
+                    setCardReturnDone(true);
+                    setSearchParams({}, { replace: true }); // a refresh shouldn't replay the card return
+                  }
                 }}
                 onSlotTaken={(message) => {
+                  setCardReturnDone(true);
                   // Someone else got there first: send the player back to pick another time, with fresh availability.
                   setNotice(message);
                   setTakenSlotId(chosen.slot.id);

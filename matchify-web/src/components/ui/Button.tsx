@@ -13,9 +13,9 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const variantClasses: Record<ButtonVariant, string> = {
-  primary: 'bg-brand text-on-brand hover:bg-brand-dim font-semibold active:translate-y-px',
-  secondary: 'bg-surface text-text font-medium border border-border-strong hover:border-text hover:bg-surface-raised',
-  ghost: 'bg-transparent text-text-muted font-medium hover:bg-surface-raised hover:text-text',
+  primary: 'bg-brand text-on-brand hover:bg-brand-dim font-semibold shadow-[var(--brand-glow)] hover:shadow-none active:translate-y-px',
+  secondary: 'bg-surface text-text font-medium border border-border-strong hover:border-brand hover:bg-brand-soft hover:text-brand dark:hover:border-text dark:hover:bg-surface-raised dark:hover:text-text',
+  ghost: 'bg-transparent text-text-muted font-medium hover:bg-surface-hover hover:text-brand dark:hover:bg-surface-raised dark:hover:text-text',
   danger: 'bg-danger-soft text-danger font-medium border border-danger/30 hover:bg-danger hover:text-on-brand',
 };
 
@@ -45,8 +45,8 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         ref={ref}
         disabled={disabled}
         className={[
-          'inline-flex items-center justify-center whitespace-nowrap transition-colors duration-150',
-          'disabled:opacity-50 disabled:cursor-not-allowed',
+          'inline-flex items-center justify-center whitespace-nowrap transition-[color,background-color,border-color,box-shadow] duration-150',
+          'disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none',
           variantClasses[variant],
           sizeClasses[size],
           fullWidth ? 'w-full' : '',

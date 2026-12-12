@@ -138,7 +138,7 @@ export function Discover() {
           (not bookable here).
         </p>
         {(user?.role === 'player' || user?.role === 'team_captain') && (
-          <Link to="/recommendations" className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-text px-4 py-2 text-sm font-semibold text-surface hover:bg-brand hover:text-on-brand">
+          <Link to="/recommendations" className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-selected px-4 py-2 text-sm font-semibold text-on-selected shadow-[var(--brand-glow)] hover:bg-brand-dim hover:text-on-brand dark:hover:bg-brand">
             <Sparkles size={15} aria-hidden="true" /> Picked for you
           </Link>
         )}

@@ -32,6 +32,7 @@ import { discoveredRouter } from './facilities/routes.js';
 import { facilitiesRouter } from './venues/facilities.js';
 import { slotsRouter } from './venues/slots.js';
 import { walletRouter } from './wallet/routes.js';
+import { cardWalletRouter, stripeWebhookRouter } from './wallet/card.js';
 import { assistantAdminRouter, assistantRouter, supportRouter } from './assistant/routes.js';
 import { matchInvitationsRouter } from './ai/matching.js';
 import { rivalsRouter } from './ai/rivals.js';
@@ -40,6 +41,8 @@ import { aiRouter } from './ai/routes.js';
 import { serveWeb } from './web.js';
 import { requestLogger } from './logger.js';
 import { geoRouter } from './geo/routes.js';
+import { attendanceRouter } from './attendance/routes.js';
+import { recommendedMatchesRouter } from './ai/openMatches.js';
 
 export function createApp() {
   const app = express();
@@ -57,6 +60,8 @@ export function createApp() {
       exposedHeaders: ['X-Request-Id'],
     }),
   );
+  // Stripe signs the raw body, so its webhook is read before the JSON parser.
+  app.use('/api/payments/stripe/webhook', stripeWebhookRouter);
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 
@@ -71,6 +76,7 @@ export function createApp() {
   api.use('/users', usersRouter);
   api.use('/sports', sportsRouter);
   api.use('/stats', statsRouter);
+  api.use(attendanceRouter); // no-shows, penalties, cancellation policy (6.8); each route checks its own access
   api.use('/grounds', groundReviewsRouter); // POST /grounds/:id/reviews (players); everything else is the owner's
   api.use('/grounds', facilitiesRouter);
   api.use('/courts', courtsRouter);
@@ -80,6 +86,7 @@ export function createApp() {
   api.use('/admin/facilities', adminFacilitiesRouter);
   api.use('/bookings', bookingsRouter);
   api.use('/payments', paymentsRouter);
+  api.use('/wallet', cardWalletRouter); // card top-ups through Stripe Checkout
   api.use('/wallet', walletRouter);
   api.use('/owners', ownerSettingsRouter);
   api.use('/owner', ownerDashboardRouter);
@@ -89,6 +96,7 @@ export function createApp() {
   api.use('/staff', staffRouter);
   api.use('/players', playersRouter); // /players/reliability first, then profiles at /players/:id
   api.use('/players', profilesRouter);
+  api.use('/matches', recommendedMatchesRouter); // GET /matches/recommended, before /matches/:id
   api.use('/matches', matchInvitationsRouter); // invitations and suggested players, before /matches/:id
   api.use('/matches', matchesRouter);
   api.use('/teams', teamsRouter);

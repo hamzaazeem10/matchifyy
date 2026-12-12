@@ -87,7 +87,7 @@ export function DiscoverFilters({ filters, onChange, hasOrigin, hasFilters, onCl
                   type="button"
                   aria-pressed={on}
                   onClick={() => onChange({ maxDistanceKm: on ? 'any' : km, ...(on ? {} : { sort: 'distance' as DiscoverSort }) })}
-                  className={['rounded-full border px-3 py-1 text-xs font-medium', on ? 'border-text bg-text text-surface' : 'border-border bg-surface text-text-muted hover:text-text'].join(' ')}
+                  className={['rounded-full border px-3 py-1 text-xs font-medium', on ? 'border-selected bg-selected text-on-selected' : 'border-border bg-surface text-text-muted hover:border-brand/50 hover:text-brand dark:hover:border-border dark:hover:text-text'].join(' ')}
                 >
                   Within {km} km
                 </button>
@@ -120,7 +120,7 @@ export function DiscoverFilters({ filters, onChange, hasOrigin, hasFilters, onCl
               onClick={() => onChange({ amenities: on ? filters.amenities.filter((x) => x !== a) : [...filters.amenities, a] })}
               className={[
                 'inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-medium transition-colors',
-                on ? 'border-text bg-text text-surface' : 'border-border bg-surface text-text-muted hover:border-text hover:text-text',
+                on ? 'border-selected bg-selected text-on-selected' : 'border-border bg-surface text-text-muted hover:border-brand/50 hover:text-brand dark:hover:border-text dark:hover:text-text',
               ].join(' ')}
             >
               <Icon size={14} aria-hidden="true" /> {a}

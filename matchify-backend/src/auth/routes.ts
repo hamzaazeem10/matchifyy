@@ -6,7 +6,8 @@ import { pool, withTransaction, type Queryable } from '../db.js';
 import { badRequest, conflict, forbidden, HttpError, notFound, unauthorized } from '../errors.js';
 import { mailer } from '../mail.js';
 import { emailField, fullNameField, newAccountEmailField, passwordInput, pkMobileField } from '../validation.js';
-import { allowedEmailDomains } from './emailDomains.js';
+import { allowedEmailDomains, emailDomainProblem } from './emailDomains.js';
+import { googleClientId, verifyGoogleCredential } from './google.js';
 import { authOf, requireAuth, SESSION_ENDED } from './middleware.js';
 import { hashPassword, passwordProblem, verifyPassword } from './passwords.js';
 import { rolesForRegistration } from './roles.js';
@@ -230,6 +231,107 @@ authRouter.post('/login', sensitiveLimiter, accountLimiter, async (req, res) => 
   res.json(await startSession(req, res, user, body.remember ?? false));
 });
 
+// ------------------------------------------------------------------ Sign in with Google
+/** Which sign-in providers are switched on, so the web app shows only the buttons that work. */
+authRouter.get('/providers', (_req, res) => {
+  const clientId = googleClientId();
+  res.json({ google: clientId ? { clientId } : null });
+});
+
+/** Marks an account created through Google: bcrypt never matches it, so a password sign-in can't succeed. */
+export const NO_PASSWORD = '!google-sign-in';
+
+const googleBody = z
+  .object({
+    credential: z.string({ error: 'Google sign-in failed. Please try again.' }).min(20, 'Google sign-in failed. Please try again.').max(4096),
+    role: z.enum(['player', 'team_captain', 'ground_owner'], { error: 'Choose how you will use Matchify.' }).optional(),
+    phone: pkMobileField.optional(),
+    full_name: fullNameField.optional(),
+    remember: z.boolean().optional(),
+  })
+  .strict();
+
+function assertCanSignIn(user: UserRow): void {
+  if (user.is_active) return;
+  if (user.suspended_at) {
+    throw forbidden(`This account has been suspended${user.suspension_reason ? `: ${user.suspension_reason.replace(/[.\s]+$/, '')}` : ''}. Please contact Matchify support.`);
+  }
+  throw forbidden(INACTIVE_ACCOUNT);
+}
+
+/** A usable display name from Google's profile (the form's own name wins when the player edits it). */
+function nameFrom(profileName: string, email: string): string {
+  const parsed = fullNameField.safeParse(profileName);
+  if (parsed.success) return parsed.data;
+  const fallback = fullNameField.safeParse(email.split('@')[0]!.replace(/[._\d-]+/g, ' '));
+  return fallback.success ? fallback.data : 'Matchify Player';
+}
+
+/**
+ * POST /auth/google — `credential` is the ID token from Google's button.
+ *   Existing account (by Google id, or by the same email, which is then linked): signs in.
+ *   New account without `role` and `phone`: 200 { needsSignup, email, full_name } so the app can ask for them.
+ *   New account with them: creates it (email already verified by Google) and signs in (201).
+ */
+authRouter.post('/google', sensitiveLimiter, async (req, res) => {
+  if (!googleClientId()) throw new HttpError(503, 'Google sign-in isn’t set up on this server yet. Please use your email and password.');
+  const body = googleBody.parse(req.body);
+  const profile = await verifyGoogleCredential(body.credential);
+  if (!profile) throw unauthorized('We couldn’t confirm your Google account. Please try again.');
+
+  const result = await withTransaction(async (db) => {
+    const { rows: bySub } = await db.query<{ user_id: string }>('SELECT user_id FROM users WHERE google_sub = $1', [profile.sub]);
+    let user = bySub[0] ? await findUserById(bySub[0].user_id, db) : await findUserByEmail(profile.email, db);
+
+    if (user) {
+      const { rows } = await db.query<{ google_sub: string | null }>('SELECT google_sub FROM users WHERE user_id = $1 FOR UPDATE', [user.user_id]);
+      const linked = rows[0]?.google_sub ?? null;
+      if (linked && linked !== profile.sub) {
+        throw conflict('This email is linked to a different Google account. Sign in with that account, or use your password.');
+      }
+      assertCanSignIn(user);
+      if (!linked) {
+        // Google has verified the address, so linking proves ownership the same way our verification email would.
+        await db.query(
+          `UPDATE users SET google_sub = $2, email_verified = true, email_verify_token_hash = NULL, email_verify_expires = NULL,
+                            profile_picture = coalesce(profile_picture, $3), updated_at = CURRENT_TIMESTAMP
+            WHERE user_id = $1`,
+          [user.user_id, profile.sub, profile.picture ?? null],
+        );
+        user = (await findUserById(user.user_id, db))!;
+      }
+      return { status: 200, session: await startSession(req, res, user, body.remember ?? true, db) };
+    }
+
+    // No account yet: the app asks how they'll use Matchify and for a mobile number, then sends the same token again.
+    const domainProblem = emailDomainProblem(profile.email);
+    if (domainProblem) throw new HttpError(422, domainProblem, { email: domainProblem });
+    if (!body.role || !body.phone) {
+      return { status: 200, needsSignup: { needsSignup: true, email: profile.email, full_name: nameFrom(profile.name, profile.email) } };
+    }
+    if (await phoneTaken(body.phone, null, db)) {
+      throw new HttpError(409, 'An account with this mobile number already exists.', { phone: 'This number is already registered.' });
+    }
+    const { first, last } = splitName(body.full_name ?? nameFrom(profile.name, profile.email));
+    const ids = await roleIds(rolesForRegistration(body.role), db);
+    const { rows } = await db.query<{ user_id: string }>(
+      `INSERT INTO users (first_name, last_name, email, phone, password_hash, google_sub, email_verified, profile_picture)
+       VALUES ($1, $2, $3, $4, $5, $6, true, $7) RETURNING user_id`,
+      [first, last, profile.email, body.phone, NO_PASSWORD, profile.sub, profile.picture ?? null],
+    );
+    const userId = rows[0]!.user_id;
+    await db.query('INSERT INTO user_roles (user_id, role_id) SELECT $1, unnest($2::smallint[]) ON CONFLICT DO NOTHING', [userId, ids]);
+    const created = (await findUserById(userId, db))!;
+    return { status: 201, session: await startSession(req, res, created, body.remember ?? true, db) };
+  });
+
+  if ('needsSignup' in result) {
+    res.json(result.needsSignup);
+    return;
+  }
+  res.status(result.status).json(result.session);
+});
+
 // ------------------------------------------------------------------ refresh / logout / me
 /**
  * The only endpoints that act on the cookie alone. A custom header can't be added by another site's form or link, and
@@ -391,7 +493,8 @@ authRouter.post('/resend-verification', requireAuth, emailSendLimiter, async (re
 
 // ------------------------------------------------------------------ change password
 const changeBody = z.object({
-  current_password: passwordInput,
+  // Optional only for accounts made with Google, which have no password yet (checked below).
+  current_password: z.string().max(200).optional(),
   new_password: strongPassword,
 });
 
@@ -400,7 +503,11 @@ authRouter.post('/change-password', requireAuth, sensitiveLimiter, async (req, r
   const body = changeBody.parse(req.body);
   const user = await findUserById(auth.userId);
   if (!user) throw unauthorized(SESSION_ENDED);
-  if (!(await verifyPassword(body.current_password, user.password_hash))) {
+  const hasPassword = /^\$2[aby]\$/.test(user.password_hash);
+  if (hasPassword && !body.current_password) {
+    throw new HttpError(400, 'Enter your current password.', { current_password: 'Enter your current password.' });
+  }
+  if (hasPassword && !(await verifyPassword(body.current_password!, user.password_hash))) {
     throw new HttpError(400, 'Your current password is incorrect.', { current_password: 'Your current password is incorrect.' });
   }
   if (body.new_password === body.current_password) {

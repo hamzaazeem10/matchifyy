@@ -28,7 +28,7 @@ export function currentTheme(): Theme {
 function apply(theme: Theme) {
   const root = document.documentElement;
   root.dataset.theme = theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0b0d07' : '#efeee7');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'dark' ? '#0b0d07' : '#fff4ea');
 }
 
 /** Runs once before the app renders, so the first paint is already in the right theme. */

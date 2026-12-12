@@ -96,7 +96,7 @@ export function TeamBalancer({ match, onSaved }: { match: MatchDetail; onSaved?:
                           aria-pressed={on}
                           title={p.basis}
                           onClick={() => setPicked((x) => ({ ...x, [key]: on ? undefined : p.userId }))}
-                          className={['flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-sm transition-colors', on ? 'bg-text text-surface' : 'hover:bg-surface-raised'].join(' ')}
+                          className={['flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 text-left text-sm transition-colors', on ? 'bg-selected text-on-selected' : 'hover:bg-surface-raised'].join(' ')}
                         >
                           <span>{p.name}</span>
                           <span className={['text-xs', on ? '' : 'text-text-muted'].join(' ')}>{p.unknown ? 'no level set' : p.skillLevel}</span>

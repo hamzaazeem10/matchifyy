@@ -1,5 +1,5 @@
 import { adminService } from './adminService';
-import { api, mockDelay, USE_MOCK_DATA } from './api';
+import { mockDelay, USE_MOCK_DATA } from './api';
 import { bookingService } from './bookingService';
 import { courtService } from './courtService';
 import { discoveryService } from './discoveryService';
@@ -105,16 +105,19 @@ function sourcesFor(viewer: AuthUser, q: string): Source[] {
 }
 
 export const searchService = {
+  /**
+   * Searches across the other services (each live or demo per VITE_LIVE_MODULES); the backend has no single /search
+   * endpoint, so this also works with VITE_LIVE_MODULES=all.
+   */
   async search(query: string, viewer: AuthUser): Promise<SearchResult[]> {
-    if (USE_MOCK_DATA) {
+    {
       const q = query.trim();
       // Too short to search the data (one letter): keep offering every shortcut instead of filtering them down to nothing.
-      if (q.length < MIN_SEARCH_LENGTH) return mockDelay(pageResults(viewer, ''), 120);
+      if (q.length < MIN_SEARCH_LENGTH) return mockDelay(pageResults(viewer, ''), USE_MOCK_DATA ? 120 : 0);
       const pages = pageResults(viewer, q.toLowerCase());
       const settled = await Promise.allSettled(sourcesFor(viewer, q).map((run) => run()));
       const results = [...pages, ...settled.flatMap((r) => (r.status === 'fulfilled' ? r.value : []))];
-      return mockDelay(results.sort((a, b) => SEARCH_GROUP_ORDER.indexOf(a.group) - SEARCH_GROUP_ORDER.indexOf(b.group)), 150);
+      return mockDelay(results.sort((a, b) => SEARCH_GROUP_ORDER.indexOf(a.group) - SEARCH_GROUP_ORDER.indexOf(b.group)), USE_MOCK_DATA ? 150 : 0);
     }
-    return api.get<SearchResult[]>('/search', { params: { q: query } });
   },
 };

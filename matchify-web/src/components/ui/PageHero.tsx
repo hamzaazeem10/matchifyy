@@ -45,7 +45,7 @@ export function PageHero({ eyebrow, title, subtitle, image, actions = [], aside 
                   <Link
                     key={a.to}
                     to={a.to}
-                    className="inline-flex h-11 items-center gap-2 rounded-full bg-[#b4471e] pl-5 pr-4 text-sm font-semibold text-white transition-colors hover:bg-[#933a18]"
+                    className="inline-flex h-11 items-center gap-2 rounded-full bg-[#b4471e] pl-5 pr-4 text-sm font-semibold text-white transition-colors hover:bg-[#933a18] not-dark:bg-brand not-dark:shadow-[var(--brand-glow)] not-dark:hover:bg-brand-dim"
                   >
                     {a.label} <ArrowRight size={16} aria-hidden="true" />
                   </Link>

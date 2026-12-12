@@ -50,6 +50,13 @@ const schema = z.object({
   /** Public venue search: the largest radius (km) and the largest bounding box (degrees per side) a search may cover. */
   GEO_MAX_RADIUS_KM: z.coerce.number().positive().max(500).default(50),
   GEO_MAX_BBOX_DEGREES: z.coerce.number().positive().max(20).default(2),
+  /** Most a user may top up (simulated) per Pakistan calendar day, in whole PKR. */
+  WALLET_DAILY_TOPUP_CAP: z.coerce.number().int().positive().default(200_000),
+  /** on: the scheduler flags unmarked sessions as no-shows (attendance/penalties.ts detectNoShows). Off until decided. */
+  NO_SHOW_AUTO_FLAG: z
+    .enum(['on', 'off'])
+    .default('off')
+    .transform((v) => v === 'on'),
   /** Address search (OpenStreetMap Nominatim, free): the service URL, the country to search (ISO code; empty = any) and an optional contact for its User-Agent. */
   GEOCODER_URL: z.string().url().default('https://nominatim.openstreetmap.org'),
   GEOCODER_COUNTRY: z.string().regex(/^([a-z]{2}(,[a-z]{2})*)?$/, 'comma-separated two-letter country codes').default('pk'),
@@ -95,6 +102,27 @@ const schema = z.object({
   /** "gemini-flash-latest" follows Google's current Flash model; pin one (e.g. gemini-3.8-flash) for fixed behaviour. */
   GEMINI_MODEL: z.string().min(1).default('gemini-flash-latest'),
   GEMINI_BASE_URL: z.string().url().default('https://generativelanguage.googleapis.com/v1beta'),
+  /**
+   * "Sign in with Google": the OAuth 2.0 Web client ID from Google Cloud Console (APIs & Services -> Credentials).
+   * Public by design (the browser needs it too); empty = the Google button is hidden and /auth/google is refused.
+   */
+  GOOGLE_CLIENT_ID: z.string().default(''),
+  /**
+   * Card payments through Stripe Checkout (test keys sk_test_... work without real money). Empty = no card payments;
+   * the wallet's simulated top-ups (WALLET_DEMO_MONEY) still apply. The secret key never leaves the server.
+   */
+  STRIPE_SECRET_KEY: z.string().default(''),
+  /** Signing secret of the Stripe webhook endpoint (whsec_...) for POST /api/payments/stripe/webhook. Optional: card
+   * top-ups are also confirmed when the player returns from Stripe. */
+  STRIPE_WEBHOOK_SECRET: z.string().default(''),
+  /** The currency Stripe charges in (ISO code, lower case). Stripe supports PKR. */
+  STRIPE_CURRENCY: z.string().regex(/^[a-z]{3}$/, 'three-letter currency code').default('pkr'),
+  STRIPE_API_URL: z.string().url().default('https://api.stripe.com'),
+  /** on: notifications are also emailed to users who switched email on for that category (Settings -> Notifications). */
+  NOTIFICATION_EMAILS: z
+    .enum(['on', 'off'])
+    .default('on')
+    .transform((v) => v === 'on'),
 });
 
 const parsed = schema
@@ -109,6 +137,7 @@ const parsed = schema
     if (env.NODE_ENV === 'production') {
       // Sign-in cookies are Secure in production, so the site must be served over HTTPS (localhost is fine for a trial run).
       if (!/^https:\/\/|^http:\/\/localhost[:/]/.test(env.APP_URL + '/')) ctx.addIssue({ code: 'custom', path: ['APP_URL'], message: 'must be https:// in production' });
+      if (env.STRIPE_SECRET_KEY && !env.STRIPE_SECRET_KEY.startsWith('sk_')) ctx.addIssue({ code: 'custom', path: ['STRIPE_SECRET_KEY'], message: 'must be a Stripe secret key (sk_test_... or sk_live_...)' });
       if (env.AI_SERVICE_URL && env.AI_API_KEY.length < 24) ctx.addIssue({ code: 'custom', path: ['AI_API_KEY'], message: 'use a long random key (24+ characters) in production' });
     }
   })

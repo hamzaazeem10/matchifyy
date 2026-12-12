@@ -21,7 +21,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, ErrorBound
   render() {
     if (!this.state.hasError) return this.props.children;
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-ink px-6 text-center">
+      <div className="flex min-h-screen flex-col items-center justify-center app-canvas px-6 text-center">
         <span className="mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-surface-raised">
           <AlertTriangle className="text-warning" size={24} />
         </span>

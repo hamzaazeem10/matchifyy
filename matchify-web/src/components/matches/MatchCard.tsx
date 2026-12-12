@@ -46,7 +46,7 @@ export function MatchCard({ match: m }: { match: MatchSummary }) {
         <img src={sportImage(m.sportName)} alt="" loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" />
         <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-black/70 to-black/10" />
         <div aria-hidden="true" className="absolute left-3 top-3 flex w-14 flex-col items-center overflow-hidden rounded-xl bg-white text-[#0b0d07]">
-          <span className="w-full bg-[#b4471e] py-0.5 text-center text-[10px] font-bold uppercase tracking-wider text-white">
+          <span className="w-full bg-[#b4471e] not-dark:bg-brand py-0.5 text-center text-[10px] font-bold uppercase tracking-wider text-white">
             {new Date(`${m.date}T00:00:00`).toLocaleDateString('en-PK', { month: 'short' })}
           </span>
           <span className="font-display text-2xl font-bold leading-8">{new Date(`${m.date}T00:00:00`).getDate()}</span>

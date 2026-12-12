@@ -41,7 +41,7 @@ interface RequestOptions extends RequestInit {
 /** Sent on every API call; the server requires it where only the sign-in cookie is used (refresh, logout), against CSRF. */
 const CLIENT_HEADERS = { 'X-Matchify-Client': 'web' };
 
-const NO_REFRESH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout', '/auth/forgot-password', '/auth/reset-password', '/auth/verify-email', '/auth/email-domains'];
+const NO_REFRESH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout', '/auth/forgot-password', '/auth/reset-password', '/auth/verify-email', '/auth/email-domains', '/auth/google', '/auth/providers'];
 
 let refreshInFlight: Promise<boolean> | null = null;
 
