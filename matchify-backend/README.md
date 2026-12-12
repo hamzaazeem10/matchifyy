@@ -39,6 +39,7 @@ The files in `db/migrations/` fix problems found in the schema review and add wh
 | `010_ai_features.sql` | No-show score on each booking (risk, reasons, when, reminder and owner-alert times); `notifications.link`; `ai_notification_log` (each smart notification once) and `ai_events` (were suggestions shown, opened, booked); `match_invitations`; `team_challenges` (rematches); `assistant_conversations` and `assistant_messages` (with intent, confidence, route, feedback and admin labels); `support_tickets.conversation_id`. |
 | `011_ai_noshow_source.sql` | Whether a stored no-show score came from the model or the rule-based estimate. |
 | `012_assistant_support.sql` | Chat assistant: the conversation's current topic (`last_topic`, for follow-up questions) and `cleared_at` ("Clear conversation"); `support_tickets.escalated_at` (waiting for a person). Additive only. |
+| `018_push_devices.sql` | Push notifications to the Android app: `push_devices` (each phone's Firebase token, tied to its sign-in) and `push_outbox` (messages waiting to be sent, filled by a trigger on `notifications`). Additive only. |
 
 `db/tests/migrations_001_003.test.sql` checks all of the above on a **throwaway copy** of the database (it rolls everything back).
 
@@ -63,6 +64,8 @@ For full TLS verification, download Supabase's CA certificate (Project Settings 
 **AI service (optional but recommended).** Run `matchify-ai` (see its README) and set `AI_SERVICE_URL` and the same `AI_API_KEY` in both. Without it every AI feature still works with simpler rule-based answers. `AI_JOBS=on` runs the smart notifications and no-show scoring every 5 minutes and asks the AI service to retrain weekly (`AI_RETRAIN_DAY`, 0 = Sunday, at `AI_RETRAIN_HOUR`, Pakistan time). Run the API as a single instance, or turn `AI_JOBS` off on all but one.
 
 **Chat assistant language model (optional).** Set `AI_PROVIDER=groq` with `GROQ_API_KEY`, or `AI_PROVIDER=gemini` with `GEMINI_API_KEY`; `LLM_FALLBACK_PROVIDER` names a backup tried when the first one fails. The keys stay on the server. Without a key the assistant still answers its scripted topics, from the user's own data, and offers "did you mean" choices for the rest.
+
+**Push notifications to the Android app (optional).** Set `FIREBASE_SERVICE_ACCOUNT` to the service account key of the Firebase project (JSON on one line, or base64). Steps in `matchify-mobile/README.md`. Without it nothing is sent.
 
 ## 3. Run
 
@@ -167,6 +170,8 @@ Every endpoint lives under `/api`. Errors are JSON: `{ "message": "...", "errors
 | DELETE | `/admin/ground-reviews/:id`, `/admin/player-reviews/:id` | admin | Ratings and reliability are recalculated |
 | GET | `/notifications` | token | Newest 100, minus categories switched off in the app; each with `category` and where it leads |
 | PATCH | `/notifications/:id/read`, `/notifications/read-all` | token | |
+| PUT | `/notifications/devices` | token (app) | `token`: send push notifications to this phone, as long as it stays signed in |
+| DELETE | `/notifications/devices/current` | token (app) | Stop them |
 | GET | `/notifications/stream` | token | Server-Sent Events: `notification` whenever the user's list changes |
 | GET / PUT | `/users/me/notification-preferences` | token | Per category `{ email, inApp }`; system messages always show in the app |
 | GET | `/matches` | token | `scope (find / mine), search, sportId, skillLevel, region, onlyWithSpots, page, pageSize` |
@@ -299,6 +304,7 @@ Tests: `tests/assistant.test.ts` (a fake Groq/Gemini server, so no real calls or
 
 - **Access token:** a 15-minute JWT, sent as `Authorization: Bearer`. On every request the server also checks that the session is still active and the account is not suspended, and reads the role from the database. Signing out, suspending an account or changing a role therefore takes effect immediately.
 - **Refresh token:** a random value in an `httpOnly` cookie, so JavaScript cannot read it. It lasts 30 days with "remember me" and 12 hours without. It is stored only as a SHA-256 hash and replaced on every use, so an old token is refused.
+- **The Android app** sends `X-Matchify-Client: mobile` and gets the refresh token in the JSON answer instead of a cookie. If the answer to a refresh is lost on the way, the phone can repeat it for 10 minutes and gets the same token; a used token seen later than that ends the session.
 - **Passwords:** hashed with bcrypt (cost 12). A failed login gives the same message whether or not the email exists.
 - **Reset links:** expire after 30 minutes and work once.
 - **Roles:** a user can hold several roles in `user_roles`. The web app gets the most privileged one: admin, then ground owner, then facility staff, then team captain, then player. Registering as a captain also grants the player role. Staff accounts are only created by owners.
