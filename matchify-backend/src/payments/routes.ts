@@ -55,6 +55,10 @@ function toPayment(r: BookingRow) {
 /** Effective payment status in database words, also for older bookings that have no payments row. */
 const STATUS_SQL = `coalesce(p.payment_status, CASE b.payment_status WHEN 'Paid' THEN 'Paid' WHEN 'Refunded' THEN 'Refunded' ELSE 'Pending' END)`;
 const AMOUNT_SQL = 'coalesce(p.amount, b.amount)';
+/** What the venue keeps: a paid payment in full, and the part of a refunded one that wasn't given back (late cancellations). */
+const KEPT_SQL = `payment_kept(${STATUS_SQL}, ${AMOUNT_SQL}, p.refunded_amount)`;
+/** What went back to the player from a refunded payment. */
+const REFUNDED_SQL = `coalesce(p.refunded_amount, ${AMOUNT_SQL})`;
 /** Payment date in Pakistan local time (timestamps are stored in UTC). */
 const PAID_ON_SQL = `((coalesce(p.created_at, b.booked_at) AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Karachi')::date`;
 
@@ -143,16 +147,17 @@ paymentsRouter.get('/summary', async (req, res) => {
   const where = scope(req, params);
   const { rows } = await pool.query<Record<string, number>>(
     `WITH x AS (
-       SELECT ${STATUS_SQL} AS status, ${AMOUNT_SQL} AS amount, s.slot_date, b.booking_status, app_now()::date AS today
+       SELECT ${STATUS_SQL} AS status, ${AMOUNT_SQL} AS amount, ${KEPT_SQL} AS kept, ${REFUNDED_SQL} AS refunded,
+              s.slot_date, b.booking_status, app_now()::date AS today
        ${BOOKING_FROM} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
      )
      SELECT
-       coalesce(sum(amount) FILTER (WHERE status = 'Paid' AND slot_date = today), 0)::float AS "revenueToday",
-       coalesce(sum(amount) FILTER (WHERE status = 'Paid' AND slot_date BETWEEN date_trunc('week', today)::date AND today), 0)::float AS "revenueWeek",
-       coalesce(sum(amount) FILTER (WHERE status = 'Paid' AND slot_date BETWEEN date_trunc('month', today)::date AND today), 0)::float AS "revenueMonth",
+       coalesce(sum(kept) FILTER (WHERE slot_date = today), 0)::float AS "revenueToday",
+       coalesce(sum(kept) FILTER (WHERE slot_date BETWEEN date_trunc('week', today)::date AND today), 0)::float AS "revenueWeek",
+       coalesce(sum(kept) FILTER (WHERE slot_date BETWEEN date_trunc('month', today)::date AND today), 0)::float AS "revenueMonth",
        coalesce(sum(amount) FILTER (WHERE status = 'Pending' AND booking_status IN ('Pending', 'Confirmed')), 0)::float AS "pendingAmount",
        count(*) FILTER (WHERE status = 'Pending' AND booking_status IN ('Pending', 'Confirmed'))::int AS "pendingCount",
-       coalesce(sum(amount) FILTER (WHERE status = 'Refunded'), 0)::float AS "refundedAmount",
+       coalesce(sum(refunded) FILTER (WHERE status = 'Refunded'), 0)::float AS "refundedAmount",
        count(*) FILTER (WHERE status = 'Refunded')::int AS "refundedCount"
      FROM x`,
     params,
@@ -165,13 +170,13 @@ paymentsRouter.get('/revenue', async (req, res) => {
   await settleDueBookings();
   const params: unknown[] = [];
   const where = scope(req, params);
-  where.push(`${STATUS_SQL} = 'Paid'`);
+  where.push(`${KEPT_SQL} > 0`);
   const { rows } = await pool.query<{ date: string; revenue: number; payments: number }>(
     `WITH days AS (
        SELECT d::date AS date FROM generate_series(
          app_now()::date + ${range === 'past7' ? -6 : 1}, app_now()::date + ${range === 'past7' ? 0 : 7}, interval '1 day') d
      ),
-     paid AS (SELECT s.slot_date, ${AMOUNT_SQL} AS amount ${BOOKING_FROM} WHERE ${where.join(' AND ')})
+     paid AS (SELECT s.slot_date, ${KEPT_SQL} AS amount ${BOOKING_FROM} WHERE ${where.join(' AND ')})
      SELECT days.date::text AS date, coalesce(sum(paid.amount), 0)::float AS revenue, count(paid.amount)::int AS payments
        FROM days LEFT JOIN paid ON paid.slot_date = days.date
       GROUP BY days.date ORDER BY days.date`,
@@ -244,7 +249,7 @@ paymentsRouter.post('/:id/refund', requireRole('ground_owner'), async (req, res)
         b.user_id, amount, b.booking_id, `refund:${id}`, `Refund for booking ${reference(b.booking_id)}`,
       ]);
     }
-    await db.query(`UPDATE payments SET payment_status = 'Refunded', refunded_at = now(), updated_at = CURRENT_TIMESTAMP WHERE payment_id = $1`, [id]);
+    await db.query(`UPDATE payments SET payment_status = 'Refunded', refunded_amount = amount, refunded_at = now(), updated_at = CURRENT_TIMESTAMP WHERE payment_id = $1`, [id]);
     await db.query(`UPDATE bookings SET payment_status = 'Refunded' WHERE booking_id = $1`, [b.booking_id]);
     await notify(
       db,

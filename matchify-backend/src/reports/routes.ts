@@ -127,8 +127,9 @@ async function revenueReport(scope: Scope, q: ReportQuery): Promise<Report> {
   await settleDueBookings();
   const params: unknown[] = [q.from, q.to];
   const where = await filtersFor(scope, q, params);
-  const { rows } = await pool.query<{ slot_date: string; ground_name: string; method: string; status: string; amount: string; live: boolean }>(
+  const { rows } = await pool.query<{ slot_date: string; ground_name: string; method: string; status: string; amount: string; refunded: string; live: boolean }>(
     `SELECT s.slot_date::text AS slot_date, g.ground_name, p.payment_method AS method, p.payment_status AS status, p.amount,
+            coalesce(p.refunded_amount, p.amount) AS refunded,
             ${liveBooking('b')} AS live
        FROM payments p
        JOIN bookings b ON b.booking_id = p.booking_id JOIN slots s ON s.slot_id = b.slot_id
@@ -143,7 +144,12 @@ async function revenueReport(scope: Scope, q: ReportQuery): Promise<Report> {
     if (p.status === 'Paid') {
       a.collected += amt;
       a.payments++;
-    } else if (p.status === 'Refunded') a.refunded += amt;
+    } else if (p.status === 'Refunded') {
+      // A late cancellation refunds only part; the venue keeps the rest, which counts as collected.
+      const back = Math.min(amt, Number(p.refunded));
+      a.refunded += back;
+      a.collected += amt - back;
+    }
     else if (p.live) a.outstanding += amt;
   };
   const total = blank();

@@ -69,7 +69,11 @@ export async function cancelBooking(db: PoolClient, b: BookingRow, by: 'player' 
   const paidAmount = Math.round(Number(b.payment_amount ?? b.amount));
   const { refund } = refundSplit(paidAmount, refundAmount);
   if (b.payment_id && paid) {
-    await db.query(`UPDATE payments SET payment_status = 'Refunded', refunded_at = now(), updated_at = CURRENT_TIMESTAMP WHERE payment_id = $1`, [b.payment_id]);
+    // refunded_amount: what goes back to the player; the venue keeps the rest (payment_kept() in the database).
+    await db.query(
+      `UPDATE payments SET payment_status = 'Refunded', refunded_amount = $2, refunded_at = now(), updated_at = CURRENT_TIMESTAMP WHERE payment_id = $1`,
+      [b.payment_id, refund],
+    );
     if (b.payment_method === 'Wallet') {
       // ledger_key('refund:<payment>') makes this happen at most once per payment, whatever retries or races occur.
       if (refund > 0) {
@@ -92,7 +96,9 @@ export async function cancelBooking(db: PoolClient, b: BookingRow, by: 'player' 
     ? ''
     : b.payment_method === 'Wallet'
       ? ` ${pkr(refund)} was returned to your wallet.`
-      : ' The facility will return your payment.';
+      : refund < paidAmount
+        ? ` The facility will return ${pkr(refund)} of your ${pkr(paidAmount)} payment.`
+        : ' The facility will return your payment.';
 
   if (by === 'player') {
     await notifyFacility(db, b, 'Booking cancelled', `${b.first_name} cancelled ${describe(b)} (${reference(b.booking_id)}). The slot is available again.`);

@@ -45,7 +45,7 @@ ownerDashboardRouter.get('/dashboard', async (req, res) => {
     pool.query<DayRow>(
       `SELECT s.slot_date::text AS slot_date,
               count(*) FILTER (WHERE ${liveBooking('b')})::int AS live,
-              coalesce(sum((SELECT sum(p.amount) FROM payments p WHERE p.booking_id = b.booking_id AND p.payment_status = 'Paid')), 0) AS revenue
+              coalesce(sum((SELECT sum(payment_kept(p.payment_status, p.amount, p.refunded_amount)) FROM payments p WHERE p.booking_id = b.booking_id)), 0) AS revenue
          FROM bookings b JOIN slots s ON s.slot_id = b.slot_id JOIN courts c ON c.court_id = s.court_id JOIN grounds g ON g.ground_id = c.ground_id
         WHERE ${scope} AND s.slot_date BETWEEN $2 AND $3
         GROUP BY s.slot_date`,
@@ -91,7 +91,7 @@ ownerDashboardRouter.get('/dashboard', async (req, res) => {
          SELECT 'p' || p.payment_id, 'payment_received', p.paid_at AT TIME ZONE 'UTC', mine.player, mine.court_name, p.amount
            FROM payments p JOIN mine ON mine.booking_id = p.booking_id WHERE p.paid_at IS NOT NULL AND p.payment_status IN ('Paid', 'Refunded')
          UNION ALL
-         SELECT 'r' || p.payment_id, 'payment_refunded', p.refunded_at, mine.player, mine.court_name, p.amount
+         SELECT 'r' || p.payment_id, 'payment_refunded', p.refunded_at, mine.player, mine.court_name, coalesce(p.refunded_amount, p.amount)
            FROM payments p JOIN mine ON mine.booking_id = p.booking_id WHERE p.refunded_at IS NOT NULL
        ) e
        WHERE e.at <= now()

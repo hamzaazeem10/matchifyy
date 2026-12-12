@@ -14,7 +14,8 @@ import { liveBooking } from '../bookings/eligibility.js';
  * Definitions (the web app's demo mode uses the same ones):
  *   - Total bookings / cancellation rate: every booking whose session falls in the period, cancelled ones included.
  *   - Peak hours / days, courts, sports, trend: bookings that weren't cancelled.
- *   - Revenue: paid payments, attributed to the session date (refunded ones don't count).
+ *   - Revenue: what the venue keeps from each payment, attributed to the session date: paid payments in full, and the
+ *     part of a late cancellation the cancellation policy didn't refund (payment_kept() in the database).
  *   - Utilisation: booked hours / (booked + still-open hours) on operating courts; blocked hours aren't bookable.
  */
 
@@ -110,7 +111,7 @@ export async function buildReport(scope: Scope, q: ReportQuery) {
     pool.query<BookingFact>(
       `SELECT b.booking_id, b.user_id, concat_ws(' ', u.first_name, u.last_name) AS player_name, s.slot_date::text AS slot_date,
               s.start_time::text AS start_time, s.end_time::text AS end_time, c.court_id, g.ground_id, sp.sport_name, b.booking_status,
-              coalesce((SELECT sum(p.amount) FROM payments p WHERE p.booking_id = b.booking_id AND p.payment_status = 'Paid'), 0) AS paid
+              coalesce((SELECT sum(payment_kept(p.payment_status, p.amount, p.refunded_amount)) FROM payments p WHERE p.booking_id = b.booking_id), 0) AS paid
          FROM bookings b
          JOIN slots s ON s.slot_id = b.slot_id
          JOIN courts c ON c.court_id = s.court_id
