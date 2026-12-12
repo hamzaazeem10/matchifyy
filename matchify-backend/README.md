@@ -41,6 +41,7 @@ The files in `db/migrations/` fix problems found in the schema review and add wh
 | `012_assistant_support.sql` | Chat assistant: the conversation's current topic (`last_topic`, for follow-up questions) and `cleared_at` ("Clear conversation"); `support_tickets.escalated_at` (waiting for a person). Additive only. |
 | `018_google_signin_card_payments_email.sql` | `users.google_sub` (Sign in with Google); `card_checkouts` (Stripe card top-ups, credited once); `notifications.emailed_at` (email copies; existing rows count as sent); the 6.8 cancellation-policy columns that used to be the hand-run `docs/attendance_schema_change.sql`. Additive only. |
 | `018_push_devices.sql` | Push notifications to the Android app: `push_devices` (each phone's Firebase token, tied to its sign-in) and `push_outbox` (messages waiting to be sent, filled by a trigger on `notifications`). Additive only. |
+| `019_partial_refunds.sql` | `payments.refunded_amount` (what a refund actually gave back) and `payment_kept()`, so the share a venue keeps from a late cancellation counts as revenue. Additive only; fills in older wallet refunds from the ledger. |
 
 `db/tests/migrations_001_003.test.sql` checks all of the above on a **throwaway copy** of the database (it rolls everything back).
 
