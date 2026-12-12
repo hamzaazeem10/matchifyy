@@ -23,7 +23,7 @@ export default function TabLayout() {
         headerShown: false,
         tabBarActiveTintColor: colors.brand,
         tabBarInactiveTintColor: colors.textFaint,
-        tabBarLabelStyle: { fontFamily: font.semibold, fontSize: 11 },
+        tabBarLabelStyle: { fontFamily: font.semibold, fontSize: 11, lineHeight: 15 },
         tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
         tabBarHideOnKeyboard: true,
         sceneStyle: { backgroundColor: colors.ink },
