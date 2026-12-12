@@ -5,6 +5,10 @@ import { COURT_BOOKABLE_SQL, GROUND_VISIBLE_SQL, SLOT_BOOKABLE_SQL } from '../bo
 import { ownerSettings, playerRules } from '../bookings/settings.js';
 import { pool, type Queryable } from '../db.js';
 import { notFound } from '../errors.js';
+import { rateLimit } from 'express-rate-limit';
+import { config } from '../config.js';
+import { aiCall } from '../ai/client.js';
+import { limiterStore } from '../rateLimitStore.js';
 import { sportSlug } from '../sports.js';
 import { hhmm, parseId } from './access.js';
 import { parseAmenityQuery } from './amenities.js';
@@ -133,7 +137,74 @@ export const searchQuery = z.object({
   lng: optionalNumber,
   page: optionalNumber,
   page_size: optionalNumber,
+  /** Bounding box ("search this area"): all four, or none. */
+  min_lat: optionalNumber,
+  max_lat: optionalNumber,
+  min_lng: optionalNumber,
+  max_lng: optionalNumber,
 });
+
+/**
+ * The public endpoints' version: the same fields, with every geo value range-checked and unknown parameters refused
+ * (400 with the field). Internal callers keep using `searchQuery`.
+ */
+export const publicSearchQuery = searchQuery.strict().superRefine((q, ctx) => {
+  const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
+  const hasLat = q.lat !== undefined;
+  const hasLng = q.lng !== undefined;
+  if (hasLat !== hasLng) issue(hasLat ? 'lng' : 'lat', 'Send both lat and lng, or neither.');
+  if (hasLat && (q.lat! < -90 || q.lat! > 90)) issue('lat', 'Latitude must be between -90 and 90.');
+  if (hasLng && (q.lng! < -180 || q.lng! > 180)) issue('lng', 'Longitude must be between -180 and 180.');
+  if (q.max_distance_km !== undefined) {
+    if (!hasLat || !hasLng) issue('max_distance_km', 'A radius needs a location (lat and lng).');
+    if (q.max_distance_km < 1 || q.max_distance_km > config.GEO_MAX_RADIUS_KM) issue('max_distance_km', `Radius must be between 1 and ${config.GEO_MAX_RADIUS_KM} km.`);
+  }
+  const box = [q.min_lat, q.max_lat, q.min_lng, q.max_lng];
+  const given = box.filter((v) => v !== undefined).length;
+  if (given > 0 && given < 4) issue('min_lat', 'Send all four of min_lat, max_lat, min_lng and max_lng.');
+  if (given === 4) {
+    const [minLat, maxLat, minLng, maxLng] = box as number[];
+    if (minLat! < -90 || maxLat! > 90) issue('min_lat', 'Latitudes must be between -90 and 90.');
+    if (minLng! < -180 || maxLng! > 180) issue('min_lng', 'Longitudes must be between -180 and 180.');
+    if (minLat! >= maxLat!) issue('max_lat', 'max_lat must be greater than min_lat.');
+    // A box across the 180° line would need two ranges; Matchify serves Pakistan, so it's refused explicitly.
+    if (minLng! >= maxLng!) issue('max_lng', 'max_lng must be greater than min_lng (boxes across the 180° meridian aren’t supported).');
+    if (maxLat! - minLat! > config.GEO_MAX_BBOX_DEGREES || maxLng! - minLng! > config.GEO_MAX_BBOX_DEGREES) {
+      issue('min_lat', `Zoom in: the area searched can be at most ${config.GEO_MAX_BBOX_DEGREES}° on each side.`);
+    }
+  }
+  for (const k of ['page', 'page_size'] as const) {
+    const v = q[k];
+    if (v !== undefined && (!Number.isInteger(v) || v < 1)) issue(k, `${k} must be a whole number of at least 1.`);
+  }
+  // A larger page_size is capped at 50 by the route (unchanged behaviour), not refused.
+});
+
+/** Public search endpoints: 120 requests a minute per client (shared across instances in production). */
+const searchLimiter = rateLimit({
+  store: limiterStore('discovery'),
+  windowMs: 60 * 1000,
+  limit: 120,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  skip: () => !config.RATE_LIMIT,
+  handler: (_req, res) => {
+    res.status(429).json({ message: 'Too many searches. Please wait a moment and try again.' });
+  },
+});
+
+/** The latitude/longitude window a geo search can touch: the bounding box, or a box around the radius. */
+function geoWindow(q: z.infer<typeof searchQuery>): [number, number, number, number] | null {
+  if (q.min_lat !== undefined && q.max_lat !== undefined && q.min_lng !== undefined && q.max_lng !== undefined) {
+    return [q.min_lat, q.max_lat, q.min_lng, q.max_lng];
+  }
+  if (q.lat !== undefined && q.lng !== undefined && q.max_distance_km !== undefined) {
+    const dLat = q.max_distance_km / 111.32;
+    const dLng = q.max_distance_km / (111.32 * Math.max(0.01, Math.cos((q.lat * Math.PI) / 180)));
+    return [q.lat - dLat, q.lat + dLat, q.lng - dLng, q.lng + dLng];
+  }
+  return null;
+}
 
 function sortSummaries(list: Summary[], sort: string, hasOrigin: boolean): Summary[] {
   const byName = (a: Summary, b: Summary) => a.name.localeCompare(b.name);
@@ -162,7 +233,12 @@ function sortSummaries(list: Summary[], sort: string, hasOrigin: boolean): Summa
  */
 export async function findFacilities(q: z.infer<typeof searchQuery>, db: Queryable = pool): Promise<Summary[]> {
   const origin = q.lat !== undefined && q.lng !== undefined ? { lat: q.lat, lng: q.lng } : undefined;
-  const { rows } = await db.query<SummaryRow>(SUMMARY_SELECT);
+  // Geo searches prefilter in SQL on the coordinates (uses idx_grounds_location; also drops venues with no
+  // coordinates); the exact great-circle distance is then applied below.
+  const win = geoWindow(q);
+  const { rows } = win
+    ? await db.query<SummaryRow>(`${SUMMARY_SELECT} AND g.latitude BETWEEN $1 AND $2 AND g.longitude BETWEEN $3 AND $4`, win)
+    : await db.query<SummaryRow>(SUMMARY_SELECT);
   const needle = q.search?.trim().toLowerCase();
   const wanted = parseAmenityQuery(q.amenities);
 
@@ -180,8 +256,8 @@ export async function findFacilities(q: z.infer<typeof searchQuery>, db: Queryab
   return sortSummaries(matching, q.sort, !!origin);
 }
 
-discoveryRouter.get('/', async (req, res) => {
-  const q = searchQuery.parse(req.query);
+discoveryRouter.get('/', searchLimiter, async (req, res) => {
+  const q = publicSearchQuery.parse(req.query);
   const sorted = await findFacilities(q);
   const pageSize = Math.min(Math.max(1, Math.floor(q.page_size ?? DEFAULT_PAGE_SIZE)), 50);
   const total = sorted.length;
@@ -194,8 +270,8 @@ discoveryRouter.get('/', async (req, res) => {
  * GET /facilities/map — every facility matching the same filters as the list (not just one page), as map pins.
  * Facilities whose owner hasn't placed them on the map are counted in `withoutLocation`.
  */
-discoveryRouter.get('/map', async (req, res) => {
-  const q = searchQuery.parse(req.query);
+discoveryRouter.get('/map', searchLimiter, async (req, res) => {
+  const q = publicSearchQuery.parse(req.query);
   const all = await findFacilities(q);
   const placed = all.filter((f) => f.latitude !== undefined && f.longitude !== undefined).slice(0, 500);
   res.json({
@@ -215,6 +291,47 @@ discoveryRouter.get('/map', async (req, res) => {
     })),
     withoutLocation: all.length - all.filter((f) => f.latitude !== undefined && f.longitude !== undefined).length,
   });
+});
+
+/**
+ * GET /facilities/nearby?lat=&lng=&radius_km=&limit= — bookable venues near a point, best first. Signed-in players get
+ * the AI service's personal ranking when it answers within 4 s; otherwise (or for visitors) a fallback ranking of
+ * rating and closeness. `source` says which one was used; the request never fails because the AI service is down.
+ */
+const nearbyQuery = z
+  .object({
+    lat: z.coerce.number({ error: 'lat is required.' }).min(-90, 'Latitude must be between -90 and 90.').max(90, 'Latitude must be between -90 and 90.'),
+    lng: z.coerce.number({ error: 'lng is required.' }).min(-180, 'Longitude must be between -180 and 180.').max(180, 'Longitude must be between -180 and 180.'),
+    radius_km: z.coerce.number().min(1, 'Radius must be at least 1 km.').optional(),
+    limit: z.coerce.number().int('limit must be a whole number.').min(1).max(20, 'limit can be at most 20.').optional().default(6),
+  })
+  .strict()
+  .refine((q) => q.radius_km === undefined || q.radius_km <= config.GEO_MAX_RADIUS_KM, { path: ['radius_km'], message: `Radius can be at most ${config.GEO_MAX_RADIUS_KM} km.` });
+
+/** Fallback: rating (weighted by how many reviews back it) and closeness, 60/40. */
+export function fallbackRank(list: Summary[], radiusKm: number): Summary[] {
+  const score = (f: Summary) => 0.6 * ((f.rating * Math.min(1, f.reviewsCount / 5)) / 5) + 0.4 * (1 - Math.min(1, (f.distanceKm ?? radiusKm) / radiusKm));
+  return [...list].sort((a, b) => score(b) - score(a) || (a.distanceKm ?? 0) - (b.distanceKm ?? 0) || a.name.localeCompare(b.name));
+}
+
+discoveryRouter.get('/nearby', searchLimiter, optionalAuth, async (req, res) => {
+  const q = nearbyQuery.parse(req.query);
+  const radius = q.radius_km ?? 10;
+  const candidates = (await findFacilities(searchQuery.parse({ lat: String(q.lat), lng: String(q.lng), max_distance_km: String(radius) }))).filter((f) => f.nextSlot !== undefined);
+  const viewer = req.auth;
+  if (viewer && candidates.length) {
+    const ai = await aiCall<{ recommendations: { ground_id: string }[] }>(
+      '/recommend/grounds',
+      { user_id: viewer.userId, candidates: candidates.map((f) => ({ ground_id: String(f.id), distance_km: f.distanceKm ?? null })), top_n: q.limit },
+      { timeoutMs: 4000 },
+    );
+    if (ai) {
+      const byId = new Map(candidates.map((f) => [String(f.id), f]));
+      const ranked = ai.recommendations.map((r) => byId.get(r.ground_id)).filter((f): f is Summary => f !== undefined);
+      if (ranked.length) return res.json({ source: 'ai', radiusKm: radius, data: ranked.slice(0, q.limit) });
+    }
+  }
+  res.json({ source: 'fallback', radiusKm: radius, data: fallbackRank(candidates, radius).slice(0, q.limit) });
 });
 
 /*

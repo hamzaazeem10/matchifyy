@@ -29,9 +29,21 @@ export interface DiscoverQuery {
   amenities?: string[];
   sort?: DiscoverSort;
   origin?: GeoPoint;
+  /** "Search this area": only venues inside this map area. */
+  bbox?: GeoBounds;
   page?: number;
   pageSize?: number;
 }
+
+export interface GeoBounds {
+  minLat: number;
+  maxLat: number;
+  minLng: number;
+  maxLng: number;
+}
+
+/** Largest area (degrees per side) the API searches; the same limit as GEO_MAX_BBOX_DEGREES on the server. */
+export const MAX_AREA_DEGREES = 2;
 
 export interface NextSlot {
   date: string; // YYYY-MM-DD

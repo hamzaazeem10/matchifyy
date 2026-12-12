@@ -9,7 +9,9 @@ import type { DiscoverFilterState, DiscoverSort, Region } from '@/types';
 
 const PRICE_OPTIONS = [2000, 3000, 4000, 5000];
 const RATING_OPTIONS = [4, 4.5];
-const DISTANCE_OPTIONS = [5, 10, 20];
+const DISTANCE_OPTIONS = [5, 10, 20, 50];
+/** One-tap radii; picking one also sorts nearest first. */
+const QUICK_RADII = [5, 10];
 
 interface DiscoverFiltersProps {
   filters: DiscoverFilterState;
@@ -75,6 +77,24 @@ export function DiscoverFilters({ filters, onChange, hasOrigin, hasFilters, onCl
             </option>
           ))}
         </Select>
+        {hasOrigin && (
+          <div role="group" aria-label="Quick distance" className="flex flex-wrap gap-2 sm:col-span-3 sm:row-start-2">
+            {QUICK_RADII.map((km) => {
+              const on = filters.maxDistanceKm === km;
+              return (
+                <button
+                  key={km}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => onChange({ maxDistanceKm: on ? 'any' : km, ...(on ? {} : { sort: 'distance' as DiscoverSort }) })}
+                  className={['rounded-full border px-3 py-1 text-xs font-medium', on ? 'border-text bg-text text-surface' : 'border-border bg-surface text-text-muted hover:text-text'].join(' ')}
+                >
+                  Within {km} km
+                </button>
+              );
+            })}
+          </div>
+        )}
         <Select value={filters.sort} onChange={(e) => onChange({ sort: e.target.value as DiscoverSort })} aria-label="Sort facilities">
           <option value="recommended">Recommended</option>
           <option value="rating">Highest rated</option>

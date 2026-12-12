@@ -8,7 +8,7 @@ import { formatPKR } from '@/utils/formatters';
 import { formatDistance } from '@/utils/geo';
 import { DEFAULT_CENTER, DEFAULT_ZOOM, MAP_ATTRIBUTION, MAP_MAX_ZOOM, USING_DEFAULT_TILES, directionsUrl, osmUrl, tileUrlFor } from '@/utils/mapConfig';
 import { currentTheme, onThemeChange } from '@/utils/theme';
-import type { DiscoveredPoint, GeoPoint, MapPin } from '@/types';
+import type { DiscoveredPoint, GeoBounds, GeoPoint, MapPin } from '@/types';
 import { VERIFICATION } from '@/utils/discovered';
 
 /*
@@ -58,16 +58,50 @@ interface VenueMapProps {
   pins: MapPin[];
   origin?: GeoPoint;
   radiusKm?: number;
+  /** Called with the visible area after the user pans or zooms (for "Search this area"). */
+  onAreaChange?: (b: GeoBounds) => void;
+  /** Fit the view to the pins (off after an area search, so the map stays where the user put it). */
+  fit?: boolean;
 }
 
-export function VenueMap({ pins, origin, radiusKm }: VenueMapProps) {
+/**
+ * Reports the visible area after the USER moves the map: a drag, wheel or pinch zoom, keyboard, or the zoom buttons.
+ * Moves the map makes by itself (fitting to results, resizing) have no user input before them, so they're ignored.
+ */
+function AreaWatcher({ onChange }: { onChange: (b: GeoBounds) => void }) {
+  const map = useMap();
+  useEffect(() => {
+    const el = map.getContainer();
+    let touchedAt = 0;
+    const touched = () => {
+      touchedAt = Date.now();
+    };
+    const events = ['pointerdown', 'wheel', 'keydown', 'touchstart'] as const;
+    events.forEach((e) => el.addEventListener(e, touched, { passive: true }));
+    const onMoveEnd = () => {
+      if (Date.now() - touchedAt > 2500) return;
+      const b = map.getBounds();
+      const r = (n: number) => Math.round(n * 1e5) / 1e5;
+      onChange({ minLat: r(b.getSouth()), maxLat: r(b.getNorth()), minLng: r(b.getWest()), maxLng: r(b.getEast()) });
+    };
+    map.on('moveend', onMoveEnd);
+    return () => {
+      events.forEach((e) => el.removeEventListener(e, touched));
+      map.off('moveend', onMoveEnd);
+    };
+  }, [map, onChange]);
+  return null;
+}
+
+export function VenueMap({ pins, origin, radiusKm, onAreaChange, fit: shouldFit = true }: VenueMapProps) {
   const icon = useMemo(() => pinIcon(), []);
   const fit = useMemo(() => [...pins, ...(origin ? [origin] : [])], [pins, origin]);
   return (
     <div role="region" aria-label="Map of facilities">
     <MapContainer center={[DEFAULT_CENTER.lat, DEFAULT_CENTER.lng]} zoom={DEFAULT_ZOOM} scrollWheelZoom className="h-[32rem] w-full rounded-2xl">
       <Tiles />
-      <FitTo points={fit} />
+      {shouldFit && <FitTo points={fit} />}
+      {onAreaChange && <AreaWatcher onChange={onAreaChange} />}
       {origin && (
         <>
           {radiusKm !== undefined && <Circle center={[origin.lat, origin.lng]} radius={radiusKm * 1000} pathOptions={{ color: '#4c9eeb', weight: 1, fillOpacity: 0.08 }} />}

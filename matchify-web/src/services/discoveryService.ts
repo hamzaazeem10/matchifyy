@@ -115,6 +115,14 @@ function sortFacilities(list: DiscoverFacility[], sort: DiscoverQuery['sort'], h
   }
 }
 
+/** The API's bounding-box parameters for "search this area". */
+const bboxParams = (q: DiscoverQuery) =>
+  q.bbox ? { min_lat: q.bbox.minLat, max_lat: q.bbox.maxLat, min_lng: q.bbox.minLng, max_lng: q.bbox.maxLng } : {};
+
+/** Demo mode: the same box rule as the API. */
+const inBox = (f: DiscoverFacility, q: DiscoverQuery) =>
+  !q.bbox || (f.latitude !== undefined && f.longitude !== undefined && f.latitude >= q.bbox.minLat && f.latitude <= q.bbox.maxLat && f.longitude >= q.bbox.minLng && f.longitude <= q.bbox.maxLng);
+
 export const discoveryService = {
   async search(query: DiscoverQuery = {}): Promise<DiscoverResult> {
     if (venuesMock()) {
@@ -125,7 +133,7 @@ export const discoveryService = {
         .map((f) => summarize(f, courts, slots, query.origin))
         .filter((f): f is DiscoverFacility => f !== null);
 
-      const filtered = sortFacilities(all.filter((f) => matches(f, query)), query.sort, !!query.origin);
+      const filtered = sortFacilities(all.filter((f) => matches(f, query) && inBox(f, query)), query.sort, !!query.origin);
       const pageSize = query.pageSize ?? DEFAULT_DISCOVER_PAGE_SIZE;
       const total = filtered.length;
       const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -145,6 +153,7 @@ export const discoveryService = {
         sort: query.sort,
         lat: query.origin?.lat,
         lng: query.origin?.lng,
+        ...bboxParams(query),
         page: query.page,
         page_size: query.pageSize,
       },
@@ -161,7 +170,7 @@ export const discoveryService = {
           .getSnapshot()
           .map((f) => summarize(f, courts, slots, query.origin))
           .filter((f): f is DiscoverFacility => f !== null)
-          .filter((f) => matches(f, query)),
+          .filter((f) => matches(f, query) && inBox(f, query)),
         query.sort,
         !!query.origin
       );
@@ -200,6 +209,7 @@ export const discoveryService = {
         sort: query.sort,
         lat: query.origin?.lat,
         lng: query.origin?.lng,
+        ...bboxParams(query),
       },
     });
   },

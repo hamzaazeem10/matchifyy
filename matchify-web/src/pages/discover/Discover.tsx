@@ -28,6 +28,9 @@ const defaultFilters: DiscoverFilterState = {
   sort: 'recommended',
 };
 
+/** The next distance to offer when a radius finds nothing (5 → 10 → 20 → 50 km). */
+const wider = (km: number): number | null => [10, 20, 50].find((n) => n > km) ?? null;
+
 const SORTS: readonly DiscoverSort[] = ['recommended', 'rating', 'price_asc', 'price_desc', 'distance'];
 const sortParam = (v: string | null): DiscoverSort | null => (v && (SORTS as readonly string[]).includes(v) ? (v as DiscoverSort) : null);
 
@@ -190,16 +193,32 @@ export function Discover() {
           ))}
         </div>
       ) : result.total === 0 ? (
-        <EmptyState
-          icon={SearchX}
-          title="No facilities match these filters"
-          description="Try a different sport, a wider area, or fewer filters."
-          action={
-            <Button variant="secondary" onClick={clearFilters}>
-              Clear filters
-            </Button>
-          }
-        />
+        query.maxDistanceKm !== undefined && wider(query.maxDistanceKm) !== null ? (
+          <EmptyState
+            icon={SearchX}
+            title={`No facilities within ${query.maxDistanceKm} km`}
+            description="Widen the search, or clear the filters to see everything."
+            action={
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button onClick={() => patchFilters({ maxDistanceKm: wider(query.maxDistanceKm!)! })}>Try {wider(query.maxDistanceKm)} km</Button>
+                <Button variant="secondary" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              </div>
+            }
+          />
+        ) : (
+          <EmptyState
+            icon={SearchX}
+            title="No facilities match these filters"
+            description="Try a different sport, a wider area, or fewer filters."
+            action={
+              <Button variant="secondary" onClick={clearFilters}>
+                Clear filters
+              </Button>
+            }
+          />
+        )
       ) : (
         <>
           <h2 className="sr-only">Facilities</h2>

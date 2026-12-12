@@ -45,6 +45,9 @@ const schema = z.object({
   COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
   /** Where rate-limit counts live. database: shared by every API instance (migration 017). Unset: database in production, memory otherwise. */
   RATE_LIMIT_STORE: z.enum(['memory', 'database']).optional(),
+  /** Public venue search: the largest radius (km) and the largest bounding box (degrees per side) a search may cover. */
+  GEO_MAX_RADIUS_KM: z.coerce.number().positive().max(500).default(50),
+  GEO_MAX_BBOX_DEGREES: z.coerce.number().positive().max(20).default(2),
   /** Address search (OpenStreetMap Nominatim, free): the service URL, the country to search (ISO code; empty = any) and an optional contact for its User-Agent. */
   GEOCODER_URL: z.string().url().default('https://nominatim.openstreetmap.org'),
   GEOCODER_COUNTRY: z.string().regex(/^([a-z]{2}(,[a-z]{2})*)?$/, 'comma-separated two-letter country codes').default('pk'),
