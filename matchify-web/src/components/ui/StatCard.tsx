@@ -8,7 +8,7 @@ export function StatCard({ label, value, change, helperText, icon: Icon }: Dashb
       <span aria-hidden="true" className="absolute inset-x-0 top-0 h-1 origin-left scale-x-0 bg-brand transition-transform duration-300 group-hover:scale-x-100" />
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold uppercase tracking-[0.12em] text-text-muted">{label}</span>
-        <span className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-text-muted transition-colors group-hover:border-brand group-hover:bg-brand group-hover:text-on-brand">
+        <span className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-text-muted transition-colors not-dark:border-brand/20 not-dark:bg-brand-soft not-dark:text-brand group-hover:border-brand group-hover:bg-brand group-hover:text-on-brand">
           <Icon size={16} strokeWidth={2} />
         </span>
       </div>

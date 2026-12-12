@@ -2,6 +2,7 @@ import type { PoolClient } from 'pg';
 import { conflict, notFound } from '../errors.js';
 import { hhmm } from '../venues/access.js';
 import { loadBooking, reference, type BookingRow } from './view.js';
+import { refundSplit } from '../wallet/money.js';
 
 /** "18:00" -> "6:00 PM" */
 export function time12(time: string): string {
@@ -46,7 +47,12 @@ export async function lockBooking(db: PoolClient, id: string): Promise<BookingRo
  *  - not paid yet -> the pending payment is voided
  * A pending request cancelled by the owner is recorded as Rejected.
  */
-export async function cancelBooking(db: PoolClient, b: BookingRow, by: 'player' | 'owner' | 'admin', reason: string | null) {
+/**
+ * `refundAmount` (whole PKR) comes from attendance/rules.ts computeCancellation() for a player's late cancellation;
+ * omitted means a full refund (owner/admin/system cancellations, free cancellations). It is capped at what was paid,
+ * and any part kept back is credited to the owner as earnings, so the money stays accounted for.
+ */
+export async function cancelBooking(db: PoolClient, b: BookingRow, by: 'player' | 'owner' | 'admin', reason: string | null, refundAmount?: number) {
   if (b.booking_status !== 'Pending' && b.booking_status !== 'Confirmed') {
     throw conflict(`This booking is ${b.booking_status === 'Rejected' ? 'cancelled' : b.booking_status.toLowerCase()}, so it can’t be cancelled.`);
   }
@@ -60,12 +66,23 @@ export async function cancelBooking(db: PoolClient, b: BookingRow, by: 'player' 
     [b.booking_id, newStatus, by, reason, paid],
   );
 
+  const paidAmount = Math.round(Number(b.payment_amount ?? b.amount));
+  const { refund } = refundSplit(paidAmount, refundAmount);
   if (b.payment_id && paid) {
     await db.query(`UPDATE payments SET payment_status = 'Refunded', refunded_at = now(), updated_at = CURRENT_TIMESTAMP WHERE payment_id = $1`, [b.payment_id]);
     if (b.payment_method === 'Wallet') {
-      await db.query(`SELECT 1 FROM wallet_post($1, $2, 'refund', $3, ledger_key($4), $5)`, [
-        b.user_id, b.payment_amount, b.booking_id, `refund:${b.payment_id}`, `Refund for booking ${reference(b.booking_id)}`,
-      ]);
+      // ledger_key('refund:<payment>') makes this happen at most once per payment, whatever retries or races occur.
+      if (refund > 0) {
+        await db.query(`SELECT 1 FROM wallet_post($1, $2, 'refund', $3, ledger_key($4), $5)`, [
+          b.user_id, refund, b.booking_id, `refund:${b.payment_id}`,
+          `Refund for booking ${reference(b.booking_id)}${refund < paidAmount ? ` (${Math.round((refund * 100) / paidAmount)}%)` : ''}`,
+        ]);
+      }
+      if (refund < paidAmount) {
+        await db.query(`SELECT 1 FROM wallet_post($1, $2, 'earning', $3, ledger_key($4), $5)`, [
+          b.owner_id, paidAmount - refund, b.booking_id, `earning:${b.payment_id}`, `Late-cancellation share of booking ${reference(b.booking_id)}`,
+        ]);
+      }
     }
   } else if (b.payment_id && b.payment_status === 'Pending') {
     await db.query(`UPDATE payments SET payment_status = 'Cancelled', updated_at = CURRENT_TIMESTAMP WHERE payment_id = $1`, [b.payment_id]);
@@ -74,7 +91,7 @@ export async function cancelBooking(db: PoolClient, b: BookingRow, by: 'player' 
   const refundNote = !paid
     ? ''
     : b.payment_method === 'Wallet'
-      ? ` ${pkr(b.payment_amount ?? b.amount)} was returned to your wallet.`
+      ? ` ${pkr(refund)} was returned to your wallet.`
       : ' The facility will return your payment.';
 
   if (by === 'player') {

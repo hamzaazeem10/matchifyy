@@ -9,6 +9,8 @@ import { sportsCatalog } from '@/data/sportsData';
 import { computeReliability } from '@/utils/reliability';
 import { SKILL_LEVELS } from '@/types';
 import type { AuthUser, PlayerProfile, PlayerReviewView, PlayerSkill, ReliabilityBreakdown, ReviewEligibility, ReviewInput } from '@/types';
+import type { ReliabilityTierView } from '@/types/profile';
+import { LOW_RELIABILITY_THRESHOLD } from '@/utils/reliability';
 
 // ---------------------------------------------------------------------------
 // MOCK. Attendance and reviews are real tables (`attendance`, `player_reviews`); skill level and the reliability
@@ -164,7 +166,16 @@ export const profileService = {
     return api.delete(`/admin/player-reviews/${reviewId}`);
   },
 
-  /** Scores for a set of players, so the owner's Bookings page can flag unreliable ones. */
+  /** Tier only, for owners and hosts looking at other players (the API never sends them the score). */
+  async getReliabilityTiers(playerIds: string[]): Promise<Record<string, ReliabilityTierView>> {
+    if (!isLive('people')) {
+      const toView = (r: ReliabilityBreakdown): ReliabilityTierView => ({ reliabilityTier: r.tier, isNew: r.isNew, paysUpFront: r.score < LOW_RELIABILITY_THRESHOLD });
+      return mockDelay(Object.fromEntries([...new Set(playerIds)].map((id) => [id, toView(reliabilityOf(id))])), 250);
+    }
+    return api.get<Record<string, ReliabilityTierView>>('/players/reliability', { params: { ids: playerIds.join(',') } });
+  },
+
+  /** Full breakdowns: the player's own, or any player's for admins. */
   async getReliabilityScores(playerIds: string[]): Promise<Record<string, ReliabilityBreakdown>> {
     if (!isLive('people')) {
       return mockDelay(Object.fromEntries([...new Set(playerIds)].map((id) => [id, reliabilityOf(id)])), 250);

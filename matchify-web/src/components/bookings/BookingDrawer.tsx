@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { NoShowRisk } from '@/components/bookings/NoShowRisk';
 import { isLowReliability } from '@/utils/reliability';
-import type { ReliabilityBreakdown } from '@/types';
+import type { ReliabilityTierView } from '@/types/profile';
 import { Info } from 'lucide-react';
 import { CopyButton } from '@/components/ui/CopyButton';
 import { Drawer } from '@/components/ui/Drawer';
@@ -25,7 +25,7 @@ export type DrawerContent =
 interface BookingDrawerProps {
   content: DrawerContent;
   /** The booking player's reliability, when known. */
-  reliability?: ReliabilityBreakdown;
+  reliability?: ReliabilityTierView;
   acting: boolean;
   onClose: () => void;
   onRetry: () => void;
@@ -133,7 +133,7 @@ export function BookingDrawer({ content, reliability, acting, onClose, onRetry, 
               {reliability && (
                 <Row label="Reliability">
                   <span className="flex items-center justify-end gap-2">
-                    {reliability.score} / 100 · {reliability.tier}
+                    {reliability.isNew ? 'New player' : reliability.reliabilityTier}
                   </span>
                 </Row>
               )}

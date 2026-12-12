@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 export function NotFound() {
   const navigate = useNavigate();
   return (
-    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden bg-ink px-6 text-center">
+    <div className="relative flex min-h-screen flex-col items-center justify-center overflow-hidden app-canvas px-6 text-center">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(180,71,30,0.10),transparent_60%)]"

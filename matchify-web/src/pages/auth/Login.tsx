@@ -5,6 +5,7 @@ import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/auth/PasswordInput';
+import { GoogleSignIn } from '@/components/auth/GoogleSignIn';
 import { useAuth } from '@/hooks/useAuth';
 import { authService } from '@/services/authService';
 import { sessionStore } from '@/services/sessionStore';
@@ -134,6 +135,8 @@ export function Login() {
           )}
         </Button>
       </form>
+
+      <GoogleSignIn text="signin_with" onError={setFormError} />
 
       <p className="mt-5 text-center text-sm text-text-muted">
         New to Matchify?{' '}

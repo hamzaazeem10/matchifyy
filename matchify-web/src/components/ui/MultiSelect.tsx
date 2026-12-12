@@ -53,7 +53,7 @@ export function MultiSelect({
               className={[
                 'flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm transition-colors',
                 selected
-                  ? 'border-text bg-text text-surface'
+                  ? 'border-selected bg-selected text-on-selected'
                   : 'border-border bg-surface-raised text-text-muted hover:text-text',
               ].join(' ')}
             >

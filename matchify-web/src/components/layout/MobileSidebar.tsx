@@ -33,18 +33,18 @@ export function MobileSidebar({ open, onClose }: MobileSidebarProps) {
       <div className="absolute inset-0 bg-black/60" onClick={onClose} />
       <aside
         ref={panelRef}
-        className="animate-fade-up absolute left-0 top-0 flex h-full w-72 flex-col border-r border-border bg-surface"
+        className="animate-fade-up absolute left-0 top-0 sidebar-skin flex h-full w-72 flex-col border-r border-sidebar-border"
         role="dialog"
         aria-modal="true"
         aria-label="Navigation menu"
       >
         <div className="flex h-16 items-center justify-between px-5">
           <div className="flex items-center gap-2.5">
-            <Logo size={28} />
+            <Logo size={28} onSidebar />
           </div>
           <button
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-text-muted hover:bg-surface-raised"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-sidebar-text hover:bg-sidebar-hover hover:text-sidebar-logo"
             aria-label="Close menu"
           >
             <X size={18} />
@@ -55,8 +55,8 @@ export function MobileSidebar({ open, onClose }: MobileSidebarProps) {
           <NavSections sections={getNavSections(user.role)} onNavigate={onClose} />
         </nav>
 
-        <div className="border-t border-border px-5 py-4">
-          <p className="text-xs text-text-faint">{roleLabels[user.role]} workspace</p>
+        <div className="border-t border-sidebar-border px-5 py-4">
+          <p className="text-xs font-medium text-sidebar-muted dark:font-normal">{roleLabels[user.role]} workspace</p>
         </div>
       </aside>
     </div>

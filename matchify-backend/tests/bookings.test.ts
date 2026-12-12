@@ -271,6 +271,10 @@ describe('player cancellation and refunds', () => {
 
   it('respects the free-cancellation window', async () => {
     const [mine] = (await request(app).get('/api/bookings/mine').set(as(player))).body;
+    // Since 6.8 a booking keeps the cancellation policy it was made under (when the policy column exists). This test
+    // is about the facility's current rules, which apply to bookings without a stored policy, so drop the stored one.
+    const col = await pool.query(`SELECT 1 FROM information_schema.columns WHERE table_name = 'bookings' AND column_name = 'cancellation_policy'`);
+    if (col.rowCount) await pool.query('UPDATE bookings SET cancellation_policy = NULL WHERE booking_id = $1', [mine.id]);
     await setRules({ freeCancellationHours: 0 });
     expect((await request(app).patch(`/api/bookings/${mine.id}/cancel`).set(as(player))).body.message).toMatch(/doesn’t offer free cancellation/);
     await setRules({ freeCancellationHours: 168 });

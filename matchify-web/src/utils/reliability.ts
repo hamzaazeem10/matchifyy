@@ -1,4 +1,5 @@
 import type { ReliabilityBreakdown, ReliabilityTier } from '@/types';
+import type { ReliabilityTierView } from '@/types/profile';
 
 /** Bookings from players below this score are flagged for the owner (the proposal's threshold). */
 export const LOW_RELIABILITY_THRESHOLD = 40;
@@ -41,5 +42,6 @@ export function computeReliability(input: { attended: number; noShows: number; r
   };
 }
 
-/** True when a player is below the owner-warning threshold. */
-export const isLowReliability = (r?: ReliabilityBreakdown): boolean => !!r && r.score < LOW_RELIABILITY_THRESHOLD;
+/** True when a player is below the owner-warning threshold (the same rule that makes them pay up front). */
+export const isLowReliability = (r?: ReliabilityBreakdown | ReliabilityTierView): boolean =>
+  !!r && ('paysUpFront' in r ? r.paysUpFront : r.score < LOW_RELIABILITY_THRESHOLD);

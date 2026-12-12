@@ -6,7 +6,7 @@ import { ACTION_IMAGE } from '@/utils/sportImages';
 /** Sign in, register and password pages: the form on the left, a match photo on the right (wide screens). */
 export function AuthLayout() {
   return (
-    <div className="grid min-h-screen bg-ink lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
+    <div className="grid min-h-screen app-canvas lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
       <div className="flex flex-col px-5 py-6 sm:px-10">
         <header className="flex items-center justify-between">
           <Link to="/" className="flex items-center">
@@ -16,7 +16,7 @@ export function AuthLayout() {
           <ThemeToggle />
         </header>
         <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center py-10">
-          <div className="animate-fade-up rounded-3xl border border-border bg-surface p-7 shadow-[0_20px_50px_-30px_rgba(11,13,7,0.35)] sm:p-8">
+          <div className="animate-fade-up rounded-3xl border border-border bg-surface p-7 shadow-[var(--card-shadow),0_30px_60px_-36px_rgb(31_18_7/0.35)] sm:p-8">
             <Outlet />
           </div>
         </main>

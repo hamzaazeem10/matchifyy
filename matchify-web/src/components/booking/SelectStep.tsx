@@ -28,8 +28,8 @@ type Loaded = { key: string; status: 'ready'; data: CourtAvailability[] } | { ke
 
 const chip = (selected: boolean) =>
   [
-    'rounded-2xl border px-4 py-2.5 text-sm font-medium transition-colors',
-    selected ? 'border-brand bg-brand text-on-brand shadow-[0_8px_18px_-10px_var(--color-brand)]' : 'border-border bg-surface-raised text-text-muted hover:border-text hover:text-text',
+    'rounded-2xl border px-4 py-2.5 text-sm font-medium transition-colors not-dark:rounded-full not-dark:px-5',
+    selected ? 'border-brand bg-brand text-on-brand shadow-[0_8px_18px_-10px_var(--color-brand)]' : 'border-border bg-surface-raised text-text-muted hover:border-brand/60 hover:bg-brand-soft hover:text-brand dark:hover:border-text dark:hover:bg-surface-raised dark:hover:text-text',
   ].join(' ');
 
 export function SelectStep({ facility, chosen, initial, onChoose, refreshKey, notice }: SelectStepProps) {

@@ -19,7 +19,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
     <aside
       aria-label="Sidebar"
       className={[
-        'hidden shrink-0 flex-col border-r border-border bg-surface transition-[width] duration-200 lg:flex',
+        'sidebar-skin hidden shrink-0 flex-col border-r border-sidebar-border transition-[width] duration-200 lg:flex',
         collapsed ? 'lg:w-[72px]' : 'lg:w-64',
       ].join(' ')}
     >
@@ -28,7 +28,7 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
         className={['flex h-16 items-center gap-2.5', collapsed ? 'justify-center' : 'px-5'].join(' ')}
         aria-label={collapsed ? 'Matchify dashboard' : undefined}
       >
-        <Logo compact={collapsed} size={collapsed ? 32 : 30} />
+        <Logo compact={collapsed} size={collapsed ? 32 : 30} onSidebar />
         {!collapsed && <span className="sr-only"> dashboard</span>}
       </Link>
 
@@ -36,14 +36,14 @@ export function Sidebar({ collapsed, onToggle }: SidebarProps) {
         <NavSections sections={getNavSections(user.role)} collapsed={collapsed} />
       </nav>
 
-      <div className="flex items-center justify-between border-t border-border px-3 py-3">
+      <div className="flex items-center justify-between border-t border-sidebar-border px-3 py-3">
         {!collapsed && (
-          <p className="pl-2 text-xs text-text-faint">{roleLabels[user.role]} workspace</p>
+          <p className="pl-2 text-xs font-medium text-sidebar-muted dark:font-normal">{roleLabels[user.role]} workspace</p>
         )}
         <button
           onClick={onToggle}
           className={[
-            'flex h-8 w-8 items-center justify-center rounded-lg text-text-faint hover:bg-surface-raised hover:text-text',
+            'flex h-8 w-8 items-center justify-center rounded-lg text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-logo',
             collapsed ? 'mx-auto' : '',
           ].join(' ')}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}

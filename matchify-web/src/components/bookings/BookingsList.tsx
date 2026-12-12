@@ -1,5 +1,5 @@
 import { ReliabilityFlag } from '@/components/bookings/ReliabilityFlag';
-import type { ReliabilityBreakdown } from '@/types';
+import type { ReliabilityTierView } from '@/types/profile';
 import { Card } from '@/components/ui/Card';
 import { Table } from '@/components/ui/Table';
 import type { TableColumn } from '@/components/ui/Table';
@@ -11,7 +11,7 @@ import type { BookingWithDetails } from '@/types';
 
 interface BookingsListProps {
   /** Reliability by player id, to flag players who often don't turn up. */
-  reliability?: Record<string, ReliabilityBreakdown>;
+  reliability?: Record<string, ReliabilityTierView>;
   bookings: BookingWithDetails[];
   onOpen: (booking: BookingWithDetails) => void;
   busy?: boolean;

@@ -5,6 +5,7 @@ import { Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/auth/PasswordInput';
+import { GoogleSignIn } from '@/components/auth/GoogleSignIn';
 import { PasswordStrengthMeter } from '@/components/auth/PasswordStrengthMeter';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
@@ -72,6 +73,7 @@ export function Register() {
   });
   const [errors, setErrors] = useState<FormErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
+  const [googleError, setGoogleError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   // The server's list is the authority; the built-in copy covers the moment before it loads (and demo mode).
   const [domains, setDomains] = useState<readonly string[]>(DEFAULT_EMAIL_DOMAINS);
@@ -232,6 +234,13 @@ export function Register() {
           )}
         </Button>
       </form>
+
+      <GoogleSignIn text="signup_with" defaultRole={values.role === 'facility_staff' ? 'player' : values.role} onError={setGoogleError} />
+      {googleError && (
+        <p role="alert" className="mt-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+          {googleError}
+        </p>
+      )}
 
       <p className="mt-5 text-center text-sm text-text-muted">
         Already have an account?{' '}

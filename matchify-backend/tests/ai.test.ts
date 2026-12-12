@@ -334,6 +334,21 @@ describe('match invitations', () => {
     const organizer = await register(uniqueUser({ full_name: 'Omar Organizer' }));
     const invitee = await register(uniqueUser({ full_name: 'Sana Suggested' }));
     await request(app).put('/api/users/me/sports').set(as(invitee)).send([{ sportId: 'sport_futsal', level: 'Intermediate' }]);
+    // Suggestions are the top 10 of every player in the database, and other test files add players in parallel. So
+    // that this test doesn't depend on who else exists, the invitee is a clear best fit, as a real top candidate would
+    // be: lives at the venue, and attended two sessions here at this weekday and hour (usual time, Excellent tier).
+    await pool.query('UPDATE users SET latitude = 33.72, longitude = 73.05 WHERE user_id = $1', [invitee.user.id]);
+    for (const weeksAgo of [1, 2]) {
+      const s = await pool.query<{ slot_id: string }>(
+        `INSERT INTO slots (court_id, slot_date, start_time, end_time, price, status) VALUES ($1, $2::date - $3::int * 7, '21:00', '22:00', 3000, 'Available') RETURNING slot_id`,
+        [courtId, day, weeksAgo],
+      );
+      const b = await pool.query<{ booking_id: string }>(
+        `INSERT INTO bookings (user_id, slot_id, amount, booking_status, payment_status) VALUES ($1, $2, 3000, 'Completed', 'Paid') RETURNING booking_id`,
+        [invitee.user.id, s.rows[0]!.slot_id],
+      );
+      await pool.query(`INSERT INTO booking_attendance (booking_id, status, marked_at) VALUES ($1, 'Present', now())`, [b.rows[0]!.booking_id]);
+    }
     const bookingId = await book(organizer, slots[21]!);
     const m = await request(app).post('/api/matches').set(as(organizer)).send({ bookingId, title: 'Late futsal', skillLevel: 'Intermediate', maxPlayers: 4, description: '' });
     expect(m.status).toBe(201);
@@ -343,6 +358,7 @@ describe('match invitations', () => {
     expect(sug.body.weights).toEqual({ location: 0.25, skill: 0.3, availability: 0.25, reliability: 0.2 });
     const s = sug.body.players.find((p: { userId: string }) => p.userId === invitee.user.id);
     expect(s).toMatchObject({ breakdown: { skill: 1 } });
+    expect(s).toMatchObject({ breakdown: { location: 1, availability: 1 }, reliabilityTier: 'Excellent' }); // the fixture took effect
     expect((await request(app).get(`/api/matches/${matchId}/suggested-players`).set(as(invitee))).status).toBe(403);
 
     const inv = await request(app).post(`/api/matches/${matchId}/invitations`).set(as(organizer)).send({ userId: invitee.user.id });

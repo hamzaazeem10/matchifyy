@@ -27,6 +27,8 @@ export interface WalletOverview {
   recent: WalletTransaction[];
   /** false: top-ups and withdrawals are switched off (no payment provider). Missing (demo mode, older API) = on. */
   demoMoney?: boolean;
+  /** true when the server takes card payments through Stripe Checkout. */
+  cardPayments?: boolean;
 }
 
 export interface WalletMoveResult {
@@ -35,6 +37,15 @@ export interface WalletMoveResult {
 }
 
 export const WALLET_MIN_AMOUNT = 100;
+/** Smallest card payment (Stripe's own minimum is about USD 0.50). */
+export const CARD_MIN_AMOUNT = 500;
+
+export interface CardCheckoutResult {
+  status: 'paid' | 'open' | 'expired' | 'failed';
+  amount: number;
+  balance: number;
+  credited: boolean;
+}
 export const WALLET_MAX_AMOUNT = 50_000;
 
 export const walletTypeLabels: Record<WalletTransactionType, string> = {
@@ -122,9 +133,9 @@ export const walletService = {
     return api.get<WalletOverview>('/wallet');
   },
 
-  async transactions(userId: string, page = 1, pageSize = 20): Promise<PaginatedResponse<WalletTransaction>> {
+  async transactions(userId: string, page = 1, pageSize = 20, type?: string): Promise<PaginatedResponse<WalletTransaction>> {
     if (walletMock()) {
-      const all = ledger(userId);
+      const all = ledger(userId).filter((t) => !type || t.type === type);
       const totalPages = Math.max(1, Math.ceil(all.length / pageSize));
       const current = Math.min(Math.max(1, page), totalPages);
       return mockDelay(
@@ -132,7 +143,7 @@ export const walletService = {
         300,
       );
     }
-    return api.get<PaginatedResponse<WalletTransaction>>('/wallet/transactions', { params: { page, page_size: pageSize } });
+    return api.get<PaginatedResponse<WalletTransaction>>('/wallet/transactions', { params: { page, page_size: pageSize, ...(type ? { type } : {}) } });
   },
 
   /** Demo top-up. The same key never adds money twice (double-clicks, retries). */
@@ -143,6 +154,19 @@ export const walletService = {
       return mockDelay({ balance: balanceOf(userId), transaction: { ...transaction } }, 500);
     }
     return api.post<WalletMoveResult>('/wallet/topup', { amount, idempotency_key: idempotencyKey });
+  },
+
+  /**
+   * Card payment through Stripe Checkout: returns Stripe's payment page. After paying, Stripe sends the player back to
+   * `returnPath` with `card_checkout=<id>` (or `card_checkout=cancelled`); then call confirmCardCheckout.
+   */
+  async startCardCheckout(amount: number, returnPath: string, idempotencyKey: string): Promise<{ checkoutId: string; url: string }> {
+    return api.post<{ checkoutId: string; url: string }>('/wallet/card-checkout', { amount, return_path: returnPath, idempotency_key: idempotencyKey });
+  },
+
+  /** Checks a card payment with Stripe and adds it to the wallet (once, however often it's called). */
+  async confirmCardCheckout(checkoutId: string): Promise<CardCheckoutResult> {
+    return api.post<CardCheckoutResult>('/wallet/card-checkout/confirm', { checkout_id: checkoutId });
   },
 
   /** Demo withdrawal for facility owners. */

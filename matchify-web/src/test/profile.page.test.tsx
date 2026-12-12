@@ -210,6 +210,9 @@ describe('Warning the facility owner', () => {
     renderApp('/bookings');
     await user.type(await screen.findByRole('searchbox', { name: 'Search bookings' }, WAIT), 'Bilal Ahmed');
     await screen.findAllByText('Bilal Ahmed', {}, WAIT);
+    // Bilal is on screen before the search applies; wait until it has (Talha, who is flagged, is gone), so a busy
+    // machine can't make this check run against the unfiltered list.
+    await waitFor(() => expect(screen.queryByText('Talha Mirza')).toBeNull(), WAIT);
     await new Promise((r) => setTimeout(r, 400)); // let the reliability scores arrive
     expect(screen.queryByText('Low reliability', { exact: false })).toBeNull();
   });

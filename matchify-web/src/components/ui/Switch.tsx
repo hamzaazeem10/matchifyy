@@ -34,7 +34,7 @@ export function Switch({ checked, onChange, label, description, disabled, hideLa
         ].join(' ')}
       >
         {/* left-0: without it an absolutely placed knob sits where the button centres its content, outside the track. */}
-        <span className={['absolute left-0 top-0.5 h-5 w-5 rounded-full transition-transform', checked ? 'translate-x-[1.375rem] bg-ink' : 'translate-x-0.5 bg-text'].join(' ')} />
+        <span className={['absolute left-0 top-0.5 h-5 w-5 rounded-full transition-transform', checked ? 'translate-x-[1.375rem] bg-ink' : 'translate-x-0.5 bg-text not-dark:bg-text-faint'].join(' ')} />
       </button>
     </div>
   );

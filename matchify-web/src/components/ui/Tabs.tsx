@@ -25,12 +25,12 @@ export function Tabs<T extends string>({ tabs, value, onChange, counts, label }:
             onClick={() => onChange(tab.key)}
             className={[
               'flex shrink-0 items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors',
-              selected ? 'bg-text text-surface' : 'text-text-muted hover:bg-surface-raised hover:text-text',
+              selected ? 'bg-selected text-on-selected shadow-[var(--brand-glow)]' : 'text-text-muted hover:bg-surface-raised hover:text-text',
             ].join(' ')}
           >
             {tab.label}
             {count !== undefined && (
-              <span className={['rounded-full px-1.5 text-xs tabular-nums', selected ? 'bg-brand text-on-brand' : 'bg-surface-raised text-text-muted'].join(' ')}>{count}</span>
+              <span className={['rounded-full px-1.5 text-xs tabular-nums', selected ? 'bg-surface text-brand dark:bg-brand dark:text-on-brand' : 'bg-surface-raised text-text-muted'].join(' ')}>{count}</span>
             )}
           </button>
         );

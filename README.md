@@ -24,3 +24,8 @@ cd matchify-ai && python -m venv .venv && .venv\Scripts\python -m pip install -r
 ```
 
 Open http://localhost:5173.
+
+By default the web app runs on built-in demo data. To use the real backend and database everywhere, create
+`matchify-web/.env.local` with `VITE_LIVE_MODULES=all`. Sign in with Google and card payments (Stripe test mode) are
+switched on in `matchify-backend/.env` with `GOOGLE_CLIENT_ID` and `STRIPE_SECRET_KEY`. See `STATUS_2026-12-12.md` for
+what changed, the keys you need and the work left per module.

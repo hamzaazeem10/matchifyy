@@ -13,7 +13,7 @@ const steps: { key: BookingStep; label: string }[] = [
 export function BookingStepper({ current }: { current: BookingStep }) {
   const currentIndex = steps.findIndex((s) => s.key === current);
   return (
-    <nav aria-label="Booking progress" className="rounded-full border border-border bg-surface p-2">
+    <nav aria-label="Booking progress" className="rounded-full border border-border bg-surface p-2 shadow-[var(--card-shadow)]">
       <ol className="flex items-center gap-2">
         {steps.map((step, i) => {
           const complete = i < currentIndex;
@@ -23,7 +23,7 @@ export function BookingStepper({ current }: { current: BookingStep }) {
               <span
                 className={[
                   'flex h-9 w-9 shrink-0 items-center justify-center rounded-full border font-display text-sm font-semibold',
-                  complete ? 'border-text bg-text text-surface' : active ? 'border-brand bg-brand text-on-brand' : 'border-border bg-surface-raised text-text-faint',
+                  complete ? 'border-selected bg-selected text-on-selected' : active ? 'border-brand bg-brand text-on-brand shadow-[var(--brand-glow)]' : 'border-border bg-surface-raised text-text-faint',
                 ].join(' ')}
               >
                 {complete ? <Check size={14} aria-hidden="true" /> : i + 1}
@@ -32,7 +32,7 @@ export function BookingStepper({ current }: { current: BookingStep }) {
                 {step.label}
                 {complete && <span className="sr-only"> (completed)</span>}
               </span>
-              {i < steps.length - 1 && <span className="h-0.5 flex-1 rounded-full bg-border" aria-hidden="true" />}
+              {i < steps.length - 1 && <span className={['h-0.5 flex-1 rounded-full', complete ? 'bg-brand-bright dark:bg-border' : 'bg-border'].join(' ')} aria-hidden="true" />}
             </li>
           );
         })}

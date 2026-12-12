@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type { FormEvent } from 'react';
-import { ArrowDownLeft, ArrowUpRight, Loader2, PiggyBank } from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, CreditCard, Loader2, Lock, PiggyBank } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -11,10 +12,11 @@ import { Pagination } from '@/components/ui/Pagination';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
-import { WALLET_MAX_AMOUNT, WALLET_MIN_AMOUNT, walletService, walletTypeLabels } from '@/services/walletService';
+import { CARD_MIN_AMOUNT, WALLET_MAX_AMOUNT, WALLET_MIN_AMOUNT, walletService, walletTypeLabels } from '@/services/walletService';
 import type { WalletTransaction } from '@/services/walletService';
 import { formatPKR } from '@/utils/formatters';
 import type { PaginatedResponse } from '@/types';
+import { printReceipt } from '@/utils/receipt';
 
 const PAGE_SIZE = 10;
 const QUICK_AMOUNTS = [1000, 2500, 5000];
@@ -113,13 +115,94 @@ function MoneyForm({ kind, balance, onDone }: { kind: 'topup' | 'withdraw'; bala
         )}
       </Button>
       <p className="text-xs text-text-faint">
-        {kind === 'topup' ? 'Demo top-up: no real money is charged.' : 'Demo payout: no real money is sent.'}
+        {kind === 'topup' ? 'Simulated payment (demo top-up): no real money is charged and no card details are asked for.' : 'Simulated payout (demo): no real money is sent.'}
       </p>
     </form>
   );
 }
 
-function TransactionRow({ t }: { t: WalletTransaction }) {
+/** Add money by debit or credit card on Stripe's page (test mode: card 4242 4242 4242 4242). */
+function CardTopUp() {
+  const [amount, setAmount] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [key] = useState(newKey);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    const n = Number(amount);
+    const problem = !amount.trim()
+      ? 'Enter an amount.'
+      : !Number.isInteger(n)
+        ? 'Use whole rupees.'
+        : n < CARD_MIN_AMOUNT
+          ? `The smallest card payment is ${formatPKR(CARD_MIN_AMOUNT)}.`
+          : n > WALLET_MAX_AMOUNT
+            ? `The largest amount at once is ${formatPKR(WALLET_MAX_AMOUNT)}.`
+            : null;
+    setError(problem);
+    if (problem) return;
+    setBusy(true);
+    try {
+      const { url } = await walletService.startCardCheckout(n, '/wallet', key);
+      window.location.assign(url);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The card payment couldn’t be started. Please try again.');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="flex flex-col gap-3">
+      <Input
+        label="Amount (PKR)"
+        inputMode="numeric"
+        value={amount}
+        onChange={(e) => {
+          setAmount(e.target.value.replace(/\D/g, ''));
+          setError(null);
+        }}
+        error={error ?? undefined}
+        hint={`${formatPKR(CARD_MIN_AMOUNT)} to ${formatPKR(WALLET_MAX_AMOUNT)}`}
+      />
+      <div className="flex flex-wrap gap-2" aria-label="Quick amounts">
+        {QUICK_AMOUNTS.map((a) => (
+          <Button key={a} type="button" variant="secondary" size="sm" onClick={() => { setAmount(String(a)); setError(null); }}>
+            {formatPKR(a)}
+          </Button>
+        ))}
+      </div>
+      <Button type="submit" disabled={busy}>
+        {busy ? (
+          <>
+            <Loader2 size={16} className="animate-spin" /> Opening secure payment…
+          </>
+        ) : (
+          <>
+            <CreditCard size={16} /> Pay by card
+          </>
+        )}
+      </Button>
+      <p className="flex items-start gap-2 text-xs text-text-faint">
+        <Lock size={13} className="mt-0.5 shrink-0" />
+        You pay on Stripe’s secure page; Matchify never sees your card. Test mode: card 4242 4242 4242 4242, any future date, any CVC.
+      </p>
+    </form>
+  );
+}
+
+const FILTER_LABELS: Record<string, string> = {
+  topup: 'Top-ups',
+  booking_payment: 'Booking payments',
+  refund: 'Refunds',
+  payout: 'Withdrawals',
+  earning: 'Earnings',
+  earning_reversal: 'Earnings returned',
+  adjustment: 'Adjustments',
+};
+
+function TransactionRow({ t, simulated }: { t: WalletTransaction; simulated: boolean }) {
   const incoming = t.amount > 0;
   return (
     <li className="flex items-center justify-between gap-4 py-3">
@@ -138,6 +221,9 @@ function TransactionRow({ t }: { t: WalletTransaction }) {
           {formatPKR(Math.abs(t.amount))}
         </p>
         <p className="text-xs text-text-faint tabular-nums">Balance {formatPKR(t.balanceAfter)}</p>
+        <button type="button" className="text-xs text-text-muted underline hover:text-text" onClick={() => printReceipt(t, walletTypeLabels[t.type] ?? t.type, simulated)}>
+          Receipt
+        </button>
       </div>
     </li>
   );
@@ -149,27 +235,57 @@ export function WalletPage() {
   const [balance, setBalance] = useState<number | null>(null);
   // null until the server says whether money moves are simulated (so the badge never flashes on a live site).
   const [demoMoney, setDemoMoney] = useState<boolean | null>(null);
+  const [cardPayments, setCardPayments] = useState(false);
   const [history, setHistory] = useState<PaginatedResponse<WalletTransaction> | null>(null);
   const [page, setPage] = useState(1);
+  const [type, setType] = useState('');
   const [error, setError] = useState(false);
   const [tick, setTick] = useState(0);
+  const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const cardHandled = useRef(false);
+
+  // Back from Stripe's card page: credit the payment (safe to repeat) and say how it went.
+  useEffect(() => {
+    const checkoutId = searchParams.get('card_checkout');
+    if (!checkoutId || cardHandled.current) return;
+    cardHandled.current = true;
+    setSearchParams({}, { replace: true });
+    if (checkoutId === 'cancelled') {
+      toast({ title: 'Card payment cancelled', description: 'Nothing was charged.', tone: 'info' });
+      return;
+    }
+    walletService
+      .confirmCardCheckout(checkoutId)
+      .then((r) => {
+        if (r.status === 'paid') {
+          toast({ title: 'Wallet topped up', description: `${formatPKR(r.amount)} added by card. New balance: ${formatPKR(r.balance)}.`, tone: 'success' });
+          setBalance(r.balance);
+          setTick((t) => t + 1);
+        } else {
+          toast({ title: r.status === 'open' ? 'Card payment still processing' : 'Card payment didn’t go through', description: r.status === 'open' ? 'Refresh in a moment to see it in your wallet.' : 'Nothing was charged.', tone: 'error' });
+        }
+      })
+      .catch((err: Error) => toast({ title: 'Couldn’t confirm the card payment', description: err.message, tone: 'error' }));
+  }, [searchParams, setSearchParams, toast]);
 
   useEffect(() => {
     if (!user) return;
     let active = true;
-    Promise.all([walletService.get(user.id), walletService.transactions(user.id, page, PAGE_SIZE)])
+    Promise.all([walletService.get(user.id), walletService.transactions(user.id, page, PAGE_SIZE, type || undefined)])
       .then(([overview, list]) => {
         if (!active) return;
         setError(false);
         setBalance(overview.balance);
         setDemoMoney(overview.demoMoney !== false);
+        setCardPayments(overview.cardPayments === true);
         setHistory(list);
       })
       .catch(() => active && setError(true));
     return () => {
       active = false;
     };
-  }, [user, page, tick]);
+  }, [user, page, tick, type]);
 
   const refresh = (next: number) => {
     setBalance(next);
@@ -200,7 +316,7 @@ export function WalletPage() {
         <>
           <div className={['grid gap-6', isOwner ? 'lg:grid-cols-3' : 'lg:grid-cols-2'].join(' ')}>
             <Card>
-              <CardHeader title="Balance" action={demoMoney === true ? <Badge tone="warning">Demo money</Badge> : undefined} />
+              <CardHeader title="Balance" action={demoMoney === true && !cardPayments ? <Badge tone="warning">Demo money</Badge> : undefined} />
               {balance === null ? (
                 <Skeleton className="h-10 w-40" />
               ) : (
@@ -217,18 +333,49 @@ export function WalletPage() {
             )}
             <Card>
               <CardHeader title="Add money" description={isOwner ? 'Needed only to refund a completed wallet booking.' : undefined} />
-              {balance === null ? <Skeleton className="h-24" /> : demoMoney !== false ? <MoneyForm kind="topup" balance={balance} onDone={refresh} /> : <NoPayments />}
+              {balance === null ? (
+                <Skeleton className="h-24" />
+              ) : cardPayments ? (
+                <CardTopUp />
+              ) : demoMoney !== false ? (
+                <MoneyForm kind="topup" balance={balance} onDone={refresh} />
+              ) : (
+                <NoPayments />
+              )}
             </Card>
           </div>
 
           <Card>
-            <CardHeader title="Transactions" />
+            <CardHeader
+              title="Transactions"
+              action={
+                <select
+                  aria-label="Transaction type"
+                  className="rounded-lg border border-border bg-surface px-2 py-1 text-sm"
+                  value={type}
+                  onChange={(e) => {
+                    setType(e.target.value);
+                    setPage(1);
+                    setHistory(null);
+                  }}
+                >
+                  <option value="">All types</option>
+                  {Object.entries(FILTER_LABELS).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              }
+            />
             {!history ? (
               <div className="flex flex-col gap-3" aria-busy="true" aria-label="Loading transactions">
                 {[0, 1, 2].map((i) => (
                   <Skeleton key={i} className="h-12" />
                 ))}
               </div>
+            ) : history.total === 0 && type ? (
+              <EmptyState icon={PiggyBank} title="No transactions of this type" description="Choose “All types” to see everything." />
             ) : history.total === 0 ? (
               <EmptyState
                 icon={PiggyBank}
@@ -239,7 +386,7 @@ export function WalletPage() {
               <>
                 <ul className="divide-y divide-border">
                   {history.data.map((t) => (
-                    <TransactionRow key={t.id} t={t} />
+                    <TransactionRow key={t.id} t={t} simulated={demoMoney !== false && !cardPayments} />
                   ))}
                 </ul>
                 {history.totalPages > 1 && (
