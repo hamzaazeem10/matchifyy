@@ -50,6 +50,8 @@ const schema = z.object({
   /** Public venue search: the largest radius (km) and the largest bounding box (degrees per side) a search may cover. */
   GEO_MAX_RADIUS_KM: z.coerce.number().positive().max(500).default(50),
   GEO_MAX_BBOX_DEGREES: z.coerce.number().positive().max(20).default(2),
+  /** Most a user may top up (simulated) per Pakistan calendar day, in whole PKR. */
+  WALLET_DAILY_TOPUP_CAP: z.coerce.number().int().positive().default(200_000),
   /** on: the scheduler flags unmarked sessions as no-shows (attendance/penalties.ts detectNoShows). Off until decided. */
   NO_SHOW_AUTO_FLAG: z
     .enum(['on', 'off'])

@@ -261,7 +261,7 @@ export function PaymentStep({ facility, chosen, onBack, onBooked, onSlotTaken }:
                       )}
                     </Button>
                     <p className="text-xs text-text-faint">
-                      Demo top-up: no real money is charged. <Link to="/wallet" className="underline">Open wallet</Link>
+                      Simulated payment (demo top-up): no real money is charged. <Link to="/wallet" className="underline">Open wallet</Link>
                     </p>
                   </>
                 ) : (

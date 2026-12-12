@@ -407,7 +407,7 @@ bookingsRouter.patch('/:id/cancel', async (req, res) => {
       const facts = await cancellationFacts(id, db);
       const outcome = computeCancellation(facts, facts.now);
       if (!outcome.allowed) throw conflict(cancellationRefusal(outcome, facts.policy), { reason: outcome.reason });
-      await cancelBooking(db, b, 'player', reason);
+      await cancelBooking(db, b, 'player', reason, outcome.refundAmount);
       if (outcome.reason === 'partial') await recordLateCancellation(b.user_id, id, db);
     } else if (b.owner_id === auth.userId || (auth.role === 'facility_staff' && (await managesGround(db, b.ground_id, auth.userId)))) {
       await cancelBooking(db, b, 'owner', reason);

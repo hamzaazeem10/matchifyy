@@ -15,6 +15,7 @@ import { WALLET_MAX_AMOUNT, WALLET_MIN_AMOUNT, walletService, walletTypeLabels }
 import type { WalletTransaction } from '@/services/walletService';
 import { formatPKR } from '@/utils/formatters';
 import type { PaginatedResponse } from '@/types';
+import { printReceipt } from '@/utils/receipt';
 
 const PAGE_SIZE = 10;
 const QUICK_AMOUNTS = [1000, 2500, 5000];
@@ -113,13 +114,23 @@ function MoneyForm({ kind, balance, onDone }: { kind: 'topup' | 'withdraw'; bala
         )}
       </Button>
       <p className="text-xs text-text-faint">
-        {kind === 'topup' ? 'Demo top-up: no real money is charged.' : 'Demo payout: no real money is sent.'}
+        {kind === 'topup' ? 'Simulated payment (demo top-up): no real money is charged and no card details are asked for.' : 'Simulated payout (demo): no real money is sent.'}
       </p>
     </form>
   );
 }
 
-function TransactionRow({ t }: { t: WalletTransaction }) {
+const FILTER_LABELS: Record<string, string> = {
+  topup: 'Top-ups',
+  booking_payment: 'Booking payments',
+  refund: 'Refunds',
+  payout: 'Withdrawals',
+  earning: 'Earnings',
+  earning_reversal: 'Earnings returned',
+  adjustment: 'Adjustments',
+};
+
+function TransactionRow({ t, simulated }: { t: WalletTransaction; simulated: boolean }) {
   const incoming = t.amount > 0;
   return (
     <li className="flex items-center justify-between gap-4 py-3">
@@ -138,6 +149,9 @@ function TransactionRow({ t }: { t: WalletTransaction }) {
           {formatPKR(Math.abs(t.amount))}
         </p>
         <p className="text-xs text-text-faint tabular-nums">Balance {formatPKR(t.balanceAfter)}</p>
+        <button type="button" className="text-xs text-text-muted underline hover:text-text" onClick={() => printReceipt(t, walletTypeLabels[t.type] ?? t.type, simulated)}>
+          Receipt
+        </button>
       </div>
     </li>
   );
@@ -151,13 +165,14 @@ export function WalletPage() {
   const [demoMoney, setDemoMoney] = useState<boolean | null>(null);
   const [history, setHistory] = useState<PaginatedResponse<WalletTransaction> | null>(null);
   const [page, setPage] = useState(1);
+  const [type, setType] = useState('');
   const [error, setError] = useState(false);
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
     if (!user) return;
     let active = true;
-    Promise.all([walletService.get(user.id), walletService.transactions(user.id, page, PAGE_SIZE)])
+    Promise.all([walletService.get(user.id), walletService.transactions(user.id, page, PAGE_SIZE, type || undefined)])
       .then(([overview, list]) => {
         if (!active) return;
         setError(false);
@@ -169,7 +184,7 @@ export function WalletPage() {
     return () => {
       active = false;
     };
-  }, [user, page, tick]);
+  }, [user, page, tick, type]);
 
   const refresh = (next: number) => {
     setBalance(next);
@@ -222,13 +237,36 @@ export function WalletPage() {
           </div>
 
           <Card>
-            <CardHeader title="Transactions" />
+            <CardHeader
+              title="Transactions"
+              action={
+                <select
+                  aria-label="Transaction type"
+                  className="rounded-lg border border-border bg-surface px-2 py-1 text-sm"
+                  value={type}
+                  onChange={(e) => {
+                    setType(e.target.value);
+                    setPage(1);
+                    setHistory(null);
+                  }}
+                >
+                  <option value="">All types</option>
+                  {Object.entries(FILTER_LABELS).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              }
+            />
             {!history ? (
               <div className="flex flex-col gap-3" aria-busy="true" aria-label="Loading transactions">
                 {[0, 1, 2].map((i) => (
                   <Skeleton key={i} className="h-12" />
                 ))}
               </div>
+            ) : history.total === 0 && type ? (
+              <EmptyState icon={PiggyBank} title="No transactions of this type" description="Choose “All types” to see everything." />
             ) : history.total === 0 ? (
               <EmptyState
                 icon={PiggyBank}
@@ -239,7 +277,7 @@ export function WalletPage() {
               <>
                 <ul className="divide-y divide-border">
                   {history.data.map((t) => (
-                    <TransactionRow key={t.id} t={t} />
+                    <TransactionRow key={t.id} t={t} simulated={demoMoney !== false} />
                   ))}
                 </ul>
                 {history.totalPages > 1 && (

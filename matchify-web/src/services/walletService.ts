@@ -122,9 +122,9 @@ export const walletService = {
     return api.get<WalletOverview>('/wallet');
   },
 
-  async transactions(userId: string, page = 1, pageSize = 20): Promise<PaginatedResponse<WalletTransaction>> {
+  async transactions(userId: string, page = 1, pageSize = 20, type?: string): Promise<PaginatedResponse<WalletTransaction>> {
     if (walletMock()) {
-      const all = ledger(userId);
+      const all = ledger(userId).filter((t) => !type || t.type === type);
       const totalPages = Math.max(1, Math.ceil(all.length / pageSize));
       const current = Math.min(Math.max(1, page), totalPages);
       return mockDelay(
@@ -132,7 +132,7 @@ export const walletService = {
         300,
       );
     }
-    return api.get<PaginatedResponse<WalletTransaction>>('/wallet/transactions', { params: { page, page_size: pageSize } });
+    return api.get<PaginatedResponse<WalletTransaction>>('/wallet/transactions', { params: { page, page_size: pageSize, ...(type ? { type } : {}) } });
   },
 
   /** Demo top-up. The same key never adds money twice (double-clicks, retries). */
