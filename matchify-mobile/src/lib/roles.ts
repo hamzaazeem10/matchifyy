@@ -20,9 +20,10 @@ export const isPlayer = (role: RoleName) => role === 'player' || role === 'team_
 export const worksFacility = (role: RoleName) => role === 'ground_owner' || role === 'facility_staff';
 
 /** The bottom tabs each role sees, matching the website's navigation. */
-export type TabName = 'index' | 'discover' | 'matches' | 'bookings' | 'profile';
+export type TabName = 'index' | 'discover' | 'matches' | 'bookings' | 'approvals' | 'profile';
 export function tabsFor(role: RoleName): TabName[] {
   if (isPlayer(role)) return ['index', 'discover', 'matches', 'bookings', 'profile'];
   if (worksFacility(role)) return ['index', 'bookings', 'profile'];
+  if (role === 'admin') return ['index', 'approvals', 'profile'];
   return ['index', 'profile'];
 }

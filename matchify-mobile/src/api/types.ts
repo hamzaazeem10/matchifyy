@@ -99,6 +99,37 @@ export interface Booking {
   sportName: string;
   payment: { status: PaymentStatus; method: string; amount: number };
   cancellationReason?: string;
+  /** Whether the player turned up: recorded by the venue once the session has started. */
+  attendance?: 'present' | 'absent' | 'upcoming' | 'not_marked';
+}
+
+/** How a player books: from the wallet, cash at the venue, or a bank transfer the venue confirms. */
+export type PaymentMethod = 'wallet' | 'cash' | 'bank_transfer';
+
+export interface CreatedBooking {
+  booking: Booking;
+  outcome: 'confirmed' | 'awaiting_owner' | 'awaiting_payment';
+}
+
+/** Whether a player may cancel now under the venue's policy, and how much comes back. */
+export interface CancellationPreview {
+  allowed: boolean;
+  refundPercent: number;
+  refundAmount: number;
+  reason: 'free' | 'partial' | 'cutoff_passed' | 'no_free_cancellation' | 'started' | 'not_cancellable';
+  amount: number;
+  freeUntil: string | null;
+}
+
+/** A facility as the admin's approval queue lists it. */
+export interface AdminFacility {
+  id: string;
+  name: string;
+  ownerName: string;
+  city: string;
+  approval: 'pending' | 'approved' | 'rejected';
+  submittedAt: string;
+  courtsCount: number;
 }
 
 export interface BookingList extends Paginated<Booking> {
@@ -171,6 +202,8 @@ export interface NotificationPreferences {
 
 export interface Wallet {
   balance: number;
+  /** Demo money is switched on: top-ups are simulated. */
+  demoMoney?: boolean;
   recent: { id: string; type: string; description?: string; amount: number; createdAt: string }[];
 }
 

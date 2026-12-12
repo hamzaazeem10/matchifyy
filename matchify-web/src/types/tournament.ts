@@ -62,6 +62,8 @@ export interface BracketMatch {
   scoreB?: number;
   winnerId?: string;
   bye: boolean;
+  /** When the game is played, "YYYY-MM-DDTHH:MM" Pakistan time; set when the fixtures are drawn, movable by the host. */
+  scheduledAt?: string;
   /** pending: waiting on earlier games; ready: can be played; completed: has a result (or a bye). */
   state: 'pending' | 'ready' | 'completed';
 }
@@ -128,4 +130,21 @@ export interface TournamentInput {
   startDate: string;
   endDate: string;
   maxTeams: number;
+}
+
+/** One team on the leaderboard across every tournament and league. */
+export interface LeaderboardRow {
+  rank: number;
+  teamId: string;
+  teamName: string;
+  sportName: string;
+  titles: number;
+  tournaments: number;
+  played: number;
+  won: number;
+  drawn: number;
+  lost: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  goalDifference: number;
 }

@@ -6,6 +6,7 @@ import { useUser } from '@/auth/session';
 import { BookingBadge, BookingCard, MatchCard, Meta, Stats } from '@/components/cards/cards';
 import { HomeHeader } from '@/components/home/HomeHeader';
 import { PushPrompt, VerifyEmailReminder } from '@/components/home/Reminders';
+import { Button } from '@/components/ui/Button';
 import { PageTitle, Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState, LoadingCards } from '@/components/ui/States';
 import { Card, Notice } from '@/components/ui/Surface';
@@ -155,8 +156,8 @@ function AdminHome() {
             ]}
           />
           {!!data.stats.pendingFacilities && (
-            <Notice tone="warning">
-              {data.stats.pendingFacilities} {data.stats.pendingFacilities === 1 ? 'facility is' : 'facilities are'} waiting for approval. Review on the website.
+            <Notice tone="warning" action={<Button label="Review now" variant="secondary" size="md" style={{ alignSelf: 'flex-start' }} onPress={() => router.navigate('/approvals')} />}>
+              {data.stats.pendingFacilities} {data.stats.pendingFacilities === 1 ? 'facility is' : 'facilities are'} waiting for approval.
             </Notice>
           )}
         </>

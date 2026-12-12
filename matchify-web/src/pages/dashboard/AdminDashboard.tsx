@@ -80,7 +80,7 @@ export function AdminDashboard() {
               icon={CalendarCheck}
               helperText={`${state.data.stats.activeMatches} open matches · ${state.data.stats.openTournaments} tournaments`}
             />
-            <AnimatedStatCard label="Payments this month" target={state.data.stats.platformRevenue} format={formatPKR} icon={Wallet} helperText="Paid bookings, all facilities" />
+            <AnimatedStatCard label="Payments this month" target={state.data.stats.platformRevenue} format={formatPKR} icon={Wallet} helperText="Paid bookings and late-cancellation shares, all facilities" />
           </div>
 
           <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">

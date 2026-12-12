@@ -131,7 +131,7 @@ export async function ownerMonth(db: Queryable, userId: string): Promise<{ booki
             count(*) FILTER (WHERE booking_status = 'Completed')::int AS completed,
             count(*) FILTER (WHERE ${isNoShow('mine')})::int AS no_shows, -- marked Absent by the venue
             count(*) FILTER (WHERE booking_status IN ('Cancelled', 'Rejected'))::int AS cancelled,
-            coalesce((SELECT sum(p.amount) FROM payments p JOIN mine m ON m.booking_id = p.booking_id WHERE p.payment_status = 'Paid'), 0)::float AS revenue
+            coalesce((SELECT sum(payment_kept(p.payment_status, p.amount, p.refunded_amount)) FROM payments p JOIN mine m ON m.booking_id = p.booking_id), 0)::float AS revenue
        FROM mine`,
     [userId],
   );

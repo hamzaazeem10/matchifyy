@@ -2,8 +2,13 @@ import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClie
 import { isPlayer } from '@/lib/roles';
 import { api } from './client';
 import { playerDashboard } from './dashboard';
+import { uuid } from '@/lib/ids';
 import type {
+  AdminFacility,
   AdminOverview,
+  CancellationPreview,
+  CreatedBooking,
+  PaymentMethod,
   AppNotification,
   Booking,
   BookingList,
@@ -67,6 +72,52 @@ export const useVenueBookings = (status: BookingStatus | 'all', enabled: boolean
 
 export const useBooking = (id: string) => useQuery({ queryKey: ['booking', id], queryFn: ({ signal }) => api.get<Booking>(`/bookings/${encodeURIComponent(id)}`, { signal }) });
 
+/** Everything a booking change can affect: lists, the booking itself, the home screens, the wallet and the free times. */
+function useBookingChange<Args, Result>(change: (args: Args) => Promise<Result>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: change,
+    // Also after a refusal: "just booked by someone else" means what is on screen is out of date.
+    onSettled: () => {
+      for (const key of ['bookings', 'booking', 'dashboard', 'wallet', 'availability']) void client.invalidateQueries({ queryKey: [key] });
+    },
+  });
+}
+
+/** A player books a free slot. One key per attempt: a retry of the same tap never books twice. */
+export const useCreateBooking = () =>
+  useBookingChange(({ slotId, method, key }: { slotId: string; method: PaymentMethod; key: string }) =>
+    api.post<CreatedBooking>('/bookings', { slot_id: slotId, payment_method: method, idempotency_key: key }),
+  );
+export const newBookingKey = () => uuid();
+
+export const useCancellationPreview = (id: string, enabled: boolean) =>
+  useQuery({ queryKey: ['booking', id, 'cancellation'], queryFn: ({ signal }) => api.get<CancellationPreview>(`/bookings/${encodeURIComponent(id)}/cancellation-preview`, { signal }), enabled, staleTime: 0 });
+
+export const useCancelBooking = () => useBookingChange(({ id, reason }: { id: string; reason?: string }) => api.patch<Booking>(`/bookings/${encodeURIComponent(id)}/cancel`, reason ? { reason } : {}));
+export const useConfirmBooking = () => useBookingChange((id: string) => api.patch<Booking>(`/bookings/${encodeURIComponent(id)}/confirm`));
+export const useMarkPaid = () => useBookingChange((id: string) => api.post<Booking>(`/bookings/${encodeURIComponent(id)}/mark-paid`));
+export const useMarkAttendance = () =>
+  useBookingChange(({ id, status }: { id: string; status: 'present' | 'absent' }) => api.put<Booking>(`/bookings/${encodeURIComponent(id)}/attendance`, { status }));
+
+// ------------------------------------------------------------------ admin
+export const usePendingFacilities = () =>
+  useQuery({
+    queryKey: ['admin', 'facilities', 'pending'],
+    queryFn: ({ signal }) => api.get<Paginated<AdminFacility> & { pendingCount: number }>('/admin/facilities', { params: { approval: 'pending', pageSize: 50 }, signal }),
+  });
+export function useReviewFacility() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, decision, reason }: { id: string; decision: 'approved' | 'rejected'; reason?: string }) =>
+      api.patch<AdminFacility>(`/admin/facilities/${encodeURIComponent(id)}/review`, { decision, ...(reason ? { reason } : {}) }),
+    onSettled: () => {
+      void client.invalidateQueries({ queryKey: ['admin'] });
+      void client.invalidateQueries({ queryKey: ['dashboard', 'admin'] });
+    },
+  });
+}
+
 // ------------------------------------------------------------------ matches
 export const useMatches = (scope: 'find' | 'mine') =>
   useInfiniteQuery({
@@ -128,6 +179,13 @@ export function useSavePreferences() {
 
 // ------------------------------------------------------------------ account
 export const useWallet = () => useQuery({ queryKey: ['wallet'], queryFn: ({ signal }) => api.get<Wallet>('/wallet', { signal }) });
+export function useTopUp() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ amount, key }: { amount: number; key: string }) => api.post<{ balance: number }>('/wallet/topup', { amount, idempotency_key: key }),
+    onSettled: () => client.invalidateQueries({ queryKey: ['wallet'] }),
+  });
+}
 export const useProfile = () => useQuery({ queryKey: ['profile'], queryFn: ({ signal }) => api.get<UserProfile>('/users/me', { signal }) });
 export const useDevices = () => useQuery({ queryKey: ['devices'], queryFn: ({ signal }) => api.get<DeviceSession[]>('/auth/sessions', { signal }) });
 export function useRevokeDevice() {

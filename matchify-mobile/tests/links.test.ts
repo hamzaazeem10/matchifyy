@@ -29,5 +29,5 @@ it('a released app refuses to run against plain http', () => {
 
 it('facility accounts don’t get player tabs', () => {
   expect(tabsFor('ground_owner')).not.toContain('discover');
-  expect(tabsFor('admin')).toEqual(['index', 'profile']);
+  expect(tabsFor('admin')).toEqual(['index', 'approvals', 'profile']);
 });
