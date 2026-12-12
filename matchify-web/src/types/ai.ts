@@ -214,6 +214,8 @@ export interface SuggestedPlayer {
   skillLevel: string | null;
   /** 0-100 from recorded attendance; null when the player has no attendance record yet. */
   reliability: number | null;
+  /** Coarse band of the score, shown instead of the exact number (6.5). */
+  reliabilityTier?: 'Excellent' | 'Good' | 'Fair' | 'Low' | 'New';
   /** Whole km from the venue (0 = under 1 km); null when unknown. */
   distanceKm: number | null;
   score: number;

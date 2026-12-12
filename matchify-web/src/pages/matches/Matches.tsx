@@ -20,6 +20,7 @@ import { useToast } from '@/hooks/useToast';
 import { DEFAULT_MATCH_PAGE_SIZE, matchService } from '@/services/matchService';
 import { formatDateLabel, formatTimeRange } from '@/utils/formatters';
 import type { MatchFilterState, MatchListResult, MatchSummary, MyRequestView } from '@/types';
+import { RecommendedGames } from '@/components/matches/RecommendedGames';
 
 type TabKey = 'find' | 'mine' | 'requests';
 const tabs: { key: TabKey; label: string }[] = [
@@ -128,6 +129,8 @@ export function Matches() {
           setPage(1);
         }}
       />
+
+      {tab === 'find' && <RecommendedGames />}
 
       {tab === 'find' && <MatchFilters filters={filters} onChange={patchFilters} hasFilters={hasFilters} onClear={() => { setFilters(defaultFilters); setPage(1); }} />}
 

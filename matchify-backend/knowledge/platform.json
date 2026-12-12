@@ -245,7 +245,7 @@
       "tags": ["matching", "match", "quality", "player", "players", "compatible", "teammate", "skill"],
       "text": "Smart player matching is a fixed scoring rule, not a trained model. When a match has open spots, candidates are ranked by a weighted score: location {{ai.matchWeightLocation}}% (within 5 km is best), skill level {{ai.matchWeightSkill}}% (same level is best), availability {{ai.matchWeightAvailability}}% (usually plays at that day and hour) and reliability {{ai.matchWeightReliability}}%. Only players of that sport who are free at that time are suggested; the organiser invites from the list, and the best matches may get a “match found” notification.",
       "sources": [
-        { "path": "matchify-backend/src/ai/matching.ts", "contains": "export const WEIGHTS = { location: 0.25, skill: 0.3, availability: 0.25, reliability: 0.2 };" },
+        { "path": "matchify-backend/src/ai/matchingConfig.ts", "contains": "export const WEIGHTS = { location: 0.25, skill: 0.3, availability: 0.25, reliability: 0.2 };" },
         { "path": "matchify-web/src/pages/matches/MatchDetailPage.tsx", "contains": "SuggestedPlayersPanel" }
       ]
     },

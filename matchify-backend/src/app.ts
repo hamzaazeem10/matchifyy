@@ -41,6 +41,7 @@ import { serveWeb } from './web.js';
 import { requestLogger } from './logger.js';
 import { geoRouter } from './geo/routes.js';
 import { attendanceRouter } from './attendance/routes.js';
+import { recommendedMatchesRouter } from './ai/openMatches.js';
 
 export function createApp() {
   const app = express();
@@ -91,6 +92,7 @@ export function createApp() {
   api.use('/staff', staffRouter);
   api.use('/players', playersRouter); // /players/reliability first, then profiles at /players/:id
   api.use('/players', profilesRouter);
+  api.use('/matches', recommendedMatchesRouter); // GET /matches/recommended, before /matches/:id
   api.use('/matches', matchInvitationsRouter); // invitations and suggested players, before /matches/:id
   api.use('/matches', matchesRouter);
   api.use('/teams', teamsRouter);

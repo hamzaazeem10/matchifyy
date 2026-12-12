@@ -198,7 +198,7 @@ describe('suggested players', () => {
 
   it('shows only what an organizer needs: no contact details', async () => {
     const s = await suggestions(matchId);
-    for (const x of s.players) expect(Object.keys(x).sort()).toEqual(['breakdown', 'compatibility', 'distanceKm', 'name', 'notes', 'playedTogether', 'reasons', 'reliability', 'score', 'skillLevel', 'userId'].sort());
+    for (const x of s.players) expect(Object.keys(x).sort()).toEqual(['breakdown', 'compatibility', 'distanceKm', 'name', 'notes', 'playedTogether', 'reasons', 'reliability', 'reliabilityTier', 'score', 'skillLevel', 'userId'].sort());
     expect(JSON.stringify(s)).not.toMatch(/@|phone|latitude|longitude/);
   });
 

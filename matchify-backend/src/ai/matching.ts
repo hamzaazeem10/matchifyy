@@ -26,7 +26,8 @@ import { liveBooking } from '../bookings/eligibility.js';
  * then. The organizer invites from the list; the top matches also get a "match found" notification.
  */
 
-export const WEIGHTS = { location: 0.25, skill: 0.3, availability: 0.25, reliability: 0.2 };
+import { WEIGHTS, MATCH_FOUND_DAILY_PER_USER, MATCH_FOUND_MAX, MATCH_FOUND_MIN_SCORE, reliabilityTier, type ReliabilityTier } from './matchingConfig.js';
+export { WEIGHTS, MATCH_FOUND_MAX, MATCH_FOUND_MIN_SCORE };
 const TIER: Record<string, number> = { beginner: 0, intermediate: 1, advanced: 2, expert: 3 };
 const MAX_PENDING_PER_SPOT = 2;
 
@@ -36,6 +37,8 @@ export interface Candidate {
   skillLevel: string | null;
   /** 0-100 from recorded attendance; null for a player with no attendance record yet. */
   reliability: number | null;
+  /** Coarse band of `reliability` (New when there is no record). */
+  reliabilityTier: ReliabilityTier;
   /** Whole km from the venue (0 = under 1 km); null when the player's area isn't known. */
   distanceKm: number | null;
   score: number;
@@ -109,6 +112,10 @@ export async function rankCandidates(matchId: string, limit = 10, db: Queryable 
           GROUP BY g.ground_id ORDER BY count(*) DESC LIMIT 1
        ) fav ON true
       WHERE u.user_id <> m.creator_id
+        -- paused for repeated no-shows (6.8 penalty ladder): not suggested
+        AND NOT EXISTS (SELECT 1 FROM penalty_log p WHERE p.user_id = u.user_id AND p.reason LIKE 'suspension:%'
+                          AND p.created_at + make_interval(days => split_part(p.reason, ':', 2)::int) > now()
+                          AND NOT EXISTS (SELECT 1 FROM penalty_log r WHERE r.user_id = p.user_id AND r.reason = 'revoked:' || p.log_id))
         AND NOT EXISTS (SELECT 1 FROM match_players mp WHERE mp.match_id = m.match_id AND mp.user_id = u.user_id AND mp.player_status = 'Active')
         AND NOT EXISTS (SELECT 1 FROM join_requests jr WHERE jr.match_id = m.match_id AND jr.user_id = u.user_id AND jr.request_status IN ('Pending', 'Rejected'))
         AND NOT EXISTS (SELECT 1 FROM match_invitations mi WHERE mi.match_id = m.match_id AND mi.user_id = u.user_id AND mi.status IN ('pending', 'declined'))
@@ -149,18 +156,16 @@ export async function rankCandidates(matchId: string, limit = 10, db: Queryable 
     if (reliability === null) notes.push('New player: no attendance record yet');
     if (r.played_together > 0) reasons.push(`Has played with you or your players ${r.played_together === 1 ? 'once' : `${r.played_together} times`}`);
     return {
-      userId: r.user_id, name: r.name, skillLevel: r.skill, reliability, distanceKm: near,
+      userId: r.user_id, name: r.name, skillLevel: r.skill, reliability, reliabilityTier: reliabilityTier(reliability), distanceKm: near,
       score: Math.round(score * 1000) / 1000, compatibility: Math.round(score * 100), breakdown, reasons, notes, playedTogether: r.played_together,
     };
   });
   return scored
-    .sort((a, b) => b.score - a.score || b.playedTogether - a.playedTogether || (b.reliability ?? -1) - (a.reliability ?? -1) || a.name.localeCompare(b.name))
+    .sort((a, b) => b.score - a.score || b.playedTogether - a.playedTogether || (b.reliability ?? -1) - (a.reliability ?? -1) || a.name.localeCompare(b.name) || Number(a.userId) - Number(b.userId))
     .slice(0, limit);
 }
 
 /** Smart notification: tell the best-matched players nearby that a match with open spots needs them. */
-export const MATCH_FOUND_MIN_SCORE = 0.7;
-export const MATCH_FOUND_MAX = 5;
 
 export async function notifyMatchFound(matchId: string): Promise<number> {
   const m = await loadMatchRow(matchId, '0');
@@ -173,7 +178,7 @@ export async function notifyMatchFound(matchId: string): Promise<number> {
       title: 'A match near you needs players',
       message: `${m.title}: ${m.sport_name}, ${describe(m)}. ${m.max_players - m.players_count} ${m.max_players - m.players_count === 1 ? 'spot' : 'spots'} left.`,
       matchId,
-      dailyLimit: 2,
+      dailyLimit: MATCH_FOUND_DAILY_PER_USER,
     });
     if (ok) sent++;
   }
