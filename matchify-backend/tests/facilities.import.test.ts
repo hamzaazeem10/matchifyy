@@ -38,6 +38,8 @@ let near: Dataset['facilities'][number];
 
 beforeAll(async () => {
   await pool.query(readFileSync(join(ROOT, 'db', 'proposals', '014_discovered_facilities.sql'), 'utf8'));
+  // facilities.api.test.ts imports the same places into this database, and either file may run first.
+  await pool.query('DELETE FROM discovered_facilities');
   // A registered Matchify venue, standing where one of the discovered places is.
   near = real().facilities.find((f) => f.city === 'Islamabad' && f.verification === 'verified')!;
   const [owner, admin] = await Promise.all([register(uniqueUser({ role: 'ground_owner' })), register(uniqueUser())]);
