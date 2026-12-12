@@ -133,19 +133,9 @@ export interface MatchDetail extends MatchSummary {
 }
 
 export interface PlayerDashboard {
-  stats: { totalBookings: number; upcomingMatches: number; gamesPlayed: number; amountSpent: number; teams: number; winRate: number };
-  upcomingBooking: {
-    id: string;
-    facilityName: string;
-    courtName: string;
-    sportName: string;
-    date: string;
-    startTime: string;
-    endTime: string;
-    price: number;
-    status: BookingStatus;
-  } | null;
-  upcomingMatch: { id: string; sportName: string; facilityName: string; date: string; startTime: string; playersJoined: number; playersRequired: number } | null;
+  stats: { totalBookings: number; upcomingMatches: number; gamesPlayed: number; teams: number };
+  upcomingBooking: Booking | null;
+  upcomingMatch: MatchSummary | null;
 }
 
 export interface OwnerDashboard {

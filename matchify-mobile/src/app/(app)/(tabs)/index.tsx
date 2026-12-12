@@ -3,14 +3,14 @@ import { CalendarDays, Compass, MapPin } from 'lucide-react-native';
 import { View } from 'react-native';
 import { homeFor, useAdminOverview, useOwnerDashboard, usePlayerDashboard, useVenueBookings } from '@/api/queries';
 import { useUser } from '@/auth/session';
-import { BookingBadge, BookingCard, Meta, Stats } from '@/components/cards/cards';
+import { BookingBadge, BookingCard, MatchCard, Meta, Stats } from '@/components/cards/cards';
 import { HomeHeader } from '@/components/home/HomeHeader';
 import { PushPrompt, VerifyEmailReminder } from '@/components/home/Reminders';
 import { PageTitle, Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState, LoadingCards } from '@/components/ui/States';
-import { Badge, Card, Notice } from '@/components/ui/Surface';
+import { Card, Notice } from '@/components/ui/Surface';
 import { Text } from '@/components/ui/Text';
-import { formatDay, formatPKR, formatTime, formatTimeRange } from '@/lib/format';
+import { formatPKR } from '@/lib/format';
 
 /** The same start for every role; what follows depends on what they do on Matchify. */
 function Top({ subtitle }: { subtitle: string }) {
@@ -27,7 +27,7 @@ function Top({ subtitle }: { subtitle: string }) {
 }
 
 function PlayerHome() {
-  const { data, error, refetch } = usePlayerDashboard();
+  const { data, error, refetch } = usePlayerDashboard(useUser().id);
   return (
     <Screen top onRefresh={refetch}>
       <Top subtitle="Ready for your next game?" />
@@ -35,36 +35,8 @@ function PlayerHome() {
         <>
           <View style={{ gap: 10 }}>
             <Text variant="heading">Up next</Text>
-            {data.upcomingBooking && (
-              <Card onPress={() => router.push(`/booking/${data.upcomingBooking!.id}`)} label={`Your booking at ${data.upcomingBooking.facilityName}`} style={{ gap: 8 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}>
-                  <Text variant="heading" style={{ flex: 1 }}>
-                    {data.upcomingBooking.facilityName}
-                  </Text>
-                  <BookingBadge status={data.upcomingBooking.status} />
-                </View>
-                <Meta icon={CalendarDays}>
-                  {formatDay(data.upcomingBooking.date)} · {formatTimeRange(data.upcomingBooking.startTime, data.upcomingBooking.endTime)}
-                </Meta>
-                <Meta icon={MapPin}>
-                  {data.upcomingBooking.courtName} · {data.upcomingBooking.sportName}
-                </Meta>
-              </Card>
-            )}
-            {data.upcomingMatch && (
-              <Card onPress={() => router.push(`/match/${data.upcomingMatch!.id}`)} label={`${data.upcomingMatch.sportName} match at ${data.upcomingMatch.facilityName}`} style={{ gap: 8 }}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10 }}>
-                  <Text variant="heading" style={{ flex: 1 }}>
-                    {data.upcomingMatch.sportName} match
-                  </Text>
-                  <Badge label={`${data.upcomingMatch.playersJoined}/${data.upcomingMatch.playersRequired} players`} tone="brand" />
-                </View>
-                <Meta icon={CalendarDays}>
-                  {formatDay(data.upcomingMatch.date)} · {formatTime(data.upcomingMatch.startTime)}
-                </Meta>
-                <Meta icon={MapPin}>{data.upcomingMatch.facilityName}</Meta>
-              </Card>
-            )}
+            {data.upcomingBooking && <BookingCard booking={data.upcomingBooking} />}
+            {data.upcomingMatch && <MatchCard match={data.upcomingMatch} />}
             {!data.upcomingBooking && !data.upcomingMatch && (
               <Card>
                 <EmptyState icon={Compass} title="Nothing planned yet" message="Find a court near you, or join a match that needs players." action={{ label: 'Discover venues', onPress: () => router.navigate('/discover') }} />

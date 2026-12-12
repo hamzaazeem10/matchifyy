@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { isPlayer } from '@/lib/roles';
 import { api } from './client';
+import { playerDashboard } from './dashboard';
 import type {
   AdminOverview,
   AppNotification,
@@ -16,7 +17,6 @@ import type {
   NotificationPreferences,
   OwnerDashboard,
   Paginated,
-  PlayerDashboard,
   RoleName,
   Sport,
   UserProfile,
@@ -26,7 +26,7 @@ import type {
 const nextPage = (last: Paginated<unknown>) => (last.page < last.totalPages ? last.page + 1 : undefined);
 
 // ------------------------------------------------------------------ home
-export const usePlayerDashboard = () => useQuery({ queryKey: ['dashboard', 'player'], queryFn: ({ signal }) => api.get<PlayerDashboard>('/players/me/dashboard', { signal }) });
+export const usePlayerDashboard = (playerId: string) => useQuery({ queryKey: ['dashboard', 'player', playerId], queryFn: ({ signal }) => playerDashboard(playerId, signal), enabled: !!playerId });
 export const useOwnerDashboard = () => useQuery({ queryKey: ['dashboard', 'owner'], queryFn: ({ signal }) => api.get<OwnerDashboard>('/owner/dashboard', { signal }) });
 export const useAdminOverview = () => useQuery({ queryKey: ['dashboard', 'admin'], queryFn: ({ signal }) => api.get<AdminOverview>('/admin/overview', { signal }) });
 

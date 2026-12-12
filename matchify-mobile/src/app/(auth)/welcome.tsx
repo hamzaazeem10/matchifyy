@@ -45,7 +45,7 @@ export default function Welcome() {
           </Text>
           <Text variant="display" style={{ color: '#fff', fontSize: 50, lineHeight: 58 }}>
             Your court.{'\n'}Your crew.{'\n'}
-            <Text variant="display" style={{ color: KIT, fontSize: 50, lineHeight: 58 }}>
+            <Text variant="display" accessibilityRole="text" style={{ color: KIT, fontSize: 50, lineHeight: 58 }}>
               Your game.
             </Text>
           </Text>
