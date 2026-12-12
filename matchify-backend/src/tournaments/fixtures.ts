@@ -159,3 +159,45 @@ export function standings(teamIds: string[], played: PlayedGame[], nameOf: (id: 
     .map((s) => ({ ...s, goalDifference: s.goalsFor - s.goalsAgainst }))
     .sort((x, y) => y.points - x.points || y.goalDifference - x.goalDifference || y.goalsFor - x.goalsFor || nameOf(x.teamId).localeCompare(nameOf(y.teamId)));
 }
+
+// ------------------------------------------------------------------ scheduling
+/** Games start on the hour from 10 AM; the last one of a day starts at 10 PM. */
+export const FIRST_GAME_HOUR = 10;
+export const LAST_GAME_HOUR = 22;
+
+const addDaysIso = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const daysApart = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+
+/**
+ * A first schedule for a freshly drawn tournament: rounds are spread evenly over the days from `from` to `end`
+ * (round 1 on the first day, the last round on the last day when there is room), and the games of a day follow each
+ * other an hour apart from 10 AM. A game that doesn't fit by 10 PM moves to the next day; one that doesn't fit before
+ * the end date gets no time (null) and the organizer sets it. Byes are never scheduled. Returns "YYYY-MM-DD HH:00"
+ * Pakistan times, in the order of `games`.
+ */
+export function planSchedule(games: Pick<PlannedGame, 'round' | 'bye'>[], from: string, end: string): (string | null)[] {
+  const totalDays = Math.max(1, daysApart(from, end) + 1);
+  const rounds = Math.max(0, ...games.map((g) => g.round));
+  const dayOfRound = (round: number) => (rounds <= 1 ? 0 : Math.floor(((round - 1) * (totalDays - 1)) / (rounds - 1)));
+  const perDay = LAST_GAME_HOUR - FIRST_GAME_HOUR + 1;
+  const used = new Map<number, number>(); // day index -> games already placed that day
+  let lastDay = 0; // a round never starts before the day the previous round's games ended
+  const out: (string | null)[] = games.map(() => null);
+  const order = games.map((g, i) => ({ g, i })).sort((a, b) => a.g.round - b.g.round || a.i - b.i);
+  let currentRound = 0;
+  for (const { g, i } of order) {
+    if (g.bye) continue;
+    if (g.round !== currentRound) {
+      currentRound = g.round;
+      lastDay = Math.max(lastDay, dayOfRound(g.round));
+    }
+    let day = lastDay;
+    while (day < totalDays && (used.get(day) ?? 0) >= perDay) day++;
+    if (day >= totalDays) continue;
+    const n = used.get(day) ?? 0;
+    used.set(day, n + 1);
+    lastDay = day;
+    out[i] = `${addDaysIso(from, day)} ${String(FIRST_GAME_HOUR + n).padStart(2, '0')}:00`;
+  }
+  return out;
+}

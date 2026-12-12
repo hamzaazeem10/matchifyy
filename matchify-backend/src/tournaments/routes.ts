@@ -7,7 +7,7 @@ import { conflict, forbidden, HttpError, notFound } from '../errors.js';
 import { listSports, sportSlug } from '../sports.js';
 import { parseId } from '../venues/access.js';
 import { parseLocation } from '../venues/discovery.js';
-import { placeWinner, planKnockout, planLeague, standings } from './fixtures.js';
+import { FIRST_GAME_HOUR, LAST_GAME_HOUR, placeWinner, planKnockout, planLeague, planSchedule, standings } from './fixtures.js';
 
 /**
  * Tournaments and leagues, run by a facility owner at their own venue.
@@ -150,11 +150,13 @@ interface GameRow {
   winner_team_id: string | null;
   match_status: string;
   is_bye: boolean;
+  scheduled_at: string | null;
 }
 
 async function gamesOf(tournamentId: string, db: Queryable): Promise<GameRow[]> {
   const { rows } = await db.query<GameRow>(
-    `SELECT tournament_match_id, round_no, slot_no, round_name, team1_id, team2_id, team1_score, team2_score, winner_team_id, match_status, is_bye
+    `SELECT tournament_match_id, round_no, slot_no, round_name, team1_id, team2_id, team1_score, team2_score, winner_team_id, match_status, is_bye,
+            to_char(scheduled_at, 'YYYY-MM-DD"T"HH24:MI') AS scheduled_at
        FROM tournament_matches WHERE tournament_id = $1 ORDER BY round_no, slot_no`,
     [tournamentId],
   );
@@ -193,6 +195,7 @@ async function tournamentDetail(id: string, viewerId: string, db: Queryable = po
             ...(g.team2_score !== null ? { scoreB: g.team2_score } : {}),
             ...(g.winner_team_id ? { winnerId: g.winner_team_id } : {}),
             bye: g.is_bye,
+            ...(g.scheduled_at ? { scheduledAt: g.scheduled_at } : {}),
             state: g.match_status === 'Completed' ? 'completed' : g.team1_id && g.team2_id ? 'ready' : 'pending',
           })),
       }))
@@ -275,7 +278,12 @@ const STATUS_DB = { registration: ['Open', 'Draft'], in_progress: ['Ongoing'], c
 tournamentsRouter.get('/', async (req, res) => {
   const q = listQuery.parse(req.query);
   const params: unknown[] = [viewer(req)];
-  const where = [`(x.relation = 'organizer' OR (x.approval_status = 'approved' AND x.tournament_status <> 'Draft'))`];
+  // Owners manage the tournaments they host, so their list holds only those; everyone else sees every public one.
+  const where = [
+    authOf(req).role === 'ground_owner'
+      ? `x.relation = 'organizer'`
+      : `(x.relation = 'organizer' OR (x.approval_status = 'approved' AND x.tournament_status <> 'Draft'))`,
+  ];
   if (q.sportId && q.sportId !== 'all') {
     const sport = (await listSports()).find((s) => s.id === q.sportId);
     params.push(sport?.dbId ?? -1);
@@ -305,6 +313,71 @@ tournamentsRouter.get('/', async (req, res) => {
     params,
   );
   res.json({ data: rows.map(toSummary), page, pageSize, total, totalPages });
+});
+
+/**
+ * Leaderboard across every tournament and league at approved venues (cancelled ones left out): titles first, then
+ * wins, goal difference and goals scored. Byes don't count as games.
+ */
+tournamentsRouter.get('/leaderboard', async (req, res) => {
+  const q = z.object({ sportId: z.string().max(60).optional(), limit: z.coerce.number().int().min(1).max(100).default(20) }).parse(req.query);
+  const sport = q.sportId && q.sportId !== 'all' ? (await listSports()).find((s) => s.id === q.sportId) : undefined;
+  if (q.sportId && q.sportId !== 'all' && !sport) throw new HttpError(422, 'Choose a sport from the list.');
+  const { rows } = await pool.query<{
+    team_id: string; team_name: string; sport_name: string | null; titles: number; tournaments: number;
+    played: number; won: number; drawn: number; lost: number; goals_for: number; goals_against: number;
+  }>(
+    `WITH tr AS (
+       SELECT t.tournament_id, t.champion_team_id FROM tournaments t JOIN grounds g ON g.ground_id = t.ground_id
+        WHERE g.approval_status = 'approved' AND t.tournament_status IN ('Ongoing', 'Completed') AND ($1::int IS NULL OR t.sport_id = $1)
+     ),
+     sides AS (
+       SELECT m.team1_id AS team_id, m.team1_score AS gf, m.team2_score AS ga, m.winner_team_id
+         FROM tournament_matches m JOIN tr ON tr.tournament_id = m.tournament_id
+        WHERE m.match_status = 'Completed' AND NOT m.is_bye AND m.team1_id IS NOT NULL AND m.team2_id IS NOT NULL
+       UNION ALL
+       SELECT m.team2_id, m.team2_score, m.team1_score, m.winner_team_id
+         FROM tournament_matches m JOIN tr ON tr.tournament_id = m.tournament_id
+        WHERE m.match_status = 'Completed' AND NOT m.is_bye AND m.team1_id IS NOT NULL AND m.team2_id IS NOT NULL
+     ),
+     entered AS (
+       SELECT tt.team_id, count(*)::int AS tournaments FROM tournament_teams tt JOIN tr ON tr.tournament_id = tt.tournament_id
+        WHERE tt.registration_status = 'Approved' GROUP BY tt.team_id
+     )
+     SELECT te.team_id, te.team_name, sp.sport_name,
+            (SELECT count(*)::int FROM tr WHERE tr.champion_team_id = te.team_id) AS titles,
+            e.tournaments,
+            count(s.team_id)::int AS played,
+            count(*) FILTER (WHERE s.winner_team_id = te.team_id)::int AS won,
+            count(*) FILTER (WHERE s.team_id IS NOT NULL AND s.winner_team_id IS NULL)::int AS drawn,
+            count(*) FILTER (WHERE s.winner_team_id IS NOT NULL AND s.winner_team_id <> te.team_id)::int AS lost,
+            coalesce(sum(s.gf), 0)::int AS goals_for, coalesce(sum(s.ga), 0)::int AS goals_against
+       FROM entered e
+       JOIN teams te ON te.team_id = e.team_id
+       LEFT JOIN sports sp ON sp.sport_id = te.sport_id
+       LEFT JOIN sides s ON s.team_id = te.team_id
+      GROUP BY te.team_id, te.team_name, sp.sport_name, e.tournaments
+      ORDER BY titles DESC, won DESC, (coalesce(sum(s.gf), 0) - coalesce(sum(s.ga), 0)) DESC, goals_for DESC, lower(te.team_name), te.team_id
+      LIMIT $2`,
+    [sport?.dbId ?? null, q.limit],
+  );
+  res.json(
+    rows.map((r, i) => ({
+      rank: i + 1,
+      teamId: r.team_id,
+      teamName: r.team_name,
+      sportName: r.sport_name ?? 'Sport',
+      titles: r.titles,
+      tournaments: r.tournaments,
+      played: r.played,
+      won: r.won,
+      drawn: r.drawn,
+      lost: r.lost,
+      goalsFor: r.goals_for,
+      goalsAgainst: r.goals_against,
+      goalDifference: r.goals_for - r.goals_against,
+    })),
+  );
 });
 
 tournamentsRouter.get('/:id', async (req, res) => {
@@ -457,12 +530,16 @@ tournamentsRouter.post('/:id/bracket', async (req, res) => {
       await db.query('UPDATE tournament_teams SET seed_number = $3 WHERE tournament_id = $1 AND team_id = $2', [id, e.team_id, i + 1]);
     }
     const plan = format === 'league' ? planLeague(entries.map((e) => e.team_id)) : planKnockout(entries.map((e) => e.team_id));
+    // A first schedule from the start date (or today, if the draw is late) to the end date; the organizer can move games.
+    const { rows: clock } = await db.query<{ today: string }>(`SELECT app_now()::date::text AS today`);
+    const from = t.start_date > clock[0]!.today ? t.start_date : clock[0]!.today;
+    const times = planSchedule(plan, from, t.end_date < from ? from : t.end_date);
     let number = 1;
-    for (const g of plan) {
+    for (const [i, g] of plan.entries()) {
       await db.query(
-        `INSERT INTO tournament_matches (tournament_id, round_name, match_number, round_no, slot_no, team1_id, team2_id, is_bye, winner_team_id, match_status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-        [id, g.roundName, number++, g.round, g.slot, g.team1, g.team2, g.bye, g.bye ? g.winner : null, g.bye ? 'Completed' : 'Scheduled'],
+        `INSERT INTO tournament_matches (tournament_id, round_name, match_number, round_no, slot_no, team1_id, team2_id, is_bye, winner_team_id, match_status, scheduled_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::timestamp)`,
+        [id, g.roundName, number++, g.round, g.slot, g.team1, g.team2, g.bye, g.bye ? g.winner : null, g.bye ? 'Completed' : 'Scheduled', times[i]],
       );
     }
     await db.query(`UPDATE tournaments SET tournament_status = 'Ongoing', updated_at = CURRENT_TIMESTAMP WHERE tournament_id = $1`, [id]);
@@ -471,6 +548,55 @@ tournamentsRouter.post('/:id/bracket', async (req, res) => {
     }
   });
   res.status(201).json(await tournamentDetail(id, me));
+});
+
+const scheduleBody = z
+  .object({
+    date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Choose a date.'),
+    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Choose a time.'),
+  })
+  .strict();
+
+/** The organizer sets or moves a game's date and time: inside the tournament's dates, before it has a result. */
+tournamentsRouter.put('/:id/fixtures/:fixtureId/schedule', async (req, res) => {
+  const me = viewer(req);
+  const id = parseId(req.params.id, 'Tournament');
+  const fixtureId = parseId(req.params.fixtureId, 'Game');
+  const body = scheduleBody.parse(req.body);
+  await withTransaction(async (db) => {
+    const t = await lockTournament(db, id, me);
+    requireOrganizer(t);
+    if (statusOf(t) === 'cancelled') throw conflict('This tournament was cancelled.');
+    if (statusOf(t) === 'completed') throw conflict('This tournament has finished.');
+    if (statusOf(t) === 'registration') throw conflict('Draw the fixtures first, then set the times.');
+    const g = (await gamesOf(id, db)).find((x) => x.tournament_match_id === fixtureId);
+    if (!g) throw notFound('That game doesn’t exist.');
+    if (g.is_bye) throw conflict('A bye isn’t played, so it has no time.');
+    if (g.match_status === 'Completed') throw conflict('This game already has a result.');
+    if (body.date < t.start_date || body.date > t.end_date) throw new HttpError(422, `Choose a date from ${t.start_date} to ${t.end_date}.`, { date: 'Outside the tournament’s dates.' });
+    const hour = Number(body.time.slice(0, 2));
+    if (hour < FIRST_GAME_HOUR - 4 || hour > LAST_GAME_HOUR + 1) throw new HttpError(422, 'Choose a time between 6:00 AM and 11:59 PM.');
+    const { rows: past } = await db.query<{ past: boolean }>(`SELECT ($1 || ' ' || $2)::timestamp < app_now() AS past`, [body.date, body.time]);
+    if (past[0]!.past) throw new HttpError(422, 'Choose a time that hasn’t passed.');
+    // Two games of one tournament never start at the same time (they share the venue).
+    const { rowCount: clash } = await db.query(
+      `SELECT 1 FROM tournament_matches WHERE tournament_id = $1 AND tournament_match_id <> $2 AND match_status <> 'Cancelled' AND NOT is_bye
+          AND scheduled_at = ($3 || ' ' || $4)::timestamp`,
+      [id, fixtureId, body.date, body.time],
+    );
+    if (clash) throw conflict('Another game of this tournament starts at that time. Choose another time.');
+    await db.query(`UPDATE tournament_matches SET scheduled_at = ($2 || ' ' || $3)::timestamp WHERE tournament_match_id = $1`, [fixtureId, body.date, body.time]);
+    if (g.team1_id && g.team2_id) {
+      const entries = await entriesOf(id, db);
+      const name = (teamId: string) => entries.find((e) => e.team_id === teamId)?.team_name ?? 'Team';
+      const when = new Date(`${body.date}T${body.time}:00Z`).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'UTC' });
+      for (const teamId of [g.team1_id, g.team2_id]) {
+        const captain = entries.find((e) => e.team_id === teamId)?.captain_id;
+        if (captain) await notifyUser(db, captain, 'Game time set', `${t.tournament_name}: ${name(g.team1_id)} vs ${name(g.team2_id)} is on ${when}.`);
+      }
+    }
+  });
+  res.json(await tournamentDetail(id, me));
 });
 
 const scoreBody = z.object({

@@ -380,6 +380,35 @@ describe('tournaments: knockout', () => {
     expect(await lastNote(captains[2]!)).toMatchObject({ title: 'Bracket published' });
   });
 
+  it('the draw schedules every game on the tournament day, an hour apart; the organizer can move one', async () => {
+    let t = (await request(app).get(`/api/tournaments/${tid}`).set(as(owner))).body;
+    type Game = { id: string; bye: boolean; scheduledAt?: string; state: string };
+    const games: Game[] = t.rounds.flatMap((r: { matches: Game[] }) => r.matches);
+    expect(games.filter((g) => g.bye).every((g) => g.scheduledAt === undefined)).toBe(true);
+    const times = games.filter((g) => !g.bye).map((g) => g.scheduledAt);
+    expect(times).toEqual([`${day}T10:00`, `${day}T11:00`, `${day}T12:00`, `${day}T13:00`]);
+
+    const live = games.find((g) => !g.bye && g.state === 'ready')!;
+    const move = (s: Session, body: object, id = live.id) => request(app).put(`/api/tournaments/${tid}/fixtures/${id}/schedule`).set(as(s)).send(body);
+    expect((await move(captains[0]!, { date: day, time: '17:00' })).status).toBe(403);
+    expect((await move(owner, { date: '2020-01-01', time: '17:00' })).status).toBe(422);
+    expect((await move(owner, { date: day, time: '25:00' })).status).toBe(400);
+    expect((await move(owner, { date: day, time: '11:00' })).body.message).toBe('Another game of this tournament starts at that time. Choose another time.');
+    expect((await move(owner, { date: day, time: '17:00' }, games.find((g) => g.bye)!.id)).body.message).toBe('A bye isn’t played, so it has no time.');
+    const moved = await move(owner, { date: day, time: '17:30' });
+    expect(moved.status).toBe(200);
+    t = moved.body;
+    expect(t.rounds[0].matches.find((g: Game) => g.id === live.id).scheduledAt).toBe(`${day}T17:30`);
+    expect((await lastNote(captains[3]!))!.title).toBe('Game time set');
+  });
+
+  it('owners list only the tournaments they host; players see every public one', async () => {
+    const stranger = await register(uniqueUser({ role: 'ground_owner' }));
+    expect((await request(app).get('/api/tournaments').set(as(stranger)).query({ status: 'all' })).body.total).toBe(0);
+    expect((await request(app).get('/api/tournaments').set(as(owner)).query({ status: 'all' })).body.data.some((x: { id: string }) => x.id === tid)).toBe(true);
+    expect((await request(app).get('/api/tournaments').set(as(p1)).query({ status: 'all', search: 'community cup' })).body.data.some((x: { id: string }) => x.id === tid)).toBe(true);
+  });
+
   it('plays through to a champion; results are final', async () => {
     const put = (id: string, a: number, b: number) => request(app).put(`/api/tournaments/${tid}/fixtures/${id}`).set(as(owner)).send({ score_a: a, score_b: b });
     let t = (await request(app).get(`/api/tournaments/${tid}`).set(as(owner))).body;
@@ -405,6 +434,17 @@ describe('tournaments: knockout', () => {
     expect(championTeam.stats.played).toBe(championTeam.stats.wins);
     const list = await request(app).get('/api/tournaments').set(as(p1)).query({ status: 'completed', search: 'community cup' });
     expect(list.body.data[0]).toMatchObject({ id: tid, status: 'completed' });
+
+    // A finished game can't be moved; the champion tops the leaderboard with its title.
+    const final = t.rounds.at(-1).matches[0];
+    expect((await request(app).put(`/api/tournaments/${tid}/fixtures/${final.id}/schedule`).set(as(owner)).send({ date: day, time: '20:00' })).body.message).toBe('This tournament has finished.');
+    const board = await request(app).get('/api/tournaments/leaderboard').set(as(p1)).query({ sportId: 'sport_futsal', limit: 100 });
+    expect(board.status).toBe(200);
+    const top = board.body.find((r: { teamId: string }) => r.teamId === t.champion.teamId);
+    expect(top).toMatchObject({ titles: 1, lost: 0, tournaments: 1 });
+    expect(top.won).toBe(championTeam.stats.wins);
+    expect(board.body[0].titles).toBeGreaterThanOrEqual(1);
+    expect((await request(app).get('/api/tournaments/leaderboard').set(as(p1)).query({ sportId: 'nope' })).status).toBe(422);
   });
 });
 
