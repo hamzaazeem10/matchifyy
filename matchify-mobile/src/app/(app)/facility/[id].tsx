@@ -1,0 +1,154 @@
+import { Image } from 'expo-image';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
+import { Clock, MapPin, Phone } from 'lucide-react-native';
+import { useState } from 'react';
+import { Linking, Pressable, ScrollView, View } from 'react-native';
+import { useAvailability, useFacility } from '@/api/queries';
+import type { FacilityDetail } from '@/api/types';
+import { useUser } from '@/auth/session';
+import { Meta, Rating } from '@/components/cards/cards';
+import { Button } from '@/components/ui/Button';
+import { Screen } from '@/components/ui/Screen';
+import { ErrorState, LoadingCards, Skeleton } from '@/components/ui/States';
+import { Badge, Card } from '@/components/ui/Surface';
+import { Text } from '@/components/ui/Text';
+import { WEB_URL } from '@/lib/config';
+import { dayParts, formatDay, formatPKR, formatTime, pkDate } from '@/lib/format';
+import { isPlayer } from '@/lib/roles';
+import { sportImage } from '@/lib/sportImages';
+import { useTheme } from '@/theme/ThemeProvider';
+import { radius } from '@/theme/tokens';
+
+function Availability({ facility }: { facility: FacilityDetail }) {
+  const { colors } = useTheme();
+  const days = Array.from({ length: Math.min(14, Math.max(1, facility.rules.advanceBookingDays + 1)) }, (_, i) => pkDate(i));
+  const [date, setDate] = useState(days[0]!);
+  const { data, error, refetch } = useAvailability(facility.id, date);
+  const open = data?.filter((c) => c.slots.length > 0);
+  return (
+    <View style={{ gap: 12 }}>
+      <Text variant="heading">Free times</Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ marginHorizontal: -18, paddingHorizontal: 18 }}>
+        {days.map((d) => {
+          const selected = d === date;
+          const { weekday, day } = dayParts(d);
+          return (
+            <Pressable
+              key={d}
+              accessibilityRole="button"
+              accessibilityLabel={formatDay(d)}
+              accessibilityState={{ selected }}
+              onPress={() => setDate(d)}
+              style={{ width: 56, paddingVertical: 9, alignItems: 'center', borderRadius: radius.xl, borderWidth: 1, borderColor: selected ? colors.brand : colors.border, backgroundColor: selected ? colors.brand : colors.surface }}
+            >
+              <Text variant="small" maxFontSizeMultiplier={1.2} color={selected ? 'onBrand' : 'textFaint'}>
+                {weekday}
+              </Text>
+              <Text variant="heading" accessibilityRole="text" maxFontSizeMultiplier={1.2} color={selected ? 'onBrand' : 'text'}>
+                {day}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      {open ? (
+        open.length ? (
+          open.map(({ courtId, slots }) => {
+            const court = facility.courts.find((c) => c.id === courtId);
+            return (
+              <Card key={courtId} style={{ gap: 10 }}>
+                <View>
+                  <Text variant="strong">{court?.name ?? 'Court'}</Text>
+                  <Text variant="small" color="textFaint">
+                    {[court?.sport.name, court?.surface, court && (court.isIndoor ? 'Indoor' : 'Outdoor')].filter(Boolean).join(' · ')}
+                  </Text>
+                </View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {slots.map((s) => (
+                    <View key={s.id} accessible accessibilityLabel={`${formatTime(s.startTime)} to ${formatTime(s.endTime)}, ${formatPKR(s.price)}`} style={{ borderRadius: radius.lg, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 7 }}>
+                      <Text variant="smallStrong">{formatTime(s.startTime)}</Text>
+                      <Text variant="small" color="textFaint">
+                        {formatPKR(s.price)}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </Card>
+            );
+          })
+        ) : (
+          <Card>
+            <Text color="textMuted">Nothing free {formatDay(date).toLowerCase() === 'today' ? 'for the rest of today' : 'on this day'}. Try another one.</Text>
+          </Card>
+        )
+      ) : error ? (
+        <ErrorState error={error} onRetry={() => void refetch()} />
+      ) : (
+        <Skeleton height={110} />
+      )}
+    </View>
+  );
+}
+
+export default function FacilityScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { role } = useUser();
+  const { data: f, error, refetch } = useFacility(id);
+
+  if (!f) {
+    return (
+      <Screen>
+        {error ? <ErrorState error={error} onRetry={() => void refetch()} /> : <LoadingCards />}
+      </Screen>
+    );
+  }
+  const directions = f.latitude !== undefined && f.longitude !== undefined ? `https://www.google.com/maps/search/?api=1&query=${f.latitude},${f.longitude}` : null;
+  return (
+    <Screen onRefresh={refetch}>
+      <Stack.Screen options={{ title: f.name }} />
+      <Image source={sportImage(f.sports[0]?.name)} style={{ height: 190, borderRadius: radius['2xl'] }} contentFit="cover" />
+      <View style={{ gap: 9 }}>
+        <View style={{ flexDirection: 'row', gap: 10, alignItems: 'flex-start' }}>
+          <Text variant="title" style={{ flex: 1 }}>
+            {f.name}
+          </Text>
+          <Rating rating={f.rating} count={f.reviewsCount} />
+        </View>
+        <Meta icon={MapPin}>{f.address}</Meta>
+        <Meta icon={Clock}>{f.openingHours}</Meta>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 7, marginTop: 3 }}>
+          {f.sports.map((s) => (
+            <Badge key={s.id} label={s.name} tone="brand" />
+          ))}
+          {f.amenities?.map((a) => (
+            <Badge key={a} label={a.replace(/_/g, ' ')} />
+          ))}
+        </View>
+        {f.description && <Text color="textMuted">{f.description}</Text>}
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        {directions && <Button label="Directions" icon={MapPin} variant="secondary" size="md" onPress={() => void Linking.openURL(directions).catch(() => undefined)} />}
+        {!!f.phone && <Button label="Call" icon={Phone} variant="secondary" size="md" onPress={() => void Linking.openURL(`tel:${f.phone.replace(/[^\d+]/g, '')}`).catch(() => undefined)} />}
+      </View>
+      <Availability facility={f} />
+      {isPlayer(role) && <Button label="Book on the website" onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/discover/${f.id}`).catch(() => undefined)} />}
+      {f.reviews.length > 0 && (
+        <View style={{ gap: 10 }}>
+          <Text variant="heading">Reviews</Text>
+          {f.reviews.slice(0, 5).map((r) => (
+            <Card key={r.id} style={{ gap: 4 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Text variant="strong">{r.playerName}</Text>
+                <Text variant="smallStrong" color="brand" accessibilityLabel={`${r.rating} out of 5`}>
+                  ★ {r.rating}
+                </Text>
+              </View>
+              {!!r.comment && <Text color="textMuted">{r.comment}</Text>}
+            </Card>
+          ))}
+        </View>
+      )}
+    </Screen>
+  );
+}
