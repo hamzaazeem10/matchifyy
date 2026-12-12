@@ -79,7 +79,7 @@ function Availability({ facility }: { facility: FacilityDetail }) {
           })
         ) : (
           <Card>
-            <Text color="textMuted">Nothing free {formatDay(date).toLowerCase() === 'today' ? 'for the rest of today' : 'on this day'}. Try another one.</Text>
+            <Text color="textMuted">Nothing free {formatDay(date).toLowerCase() === 'today' ? 'for the rest of today' : 'on this day'}. Try another day.</Text>
           </Card>
         )
       ) : error ? (
