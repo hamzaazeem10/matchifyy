@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 import { config } from '../config.js';
 
@@ -40,6 +40,15 @@ export function verifyAccessToken(token: string): AccessClaims | null {
 /** Opaque random token (refresh tokens, reset links). Only its hash is stored. */
 export function randomToken(): string {
   return randomBytes(32).toString('base64url');
+}
+
+/**
+ * The mobile app's next refresh token, derived from the one it replaces. A phone often loses the answer to a refresh;
+ * deriving (instead of drawing at random) lets the server give the same answer again without ever storing a token.
+ * Keyed with the server secret, so an old token alone says nothing about the next one.
+ */
+export function nextMobileToken(current: string): string {
+  return createHmac('sha256', config.JWT_SECRET).update(`mobile-refresh:${current}`).digest('base64url');
 }
 
 export function sha256(value: string): string {

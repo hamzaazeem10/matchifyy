@@ -136,3 +136,5 @@ export const config = {
   refreshCookieName: 'mf_refresh',
   refreshCookiePath: '/api/auth',
 };
+  /** The Android app retries a refresh whose answer got lost (tunnel, lift, app in the background), so it gets longer. */
+  mobileRefreshReuseGraceMs: 10 * 60 * 1000,
