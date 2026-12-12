@@ -1,7 +1,7 @@
 import { CircleCheck, Info, TriangleAlert } from 'lucide-react-native';
 import { createContext, use, useCallback, useEffect, useRef, useState, type PropsWithChildren } from 'react';
 import { AccessibilityInfo, Pressable } from 'react-native';
-import Animated, { FadeInUp, FadeOutUp, ReduceMotion } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeOutDown, ReduceMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius } from '@/theme/tokens';
@@ -42,9 +42,10 @@ export function ToastProvider({ children }: PropsWithChildren) {
       {toast && (
         <Animated.View
           key={toast.id}
-          entering={FadeInUp.duration(200).reduceMotion(ReduceMotion.System)}
-          exiting={FadeOutUp.duration(150).reduceMotion(ReduceMotion.System)}
-          style={{ position: 'absolute', top: insets.top + 10, left: 16, right: 16 }}
+          entering={FadeInDown.duration(200).reduceMotion(ReduceMotion.System)}
+          exiting={FadeOutDown.duration(150).reduceMotion(ReduceMotion.System)}
+          // Above the tab bar, and clear of the back button at the top.
+          style={{ position: 'absolute', bottom: insets.bottom + 76, left: 16, right: 16 }}
         >
           <Pressable
             accessibilityRole="alert"

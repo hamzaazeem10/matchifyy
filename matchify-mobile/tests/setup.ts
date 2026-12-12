@@ -43,5 +43,5 @@ jest.mock('expo-notifications', () => ({
 jest.mock('react-native-reanimated', () => {
   const { View } = jest.requireActual('react-native');
   const still: object = new Proxy({}, { get: () => () => still });
-  return { __esModule: true, default: { View }, FadeInUp: still, FadeOutUp: still, ReduceMotion: { System: 'system' } };
+  return { __esModule: true, default: { View }, FadeInDown: still, FadeOutDown: still, ReduceMotion: { System: 'system' } };
 });
