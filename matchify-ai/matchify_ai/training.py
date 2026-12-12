@@ -225,7 +225,8 @@ class Job:
     def start(self, names: list[str], reason: str, on_done: Callable[[], None]) -> dict:
         if not self.lock.acquire(blocking=False):
             return {**self.state, "accepted": False}
-        self.state = {"status": "running", "models": names, "reason": reason, "started_at": _now()}
+        started = {"status": "running", "models": names, "reason": reason, "started_at": _now()}
+        self.state = started
 
         def run() -> None:
             results, errors = {}, {}
@@ -249,7 +250,8 @@ class Job:
                 self.lock.release()
 
         threading.Thread(target=run, name="retrain", daemon=True).start()
-        return {**self.state, "accepted": True}
+        # Not self.state: a quick run may have finished, and replaced it, by now.
+        return {**started, "accepted": True}
 
 
 def bootstrap() -> list[str]:
