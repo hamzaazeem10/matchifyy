@@ -1,0 +1,68 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { ExpoConfig } from 'expo/config';
+
+/** Permanent once the app is on Google Play, and it must match the Android app registered in Firebase. */
+const PACKAGE = 'com.matchify.app';
+
+const googleServices = process.env.GOOGLE_SERVICES_JSON ?? './google-services.json';
+const hasFirebase = existsSync(resolve(__dirname, googleServices));
+if (!hasFirebase) console.warn('google-services.json not found: building without push notifications (see README).');
+
+// Links in Matchify emails (confirm email, reset password) open in the app when the website is on https.
+const web = /^https:\/\/([^/:]+)/.exec(process.env.EXPO_PUBLIC_WEB_URL ?? '')?.[1];
+
+const config: ExpoConfig = {
+  name: 'Matchify',
+  slug: 'matchify',
+  scheme: 'matchify',
+  version: '1.0.0',
+  platforms: ['android'],
+  orientation: 'portrait',
+  icon: './assets/images/icon.png',
+  userInterfaceStyle: 'automatic',
+  backgroundColor: '#efeee7',
+  android: {
+    package: PACKAGE,
+    versionCode: 1,
+    // Nothing from this app belongs in a cloud backup: sign-in tokens can't be restored, and the rest is on the server.
+    allowBackup: false,
+    adaptiveIcon: {
+      foregroundImage: './assets/images/adaptive-foreground.png',
+      monochromeImage: './assets/images/adaptive-monochrome.png',
+      backgroundColor: '#b4471e',
+    },
+    permissions: ['android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS'],
+    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE'],
+    ...(hasFirebase ? { googleServicesFile: googleServices } : {}),
+    ...(web
+      ? {
+          intentFilters: [
+            {
+              action: 'VIEW',
+              autoVerify: true,
+              data: ['/verify-email', '/reset-password'].map((path) => ({ scheme: 'https', host: web, path })),
+              category: ['BROWSABLE', 'DEFAULT'],
+            },
+          ],
+        }
+      : {}),
+  },
+  plugins: [
+    'expo-router',
+    'expo-font',
+    'expo-image',
+    'expo-web-browser',
+    'expo-status-bar',
+    ['expo-secure-store', { configureAndroidBackup: false }],
+    [
+      'expo-splash-screen',
+      { image: './assets/images/splash.png', imageWidth: 132, backgroundColor: '#efeee7', dark: { image: './assets/images/splash.png', backgroundColor: '#0b0d07' } },
+    ],
+    ['expo-notifications', { icon: './assets/images/notification.png', color: '#b4471e', defaultChannel: 'account' }],
+  ],
+  experiments: { typedRoutes: true },
+  extra: { pushEnabled: hasFirebase },
+};
+
+export default config;
