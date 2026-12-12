@@ -19,3 +19,9 @@ export type ReliabilityTier = 'Excellent' | 'Good' | 'Fair' | 'Low' | 'New';
 /** Coarse tier shown to other people instead of the exact score. Same bands as the reliability module. */
 export const reliabilityTier = (score: number | null): ReliabilityTier =>
   score === null ? 'New' : score >= 85 ? 'Excellent' : score >= 70 ? 'Good' : score >= 50 ? 'Fair' : 'Low';
+/**
+ * The reliability criterion (0-1) uses the tier, not the exact score, so neither the breakdown nor the overall
+ * percentage shown to other people can be turned back into someone's score. New players sit in the middle.
+ */
+export const TIER_VALUE: Record<ReliabilityTier, number> = { Excellent: 0.95, Good: 0.8, Fair: 0.6, Low: 0.3, New: 0.5 };
+export const reliabilityValue = (score: number | null) => TIER_VALUE[reliabilityTier(score)];

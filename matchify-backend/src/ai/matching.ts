@@ -26,7 +26,7 @@ import { liveBooking } from '../bookings/eligibility.js';
  * then. The organizer invites from the list; the top matches also get a "match found" notification.
  */
 
-import { WEIGHTS, MATCH_FOUND_DAILY_PER_USER, MATCH_FOUND_MAX, MATCH_FOUND_MIN_SCORE, reliabilityTier, type ReliabilityTier } from './matchingConfig.js';
+import { reliabilityValue, WEIGHTS, MATCH_FOUND_DAILY_PER_USER, MATCH_FOUND_MAX, MATCH_FOUND_MIN_SCORE, reliabilityTier, type ReliabilityTier } from './matchingConfig.js';
 export { WEIGHTS, MATCH_FOUND_MAX, MATCH_FOUND_MIN_SCORE };
 const TIER: Record<string, number> = { beginner: 0, intermediate: 1, advanced: 2, expert: 3 };
 const MAX_PENDING_PER_SPOT = 2;
@@ -35,9 +35,7 @@ export interface Candidate {
   userId: string;
   name: string;
   skillLevel: string | null;
-  /** 0-100 from recorded attendance; null for a player with no attendance record yet. */
-  reliability: number | null;
-  /** Coarse band of `reliability` (New when there is no record). */
+  /** Coarse reliability band (New when there is no attendance record). The organizer never gets the score itself. */
   reliabilityTier: ReliabilityTier;
   /** Whole km from the venue (0 = under 1 km); null when the player's area isn't known. */
   distanceKm: number | null;
@@ -129,16 +127,18 @@ export async function rankCandidates(matchId: string, limit = 10, db: Queryable 
                            AND s.slot_date = m.slot_date AND s.start_time < m.end_time AND m.start_time < s.end_time)`,
     [matchId],
   );
+  const exact = new Map<string, number>();
   const scored = rows.map((r): Candidate => {
     const d = r.venue_lat !== null && r.venue_lng !== null && r.home_lat !== null && r.home_lng !== null ? km({ lat: r.venue_lat, lng: r.venue_lng }, { lat: r.home_lat, lng: r.home_lng }) : null;
     const marked = r.attended + r.no_shows;
     const reliability = marked > 0 ? Math.round(Number(r.rel_score)) : null;
+    if (reliability !== null) exact.set(r.user_id, reliability);
     const breakdown = {
       location: locationScore(d),
       skill: skillScore(r.match_skill, r.skill),
       availability: r.habit ? 1 : 0.5,
-      // No attendance record yet: the middle of the scale, not the default score a new account starts with.
-      reliability: reliability === null ? 0.5 : Math.max(0, Math.min(1, reliability / 100)),
+      // By tier (matchingConfig.ts); no attendance record yet sits in the middle, not at a new account's 80.
+      reliability: reliabilityValue(reliability),
     };
     const score =
       WEIGHTS.location * breakdown.location + WEIGHTS.skill * breakdown.skill + WEIGHTS.availability * breakdown.availability + WEIGHTS.reliability * breakdown.reliability;
@@ -152,16 +152,17 @@ export async function rankCandidates(matchId: string, limit = 10, db: Queryable 
     if (near === null) notes.push('Area not known, so distance can’t be worked out');
     reasons.push('Free at this time: no other booking or match');
     if (r.habit) reasons.push('Usually plays on this day and time');
-    if (reliability !== null && reliability >= 85) reasons.push(`Reliable: turned up ${r.attended} of ${marked} times`);
+    if (reliability !== null && reliability >= 85) reasons.push('Reliable: rarely misses a game');
     if (reliability === null) notes.push('New player: no attendance record yet');
     if (r.played_together > 0) reasons.push(`Has played with you or your players ${r.played_together === 1 ? 'once' : `${r.played_together} times`}`);
     return {
-      userId: r.user_id, name: r.name, skillLevel: r.skill, reliability, reliabilityTier: reliabilityTier(reliability), distanceKm: near,
+      userId: r.user_id, name: r.name, skillLevel: r.skill, reliabilityTier: reliabilityTier(reliability), distanceKm: near,
       score: Math.round(score * 1000) / 1000, compatibility: Math.round(score * 100), breakdown, reasons, notes, playedTogether: r.played_together,
     };
   });
+  // The exact score only breaks ties here; it is not part of what the organizer receives.
   return scored
-    .sort((a, b) => b.score - a.score || b.playedTogether - a.playedTogether || (b.reliability ?? -1) - (a.reliability ?? -1) || a.name.localeCompare(b.name) || Number(a.userId) - Number(b.userId))
+    .sort((a, b) => b.score - a.score || b.playedTogether - a.playedTogether || (exact.get(b.userId) ?? -1) - (exact.get(a.userId) ?? -1) || a.name.localeCompare(b.name) || Number(a.userId) - Number(b.userId))
     .slice(0, limit);
 }
 

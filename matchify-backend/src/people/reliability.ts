@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { requireAuth } from '../auth/middleware.js';
+import { authOf, requireAuth } from '../auth/middleware.js';
 import { pool, type Queryable } from '../db.js';
 import { badRequest } from '../errors.js';
 
@@ -64,11 +64,25 @@ export async function refreshReliability(userId: string, db: Queryable = pool): 
 export const playersRouter = Router();
 playersRouter.use(requireAuth);
 
-/** GET /players/reliability?ids=1,2,3 — shown on profiles and as a warning on owners' booking lists. */
+/** What owners, hosts and other players see about someone else: a coarse tier, never the score or its inputs. */
+export interface ReliabilityTierView {
+  reliabilityTier: Tier;
+  isNew: boolean;
+  /** Below LOW_RELIABILITY: this player must pay up front (a booking rule, not the score). */
+  paysUpFront: boolean;
+}
+export const tierView = (r: Reliability): ReliabilityTierView => ({ reliabilityTier: r.tier, isNew: r.isNew, paysUpFront: r.score < LOW_RELIABILITY });
+
+/**
+ * GET /players/reliability?ids=1,2,3 — the warning on owners' booking lists. The full breakdown (score, attended,
+ * no-shows) only for the player themself and for admins; everyone else gets the tier view.
+ */
 playersRouter.get('/reliability', async (req, res) => {
   const { ids } = z.object({ ids: z.string().max(2000) }).parse(req.query);
   // Ids that can't be players (not numbers) are simply left out of the answer.
   const list = [...new Set(ids.split(',').map((s) => s.trim()).filter((id) => /^\d{1,18}$/.test(id)))];
   if (list.length > 200) throw badRequest('Ask for at most 200 players at once.');
-  res.json(await reliabilityOf(list));
+  const all = await reliabilityOf(list);
+  const { userId, role } = authOf(req);
+  res.json(Object.fromEntries(Object.entries(all).map(([id, r]) => [id, id === userId || role === 'admin' ? r : tierView(r)])));
 });

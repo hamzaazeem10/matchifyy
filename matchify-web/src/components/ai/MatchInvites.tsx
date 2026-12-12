@@ -72,7 +72,7 @@ export function SuggestedPlayersPanel({ match, onChanged }: { match: MatchDetail
                     <dl className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-text-muted">
                       <div className="flex gap-1"><dt>Skill</dt><dd className="text-text">{p.skillLevel ?? 'not set'}</dd></div>
                       <div className="flex gap-1"><dt>Distance</dt><dd className="text-text">{p.distanceKm === null ? 'unknown' : p.distanceKm === 0 ? 'under 1 km' : `about ${p.distanceKm} km`}</dd></div>
-                      <div className="flex gap-1"><dt>Reliability</dt><dd className="text-text">{p.reliability === null || p.reliabilityTier === 'New' ? 'new player' : (p.reliabilityTier ?? `${p.reliability}%`)}</dd></div>
+                      <div className="flex gap-1"><dt>Reliability</dt><dd className="text-text">{p.reliabilityTier === 'New' ? 'new player' : p.reliabilityTier}</dd></div>
                     </dl>
                     {p.reasons.length > 0 && (
                       <ul className="mt-1 text-xs text-text-muted">

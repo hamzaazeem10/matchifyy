@@ -212,10 +212,8 @@ export interface SuggestedPlayer {
   userId: string;
   name: string;
   skillLevel: string | null;
-  /** 0-100 from recorded attendance; null when the player has no attendance record yet. */
-  reliability: number | null;
-  /** Coarse band of the score, shown instead of the exact number (6.5). */
-  reliabilityTier?: 'Excellent' | 'Good' | 'Fair' | 'Low' | 'New';
+  /** Coarse reliability band; organizers never receive the score itself (New = no attendance record yet). */
+  reliabilityTier: 'Excellent' | 'Good' | 'Fair' | 'Low' | 'New';
   /** Whole km from the venue (0 = under 1 km); null when unknown. */
   distanceKm: number | null;
   score: number;

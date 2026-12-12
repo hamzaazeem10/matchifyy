@@ -13,7 +13,7 @@ import { MATCH_SELECT, toSummary, type MatchRow } from '../matches/view.js';
 import { liveBooking } from '../bookings/eligibility.js';
 import { locationScore, skillScore } from './matching.js';
 import { km } from './suggestions.js';
-import { MAX_SUGGEST_RADIUS_KM, OPEN_MATCH_HORIZON_DAYS, WEIGHTS, reliabilityTier, type ReliabilityTier } from './matchingConfig.js';
+import { MAX_SUGGEST_RADIUS_KM, OPEN_MATCH_HORIZON_DAYS, WEIGHTS, reliabilityTier, reliabilityValue, type ReliabilityTier } from './matchingConfig.js';
 
 /**
  * Upcoming, approved, not cancelled, not full matches starting within the horizon, soonest first. Read-only, so it is
@@ -52,7 +52,7 @@ export function scoreMatchForPlayer(i: ScoreInput): MatchScore {
     location: locationScore(i.distanceKm),
     skill: skillScore(i.matchSkill, i.playerSkill),
     availability: i.habit ? 1 : 0.5,
-    reliability: i.organizerReliability === null ? 0.5 : Math.max(0, Math.min(1, i.organizerReliability / 100)),
+    reliability: reliabilityValue(i.organizerReliability), // by tier, so the organizer's score can't be read back
   };
   const score =
     WEIGHTS.location * breakdown.location + WEIGHTS.skill * breakdown.skill + WEIGHTS.availability * breakdown.availability + WEIGHTS.reliability * breakdown.reliability;

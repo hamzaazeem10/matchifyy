@@ -35,9 +35,10 @@ interface Player {
   userId: string;
   name: string;
   skillLevel: string | null;
-  reliability: number | null;
+  reliabilityTier: 'Excellent' | 'Good' | 'Fair' | 'Low' | 'New';
   distanceKm: number | null;
   compatibility: number;
+  breakdown: { location: number; skill: number; availability: number; reliability: number };
   reasons: string[];
   notes: string[];
   playedTogether: number;
@@ -177,16 +178,16 @@ describe('suggested players', () => {
     expect(rank('near')).toBeLessThan(rank('far'));
     expect(rank('near')).toBeLessThan(rank('expert'));
     expect(rank('near')).toBeLessThan(rank('flaky'));
-    expect(find(s, 'near')).toMatchObject({ distanceKm: 0, reliability: expect.any(Number), skillLevel: 'Intermediate' });
-    expect(find(s, 'near')!.reasons).toEqual(expect.arrayContaining(['Plays at Intermediate level, as this match asks', 'Under 1 km from the venue', 'Reliable: turned up 4 of 4 times']));
+    expect(find(s, 'near')).toMatchObject({ distanceKm: 0, reliabilityTier: expect.stringMatching(/^(Excellent|Good|Fair|Low)$/), skillLevel: 'Intermediate' });
+    expect(find(s, 'near')!.reasons).toEqual(expect.arrayContaining(['Plays at Intermediate level, as this match asks', 'Under 1 km from the venue', 'Reliable: rarely misses a game']));
     expect(find(s, 'far')!.distanceKm).toBe(14); // rounded to whole km for privacy
-    expect(find(s, 'flaky')!.reliability).toBeLessThan(find(s, 'near')!.reliability!);
+    expect(find(s, 'flaky')!.breakdown.reliability).toBeLessThan(find(s, 'near')!.breakdown.reliability);
     expect(find(s, 'flaky')!.reasons.some((r) => r.startsWith('Reliable'))).toBe(false);
   });
 
   it('new players and missing data get flagged, never filled in', async () => {
     const s = await suggestions(matchId);
-    expect(find(s, 'fresh')).toMatchObject({ reliability: null, notes: ['New player: no attendance record yet'] });
+    expect(find(s, 'fresh')).toMatchObject({ reliabilityTier: 'New', notes: ['New player: no attendance record yet'] });
     expect(find(s, 'noskill')).toMatchObject({ skillLevel: null });
     expect(find(s, 'noskill')!.notes).toContain('Skill level not set');
     expect(find(s, 'nowhere')).toMatchObject({ distanceKm: null });
@@ -198,8 +199,10 @@ describe('suggested players', () => {
 
   it('shows only what an organizer needs: no contact details', async () => {
     const s = await suggestions(matchId);
-    for (const x of s.players) expect(Object.keys(x).sort()).toEqual(['breakdown', 'compatibility', 'distanceKm', 'name', 'notes', 'playedTogether', 'reasons', 'reliability', 'reliabilityTier', 'score', 'skillLevel', 'userId'].sort());
+    for (const x of s.players) expect(Object.keys(x).sort()).toEqual(['breakdown', 'compatibility', 'distanceKm', 'name', 'notes', 'playedTogether', 'reasons', 'reliabilityTier', 'score', 'skillLevel', 'userId'].sort());
     expect(JSON.stringify(s)).not.toMatch(/@|phone|latitude|longitude/);
+    // No numeric reliability for the organizer: the reliability criterion is a fixed value per tier.
+    for (const x of s.players) expect([0.95, 0.8, 0.6, 0.3, 0.5]).toContain(x.breakdown.reliability);
   });
 
   it('reports how far the team is from complete', async () => {
