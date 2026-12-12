@@ -8,6 +8,9 @@ import { listSports } from '../sports.js';
 import { managesGround, parseId } from '../venues/access.js';
 import { cancelBooking, describe, lockBooking, notify, notifyFacility, pkr, time12 } from './actions.js';
 import { WITHIN_WINDOW_SQL } from './eligibility.js';
+import { rateLimit } from 'express-rate-limit';
+import { config } from '../config.js';
+import { limiterStore } from '../rateLimitStore.js';
 import { ownerSettings } from './settings.js';
 import { LOW_RELIABILITY, refreshReliability, reliabilityOf } from '../people/reliability.js';
 import {
@@ -47,17 +50,40 @@ async function visibleBooking(req: Request, id: string, db: Queryable = pool): P
 }
 
 // ------------------------------------------------------------------ create (players)
-const createBody = z.object({
-  slot_id: z.union([z.string(), z.number()]).transform(String),
-  payment_method: z.enum(['wallet', 'bank_transfer', 'cash', 'card'], { error: 'Choose how you’d like to pay.' }),
-  idempotency_key: z.string().uuid('Please refresh the page and try again.'),
+const createBody = z
+  .object({
+    slot_id: z.union([z.string(), z.number()]).transform(String),
+    payment_method: z.enum(['wallet', 'bank_transfer', 'cash', 'card'], { error: 'Choose how you’d like to pay.' }),
+    idempotency_key: z.string().uuid('Please refresh the page and try again.'),
+  })
+  .strict();
+
+/** The body's idempotency_key, or the standard Idempotency-Key header when the body has none. */
+function withIdempotencyKey(req: Request): unknown {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  const header = req.get('idempotency-key');
+  return body.idempotency_key === undefined && header ? { ...body, idempotency_key: header } : body;
+}
+
+/** Per player: at most 20 booking attempts in 10 minutes (retries of the same booking are cheap replays). */
+const bookingLimiter = rateLimit({
+  store: limiterStore('booking'),
+  windowMs: 10 * 60 * 1000,
+  limit: 20,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  skip: () => !config.RATE_LIMIT,
+  keyGenerator: (req) => `user:${req.auth?.userId ?? 'anonymous'}`,
+  handler: (_req, res) => {
+    res.status(429).json({ message: 'Too many booking attempts. Please wait a few minutes and try again.' });
+  },
 });
 
 const SLOT_TAKEN = 'Sorry, that slot was just booked by someone else. Please choose another time.';
 
-bookingsRouter.post('/', requireRole('player', 'team_captain'), requireVerifiedEmail, async (req, res) => {
+bookingsRouter.post('/', requireRole('player', 'team_captain'), requireVerifiedEmail, bookingLimiter, async (req, res) => {
   const auth = authOf(req);
-  const body = createBody.parse(req.body);
+  const body = createBody.parse(withIdempotencyKey(req));
   const slotId = parseId(body.slot_id, 'Slot');
   if (body.payment_method === 'card') {
     throw new HttpError(422, 'Card payments aren’t available yet. Top up your wallet, or pay by bank transfer or at the venue.');
@@ -193,12 +219,31 @@ bookingsRouter.post('/', requireRole('player', 'team_captain'), requireVerifiedE
 });
 
 // ------------------------------------------------------------------ player's own
+/** Optional filters for a player's history; the response stays an array (newest first), with X-Total-Count. */
+const mineQuery = z
+  .object({
+    status: z.enum(['pending', 'confirmed', 'completed', 'cancelled', 'all']).optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD.').optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD.').optional(),
+    limit: z.coerce.number().int().min(1).max(500, 'limit can be at most 500.').optional().default(500),
+    offset: z.coerce.number().int().min(0).optional().default(0),
+  })
+  .strict()
+  .refine((q) => !q.from || !q.to || q.from <= q.to, { path: ['to'], message: '“to” must be on or after “from”.' });
+const MINE_STATUS: Record<string, string[]> = { pending: ['Pending'], confirmed: ['Confirmed'], completed: ['Completed'], cancelled: ['Cancelled', 'Rejected'] };
+
 bookingsRouter.get('/mine', async (req, res) => {
+  const q = mineQuery.parse(req.query);
   await settleDueBookings();
-  const { rows } = await pool.query<BookingRow>(
-    `SELECT ${BOOKING_COLUMNS} ${BOOKING_FROM} WHERE b.user_id = $1 ORDER BY s.slot_date DESC, s.start_time DESC`,
-    [authOf(req).userId],
+  const statuses = q.status && q.status !== 'all' ? MINE_STATUS[q.status]! : null;
+  const { rows } = await pool.query<BookingRow & { total: number }>(
+    `SELECT ${BOOKING_COLUMNS}, count(*) OVER ()::int AS total ${BOOKING_FROM}
+      WHERE b.user_id = $1 AND ($2::text[] IS NULL OR b.booking_status = ANY($2::text[]))
+        AND ($3::date IS NULL OR s.slot_date >= $3::date) AND ($4::date IS NULL OR s.slot_date <= $4::date)
+      ORDER BY s.slot_date DESC, s.start_time DESC, b.booking_id DESC LIMIT $5 OFFSET $6`,
+    [authOf(req).userId, statuses, q.from ?? null, q.to ?? null, q.limit, q.offset],
   );
+  res.setHeader('X-Total-Count', String(rows[0]?.total ?? 0));
   res.json(rows.map(toBooking));
 });
 

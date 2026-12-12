@@ -19,6 +19,7 @@ import { matchService } from '@/services/matchService';
 import { formatDateLabel, formatPKR, formatTimeRange } from '@/utils/formatters';
 import { hasTimePassed } from '@/utils/slotTime';
 import type { BookingWithDetails } from '@/types';
+import { downloadBookingIcs } from '@/utils/calendar';
 
 type TabKey = 'upcoming' | 'past' | 'cancelled';
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; bookings: BookingWithDetails[] };
@@ -174,6 +175,9 @@ export function MyBookings() {
                                 Create match
                               </Button>
                             )}
+                            <Button variant="secondary" size="sm" onClick={() => downloadBookingIcs(b)}>
+                              Add to calendar
+                            </Button>
                             <Button variant="secondary" size="sm" disabled={cancelling === b.id} onClick={() => setCancelTarget(b)}>
                               Cancel booking
                             </Button>

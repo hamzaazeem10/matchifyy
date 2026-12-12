@@ -298,7 +298,7 @@ describe('slots', () => {
     const send = (body: Record<string, unknown>) =>
       request(app).post('/api/slots/bulk').set(as(owner)).send({ court_id: court.id, start_time: '08:00', end_time: '22:00', duration_minutes: 60, price: 1000, ...body });
     expect((await send({ start_date: await day(1), end_date: await day(70) })).body.message).toBe('Choose a range of 62 days or fewer.');
-    expect((await send({ start_date: await day(1), end_date: await day(60), duration_minutes: 15 })).body.message).toMatch(/more than 500 slots/);
+    expect((await send({ start_date: await day(1), end_date: await day(60), duration_minutes: 30 })).body.message).toMatch(/more than 500 slots/);
     expect((await send({ start_date: await day(1), end_date: await day(1), duration_minutes: 10 })).status).toBe(400);
   });
 

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireAuth, requireRole } from '../auth/middleware.js';
 import { pool, withTransaction, type Queryable } from '../db.js';
 import { badRequest, conflict, notFound } from '../errors.js';
+import { config } from '../config.js';
 import { assertOwnsCourt, hhmm, ownerScope, parseId } from './access.js';
 
 export const slotsRouter = Router();
@@ -64,8 +65,16 @@ const timeField = (label: string) =>
 const priceField = z.union([z.string(), z.number()]).transform(Number).refine((v) => Number.isFinite(v) && v > 0, 'Price must be greater than zero.')
   .refine((v) => v <= 1_000_000, 'Price is too high.');
 
+const allowedLengths = () => config.slotDurations.join(', ');
+/** Slot length in minutes; an end of 23:59 means midnight (times can't be written as 24:00). */
+const lengthOf = (start: string, end: string) => (end === '23:59' ? 24 * 60 : minutes(end)) - minutes(start);
+const isAllowedLength = (mins: number) => config.slotDurations.includes(mins);
+/** The court id is read separately (courtIdFrom); listed here so unknown fields can be refused. */
+const courtIdField = z.union([z.string(), z.number()]).optional();
+
 const windowBody = z
   .object({
+    court_id: courtIdField,
     date: dateField,
     start_time: timeField('Start time'),
     end_time: timeField('End time'),
@@ -73,7 +82,12 @@ const windowBody = z
     /** Let the facility's peak / off-peak rules adjust the price (default yes). */
     apply_pricing: z.boolean().optional(),
   })
-  .refine((v) => minutes(v.end_time) > minutes(v.start_time), { message: 'End time must be after the start time.', path: ['end_time'] });
+  .strict()
+  .refine((v) => minutes(v.end_time) > minutes(v.start_time), { message: 'End time must be after the start time.', path: ['end_time'] })
+  .refine((v) => minutes(v.end_time) <= minutes(v.start_time) || isAllowedLength(lengthOf(v.start_time, v.end_time)), {
+    message: `A slot must last one of: ${allowedLengths()} minutes.`,
+    path: ['end_time'],
+  });
 
 function courtIdFrom(body: unknown): string {
   const raw = (body as { court_id?: unknown } | undefined)?.court_id;
@@ -222,15 +236,20 @@ slotsRouter.delete('/:id', requireRole('ground_owner'), async (req, res) => {
 
 const bulkBody = z
   .object({
+    court_id: courtIdField,
     start_date: dateField,
     end_date: dateField,
     start_time: timeField('Start time'),
     end_time: timeField('End time'),
     duration_minutes: z.union([z.string(), z.number()]).transform(Number)
-      .refine((v) => Number.isInteger(v) && v >= 15 && v <= 480, 'Slot length must be between 15 and 480 minutes.'),
+      .refine((v) => Number.isInteger(v) && isAllowedLength(v), { message: `Slot length must be one of: ${allowedLengths()} minutes.` }),
     price: priceField,
     apply_pricing: z.boolean().optional(),
+    /** skip_overlaps (default): windows that clash with existing slots are skipped and counted.
+     *  all_or_nothing: any clash cancels the whole request (409) and nothing is created. */
+    mode: z.enum(['skip_overlaps', 'all_or_nothing']).optional().default('skip_overlaps'),
   })
+  .strict()
   .refine((v) => v.end_date >= v.start_date, { message: 'End date must be on or after the start date.', path: ['end_date'] })
   .refine((v) => minutes(v.end_time) > minutes(v.start_time), { message: 'End time must be after the start time.', path: ['end_time'] });
 
@@ -271,7 +290,7 @@ slotsRouter.post('/bulk', requireRole('ground_owner'), async (req, res) => {
             ) AS w
             WHERE d::date + w.start_t > app_now()
          ) x
-       ON CONFLICT DO NOTHING`,
+       ${body.mode === 'all_or_nothing' ? '' : 'ON CONFLICT DO NOTHING'}`,
       [courtId, body.start_date, body.end_date, body.start_time, body.duration_minutes, body.price, perDay, body.apply_pricing ?? true],
     );
     const created = rowCount ?? 0;

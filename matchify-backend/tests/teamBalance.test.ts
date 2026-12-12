@@ -125,7 +125,7 @@ describe('API', () => {
 
   async function newMatch(levels: (string | null)[]) {
     const day = (await pool.query<{ d: string }>(`SELECT to_char(app_now()::date + 4, 'YYYY-MM-DD') AS d`)).rows[0]!.d;
-    const s = await request(app).post('/api/slots').set(as(owner)).send({ court_id: courtId, date: day, start_time: `${String(hour).padStart(2, '0')}:00`, end_time: `${String(hour).padStart(2, '0')}:50`, price: 2000 });
+    const s = await request(app).post('/api/slots').set(as(owner)).send({ court_id: courtId, date: day, start_time: `${String(hour).padStart(2, '0')}:00`, end_time: `${String(hour).padStart(2, '0')}:45`, price: 2000 });
     hour++;
     const b = await request(app).post('/api/bookings').set(as(organizer)).send({ slot_id: s.body.id, payment_method: 'cash', idempotency_key: randomUUID() });
     const m = await request(app).post('/api/matches').set(as(organizer)).send({ bookingId: b.body.booking.id, title: `Teams ${tag} ${hour}`, skillLevel: 'Intermediate', maxPlayers: 12, description: '' });

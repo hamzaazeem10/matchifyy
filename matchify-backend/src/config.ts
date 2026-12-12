@@ -45,6 +45,8 @@ const schema = z.object({
   COOKIE_SAMESITE: z.enum(['lax', 'strict', 'none']).default('lax'),
   /** Where rate-limit counts live. database: shared by every API instance (migration 017). Unset: database in production, memory otherwise. */
   RATE_LIMIT_STORE: z.enum(['memory', 'database']).optional(),
+  /** Slot lengths owners may offer, in minutes (comma separated). */
+  SLOT_DURATIONS: z.string().regex(/^\d+(,\d+)*$/, 'comma-separated minutes').default('30,45,60,90,120,180,240'),
   /** Public venue search: the largest radius (km) and the largest bounding box (degrees per side) a search may cover. */
   GEO_MAX_RADIUS_KM: z.coerce.number().positive().max(500).default(50),
   GEO_MAX_BBOX_DEGREES: z.coerce.number().positive().max(20).default(2),
@@ -119,6 +121,7 @@ export const config = {
   RATE_LIMIT_STORE: env.RATE_LIMIT_STORE ?? (env.NODE_ENV === 'production' ? 'database' : 'memory'),
   /** Nominatim's policy asks for an identifying User-Agent; it never contains secrets. */
   geocoderUserAgent: `Matchify/1.0 (${env.GEOCODER_CONTACT || env.APP_URL})`,
+  slotDurations: env.SLOT_DURATIONS.split(',').map(Number).filter((n) => n >= 15 && n <= 480).sort((a, b) => a - b),
   walletDemoMoney: env.WALLET_DEMO_MONEY ? env.WALLET_DEMO_MONEY === 'on' : env.NODE_ENV !== 'production',
   corsOrigins: [env.APP_URL, ...env.CORS_ORIGINS.split(',')]
     .map((o) => o.trim().replace(/\/$/, ''))

@@ -51,6 +51,41 @@ export function SelectStep({ facility, chosen, initial, onChoose, refreshKey, no
   });
   const key = `${facility.id}|${date}|${refreshKey}|${attempt}`;
 
+  // Live availability: re-checked every 30 s while the page is visible (and right away when it becomes visible again),
+  // without a loading flash. If the slot the player picked has gone, they're told before they reach payment.
+  const [takenNotice, setTakenNotice] = useState<string | null>(null);
+  // Picking another slot clears the warning (adjusted while rendering, not in an effect).
+  if (chosen && takenNotice) setTakenNotice(null);
+  const chosenRef = useRef(chosen);
+  useEffect(() => {
+    chosenRef.current = chosen;
+  });
+  useEffect(() => {
+    let active = true;
+    const refresh = () => {
+      if (document.visibilityState !== 'visible') return;
+      discoveryService
+        .getAvailability(facility.id, date)
+        .then((data) => {
+          if (!active) return;
+          setLoaded((prev) => (prev && prev.key === key ? { key, status: 'ready', data } : prev));
+          const picked = chosenRef.current;
+          if (picked && picked.date === date && !data.some((c) => c.slots.some((s) => s.id === picked.slot.id))) {
+            setTakenNotice('The slot you picked was just taken. Please choose another time.');
+            onChooseRef.current(null);
+          }
+        })
+        .catch(() => undefined); // a failed background refresh keeps what's on screen
+    };
+    const timer = window.setInterval(refresh, 30_000);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [facility.id, date, key]);
+
   const court = facility.courts.find((c) => c.id === courtId);
   const courtsForSport = facility.courts.filter((c) => c.sport.id === sportId);
 
@@ -85,9 +120,9 @@ export function SelectStep({ facility, chosen, initial, onChoose, refreshKey, no
 
   return (
     <div className="flex flex-col gap-6">
-      {notice && (
+      {(notice || takenNotice) && (
         <p role="alert" className="rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-sm text-warning">
-          {notice}
+          {notice || takenNotice}
         </p>
       )}
 
