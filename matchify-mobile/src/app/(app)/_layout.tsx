@@ -39,6 +39,7 @@ export default function AppLayout() {
         <Stack.Screen name="facility/[id]" options={{ title: '' }} />
         <Stack.Screen name="match/[id]" options={{ title: 'Match' }} />
         <Stack.Screen name="booking/[id]" options={{ title: 'Booking' }} />
+        <Stack.Screen name="book" options={{ title: 'Book a court' }} />
         <Stack.Screen name="settings/profile" options={{ title: 'Edit profile' }} />
         <Stack.Screen name="settings/password" options={{ title: 'Change password' }} />
         <Stack.Screen name="settings/devices" options={{ title: 'Signed-in devices' }} />

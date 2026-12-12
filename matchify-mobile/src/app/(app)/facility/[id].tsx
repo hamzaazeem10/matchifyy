@@ -1,6 +1,5 @@
 import { Image } from 'expo-image';
-import { Stack, useLocalSearchParams } from 'expo-router';
-import * as WebBrowser from 'expo-web-browser';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Clock, MapPin, Phone } from 'lucide-react-native';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, View } from 'react-native';
@@ -13,14 +12,13 @@ import { Screen } from '@/components/ui/Screen';
 import { ErrorState, LoadingCards, Skeleton } from '@/components/ui/States';
 import { Badge, Card } from '@/components/ui/Surface';
 import { Text } from '@/components/ui/Text';
-import { WEB_URL } from '@/lib/config';
 import { dayParts, formatDay, formatPKR, formatTime, pkDate } from '@/lib/format';
 import { isPlayer } from '@/lib/roles';
 import { sportImage } from '@/lib/sportImages';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius } from '@/theme/tokens';
 
-function Availability({ facility }: { facility: FacilityDetail }) {
+function Availability({ facility, canBook }: { facility: FacilityDetail; canBook: boolean }) {
   const { colors } = useTheme();
   const days = Array.from({ length: Math.min(14, Math.max(1, facility.rules.advanceBookingDays + 1)) }, (_, i) => pkDate(i));
   const [date, setDate] = useState(days[0]!);
@@ -66,12 +64,36 @@ function Availability({ facility }: { facility: FacilityDetail }) {
                 </View>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                   {slots.map((s) => (
-                    <View key={s.id} accessible accessibilityLabel={`${formatTime(s.startTime)} to ${formatTime(s.endTime)}, ${formatPKR(s.price)}`} style={{ borderRadius: radius.lg, backgroundColor: colors.surfaceRaised, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 7 }}>
+                    <Pressable
+                      key={s.id}
+                      disabled={!canBook}
+                      accessibilityRole={canBook ? 'button' : undefined}
+                      accessibilityLabel={`${canBook ? 'Book ' : ''}${formatTime(s.startTime)} to ${formatTime(s.endTime)}, ${formatPKR(s.price)}`}
+                      onPress={() =>
+                        router.push({
+                          pathname: '/book',
+                          params: {
+                            slotId: s.id,
+                            facilityName: facility.name,
+                            courtName: court?.name ?? 'Court',
+                            sportName: court?.sport.name ?? '',
+                            date,
+                            start: s.startTime,
+                            end: s.endTime,
+                            price: String(s.price),
+                            autoConfirm: facility.rules.autoConfirm ? '1' : '0',
+                            prepay: facility.rules.requireAdvancePayment ? '1' : '0',
+                            freeHours: String(facility.rules.freeCancellationHours),
+                          },
+                        })
+                      }
+                      style={({ pressed }) => ({ borderRadius: radius.lg, backgroundColor: pressed ? colors.brand : colors.surfaceRaised, borderWidth: 1, borderColor: canBook ? colors.brand : colors.border, paddingHorizontal: 12, paddingVertical: 7 })}
+                    >
                       <Text variant="smallStrong">{formatTime(s.startTime)}</Text>
                       <Text variant="small" color="textFaint">
                         {formatPKR(s.price)}
                       </Text>
-                    </View>
+                    </Pressable>
                   ))}
                 </View>
               </Card>
@@ -131,8 +153,8 @@ export default function FacilityScreen() {
         {directions && <Button label="Directions" icon={MapPin} variant="secondary" size="md" onPress={() => void Linking.openURL(directions).catch(() => undefined)} />}
         {!!f.phone && <Button label="Call" icon={Phone} variant="secondary" size="md" onPress={() => void Linking.openURL(`tel:${f.phone.replace(/[^\d+]/g, '')}`).catch(() => undefined)} />}
       </View>
-      <Availability facility={f} />
-      {isPlayer(role) && <Button label="Book on the website" onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/discover/${f.id}`).catch(() => undefined)} />}
+      {isPlayer(role) && <Text color="textMuted">Tap a free time to book it.</Text>}
+      <Availability facility={f} canBook={isPlayer(role)} />
       {f.reviews.length > 0 && (
         <View style={{ gap: 10 }}>
           <Text variant="heading">Reviews</Text>
