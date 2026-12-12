@@ -30,6 +30,7 @@ export default defineConfig({
       AI_JOBS: 'off',
       AI_PROVIDER: 'none',
       LLM_FALLBACK_PROVIDER: 'none',
+      FIREBASE_SERVICE_ACCOUNT: '',
       GROQ_API_KEY: '',
       GEMINI_API_KEY: '',
       TEST_PG_ADMIN_URL: adminUrl,

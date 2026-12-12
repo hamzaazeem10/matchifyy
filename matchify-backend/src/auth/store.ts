@@ -135,6 +135,16 @@ export async function checkRotatedToken(tokenHash: string, graceMs: number, db: 
   return 'reused';
 }
 
+/** The live session a refresh token currently belongs to (without swapping the token). */
+export async function findSessionByHash(tokenHash: string, db: Queryable = pool): Promise<SessionRow | null> {
+  const { rows } = await db.query<SessionRow>(
+    `SELECT session_id, user_id, user_agent, ip_address, last_used_at, expires_at
+       FROM user_sessions WHERE refresh_token_hash = $1 AND revoked_at IS NULL AND expires_at > now()`,
+    [tokenHash],
+  );
+  return rows[0] ?? null;
+}
+
 export async function findActiveSession(sessionId: string, userId: string, db: Queryable = pool): Promise<boolean> {
   const { rowCount } = await db.query(
     `SELECT 1 FROM user_sessions

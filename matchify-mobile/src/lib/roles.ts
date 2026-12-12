@@ -1,0 +1,28 @@
+import type { RoleName } from '@/api/types';
+
+export const roleLabels: Record<RoleName, string> = {
+  player: 'Player',
+  team_captain: 'Team Captain',
+  ground_owner: 'Ground Owner',
+  facility_staff: 'Facility Staff',
+  admin: 'Admin',
+};
+
+export const roleDescriptions: Record<RoleName, string> = {
+  player: 'Book courts, join matches, track your games',
+  team_captain: 'Manage your team and organise matches',
+  ground_owner: 'Run your facilities, slots and bookings',
+  facility_staff: 'Front desk: today’s schedule, bookings and check-ins',
+  admin: 'Platform-wide management and reports',
+};
+
+export const isPlayer = (role: RoleName) => role === 'player' || role === 'team_captain';
+export const worksFacility = (role: RoleName) => role === 'ground_owner' || role === 'facility_staff';
+
+/** The bottom tabs each role sees, matching the website's navigation. */
+export type TabName = 'index' | 'discover' | 'matches' | 'bookings' | 'profile';
+export function tabsFor(role: RoleName): TabName[] {
+  if (isPlayer(role)) return ['index', 'discover', 'matches', 'bookings', 'profile'];
+  if (worksFacility(role)) return ['index', 'bookings', 'profile'];
+  return ['index', 'profile'];
+}

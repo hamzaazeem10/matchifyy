@@ -1,0 +1,36 @@
+import { Users } from 'lucide-react-native';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { useMatches } from '@/api/queries';
+import { MatchCard } from '@/components/cards/cards';
+import { PagedList } from '@/components/ui/PagedList';
+import { PageTitle } from '@/components/ui/Screen';
+import { EmptyState } from '@/components/ui/States';
+import { Chip } from '@/components/ui/Surface';
+
+export default function Matches() {
+  const [scope, setScope] = useState<'find' | 'mine'>('find');
+  const query = useMatches(scope);
+  return (
+    <PagedList
+      query={query}
+      renderItem={(m) => <MatchCard match={m} />}
+      header={
+        <View style={{ gap: 14 }}>
+          <PageTitle title="Matches" subtitle="Join a game that needs players" />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            <Chip label="Find a match" selected={scope === 'find'} onPress={() => setScope('find')} />
+            <Chip label="My matches" selected={scope === 'mine'} onPress={() => setScope('mine')} />
+          </View>
+        </View>
+      }
+      empty={
+        scope === 'find' ? (
+          <EmptyState icon={Users} title="No open matches" message="When someone needs players, their match shows up here." />
+        ) : (
+          <EmptyState icon={Users} title="No matches yet" message="Matches you join or organize show up here." action={{ label: 'Find a match', onPress: () => setScope('find') }} />
+        )
+      }
+    />
+  );
+}

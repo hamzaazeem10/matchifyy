@@ -1,0 +1,49 @@
+import { Stack } from 'expo-router';
+import { useEffect } from 'react';
+import { AppState } from 'react-native';
+import { auth } from '@/auth/actions';
+import { useUser } from '@/auth/session';
+import { PushProvider } from '@/push/PushProvider';
+import { useTheme } from '@/theme/ThemeProvider';
+import { font } from '@/theme/tokens';
+
+export const unstable_settings = { anchor: '(tabs)' };
+
+export default function AppLayout() {
+  const { colors } = useTheme();
+  const { email_verified } = useUser();
+
+  // People confirm their email in the browser and come back: notice it without a restart.
+  useEffect(() => {
+    if (email_verified !== false) return;
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void auth.reloadUser().catch(() => undefined);
+    });
+    return () => subscription.remove();
+  }, [email_verified]);
+
+  return (
+    <PushProvider>
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.ink },
+          headerTintColor: colors.text,
+          headerTitleStyle: { fontFamily: font.heading, fontSize: 19 },
+          headerShadowVisible: false,
+          contentStyle: { backgroundColor: colors.ink },
+        }}
+      >
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+        <Stack.Screen name="wallet" options={{ title: 'Wallet' }} />
+        <Stack.Screen name="facility/[id]" options={{ title: '' }} />
+        <Stack.Screen name="match/[id]" options={{ title: 'Match' }} />
+        <Stack.Screen name="booking/[id]" options={{ title: 'Booking' }} />
+        <Stack.Screen name="settings/profile" options={{ title: 'Edit profile' }} />
+        <Stack.Screen name="settings/password" options={{ title: 'Change password' }} />
+        <Stack.Screen name="settings/devices" options={{ title: 'Signed-in devices' }} />
+        <Stack.Screen name="settings/notifications" options={{ title: 'Notification settings' }} />
+      </Stack>
+    </PushProvider>
+  );
+}

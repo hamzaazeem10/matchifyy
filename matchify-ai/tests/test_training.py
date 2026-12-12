@@ -1,4 +1,7 @@
 """Retraining and the promotion gate: a new model only goes live when it does at least as well on the newest real data."""
+import threading
+import time
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -71,19 +74,37 @@ def test_chatbot_learns_from_labelled_real_questions(monkeypatch):
 
 
 def test_retraining_runs_one_at_a_time_in_the_background():
-    done = []
+    done, finish = [], threading.Event()
+
+    def on_done():
+        finish.wait(60)  # still running until the second request has been answered, however fast this machine is
+        done.append(1)
+
     job = training.Job()
-    first = job.start(["recommend"], "test", lambda: done.append(1))
+    first = job.start(["recommend"], "test", on_done)
     second = job.start(["recommend"], "test", lambda: None)
+    finish.set()
     assert first["accepted"] is True and first["status"] == "running"
-    assert second["accepted"] is False
+    assert second["accepted"] is False and second["status"] == "running"
     for _ in range(100):
         if job.state["status"] != "running":
             break
-        import time
         time.sleep(0.05)
     assert job.state["status"] == "finished" and done == [1]
     assert job.state["results"]["recommend"]["promoted"] is True
+
+
+def test_a_retraining_that_ends_at_once_is_still_answered_as_started(monkeypatch):
+    class Immediate:
+        def __init__(self, target, **_):
+            self.start = target
+
+    monkeypatch.setattr(training.threading, "Thread", Immediate)
+    monkeypatch.setitem(training.TRAINERS, "recommend", lambda reason: {"version": "v1", "promoted": True, "decision": "promoted"})
+    job = training.Job()
+    answer = job.start(["recommend"], "test", lambda: None)
+    assert answer["accepted"] is True and answer["status"] == "running"
+    assert job.state["status"] == "finished"
 
 
 def test_synthetic_training_off_waits_for_enough_real_data(monkeypatch):

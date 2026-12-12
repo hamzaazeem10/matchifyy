@@ -1,5 +1,5 @@
 # Checks every push and pull request: the same checks run before each Matchify release.
-# Lives at the root of the repository that holds matchify-backend/, matchify-web/ and matchify-ai/.
+# Lives at the root of the repository that holds matchify-backend/, matchify-web/, matchify-mobile/ and matchify-ai/.
 name: CI
 on:
   push:
@@ -56,6 +56,27 @@ jobs:
         env:
           VITE_LIVE_MODULES: auth,venues,bookings,people,community,reports,pricing,staff,ai
       - run: npm audit --omit=dev --audit-level=high
+
+  mobile:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: matchify-mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: matchify-mobile/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      # The JavaScript of a release build, which refuses an API address without https.
+      - run: npx expo export --platform android
+        env:
+          EXPO_PUBLIC_API_URL: https://api.example.com/api
 
   ai:
     runs-on: ubuntu-latest

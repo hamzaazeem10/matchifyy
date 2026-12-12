@@ -1,0 +1,25 @@
+import type { RoleName } from '@/api/types';
+import { isPlayer, worksFacility } from './roles';
+
+/**
+ * Where a link in a notification leads in the app. Notifications carry the website's paths; pages the app doesn't have
+ * yet open the notification list. Only these exact shapes are followed, whatever a push message contains.
+ */
+export function appPath(webPath: unknown, role: RoleName): string {
+  const path = typeof webPath === 'string' ? webPath.split(/[?#]/)[0]! : '';
+  const id = (prefix: string) => new RegExp(`^/${prefix}/(\\d+)$`).exec(path)?.[1];
+
+  if (path === '/my-bookings' && isPlayer(role)) return '/bookings';
+  if (path === '/bookings' && worksFacility(role)) return '/bookings';
+  const booking = id('bookings');
+  if (booking && worksFacility(role)) return `/booking/${booking}`;
+  const match = id('matches');
+  if (match && isPlayer(role)) return `/match/${match}`;
+  if (path === '/matches' && isPlayer(role)) return '/matches';
+  const facility = id('discover');
+  if (facility) return `/facility/${facility}`;
+  if (path === '/discover' && isPlayer(role)) return '/discover';
+  if (path === '/wallet' && (isPlayer(role) || role === 'ground_owner')) return '/wallet';
+  if (path === '/dashboard') return '/';
+  return '/notifications';
+}

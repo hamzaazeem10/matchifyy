@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authOf, requireAuth } from '../auth/middleware.js';
-import { pool, type Queryable } from '../db.js';
+import { pool, withTransaction, type Queryable } from '../db.js';
 import { HttpError, notFound } from '../errors.js';
 import { parseId } from '../venues/access.js';
 import { addStream, ensureListening } from './live.js';
@@ -31,9 +31,9 @@ export async function preferencesOf(userId: string, db: Queryable = pool): Promi
   return base;
 }
 
-const categoryOf = (type: string): Category => ((CATEGORIES as readonly string[]).includes(type) ? (type as Category) : 'system');
+export const categoryOf = (type: string): Category => ((CATEGORIES as readonly string[]).includes(type) ? (type as Category) : 'system');
 
-interface Row {
+export interface NotificationRow {
   notification_id: string;
   notification_type: string;
   title: string;
@@ -49,7 +49,7 @@ interface Row {
 }
 
 /** Where clicking a notification should go, from what it is about and who received it. */
-function actionPath(r: Row): string | undefined {
+export function actionPath(r: NotificationRow): string | undefined {
   if (r.link) return r.link;
   if (r.related_booking_id) return r.booking_managed ? `/bookings/${r.related_booking_id}` : '/my-bookings';
   if (r.related_wallet_tx_id) return '/wallet';
@@ -60,6 +60,15 @@ function actionPath(r: Row): string | undefined {
   return undefined;
 }
 
+/** The columns of NotificationRow and where they come from; continue with JOIN or WHERE. */
+export const NOTIFICATION_SELECT = `n.notification_id, n.notification_type, n.title, n.message, n.is_read, n.created_at,
+            n.related_booking_id, n.related_match_id, n.related_tournament_id, n.related_wallet_tx_id, n.link, (g.ground_id IS NOT NULL AND manages_ground(g.ground_id, n.user_id)) AS booking_managed
+       FROM notifications n
+       LEFT JOIN bookings b ON b.booking_id = n.related_booking_id
+       LEFT JOIN slots s ON s.slot_id = b.slot_id
+       LEFT JOIN courts c ON c.court_id = s.court_id
+       LEFT JOIN grounds g ON g.ground_id = c.ground_id`;
+
 export const notificationsRouter = Router();
 notificationsRouter.use(requireAuth);
 
@@ -68,14 +77,8 @@ notificationsRouter.get('/', async (req, res) => {
   const userId = authOf(req).userId;
   const prefs = await preferencesOf(userId);
   const hidden = CATEGORIES.filter((c) => !prefs.categories[c].inApp);
-  const { rows } = await pool.query<Row>(
-    `SELECT n.notification_id, n.notification_type, n.title, n.message, n.is_read, n.created_at,
-            n.related_booking_id, n.related_match_id, n.related_tournament_id, n.related_wallet_tx_id, n.link, (g.ground_id IS NOT NULL AND manages_ground(g.ground_id, n.user_id)) AS booking_managed
-       FROM notifications n
-       LEFT JOIN bookings b ON b.booking_id = n.related_booking_id
-       LEFT JOIN slots s ON s.slot_id = b.slot_id
-       LEFT JOIN courts c ON c.court_id = s.court_id
-       LEFT JOIN grounds g ON g.ground_id = c.ground_id
+  const { rows } = await pool.query<NotificationRow>(
+    `SELECT ${NOTIFICATION_SELECT}
       WHERE n.user_id = $1
       ORDER BY n.created_at DESC, n.notification_id DESC
       LIMIT 200`,
@@ -124,6 +127,34 @@ notificationsRouter.patch('/:id/read', async (req, res) => {
   const id = parseId(req.params.id, 'Notification');
   const { rowCount } = await pool.query('UPDATE notifications SET is_read = true WHERE notification_id = $1 AND user_id = $2', [id, authOf(req).userId]);
   if (!rowCount) throw notFound('That notification no longer exists.');
+  res.json({ success: true });
+});
+
+// ------------------------------------------------------------------ push devices (the Android app)
+// FCM tokens are long URL-safe strings with a colon; the exact format is Google's, so only the shape is checked.
+const deviceToken = z.string({ error: 'A device token is required.' }).trim().min(20, 'That device token is not valid.').max(4096).regex(/^[\w:.-]+$/, 'That device token is not valid.');
+
+/** PUT /notifications/devices — this phone gets push notifications for as long as the current session lasts. */
+notificationsRouter.put('/devices', async (req, res) => {
+  const auth = authOf(req);
+  const { token } = z.strictObject({ token: deviceToken }).parse(req.body);
+  await withTransaction(async (db) => {
+    // One phone, one session: a new token replaces the one this session registered before.
+    await db.query('DELETE FROM push_devices WHERE session_id = $1 AND token <> $2', [auth.sessionId, token]);
+    // What is still queued for whoever used this phone before must not reach the person signed in now.
+    await db.query('DELETE FROM push_outbox o USING push_devices d WHERE d.device_id = o.device_id AND d.token = $1 AND d.user_id <> $2', [token, auth.userId]);
+    await db.query(
+      `INSERT INTO push_devices (user_id, session_id, token) VALUES ($1, $2, $3)
+       ON CONFLICT (token) DO UPDATE SET user_id = $1, session_id = $2, updated_at = now()`,
+      [auth.userId, auth.sessionId, token],
+    );
+  });
+  res.json({ success: true });
+});
+
+/** DELETE /notifications/devices/current — no more push to this phone (switched off in the app). */
+notificationsRouter.delete('/devices/current', async (req, res) => {
+  await pool.query('DELETE FROM push_devices WHERE session_id = $1', [authOf(req).sessionId]);
   res.json({ success: true });
 });
 

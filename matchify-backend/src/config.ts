@@ -72,6 +72,12 @@ const schema = z.object({
     .transform((v) => v === 'on'),
   /** Path to the built web app (matchify-web/dist) to serve it from this server too. Empty = API only. */
   WEB_DIST: z.string().default(''),
+  /**
+   * Firebase service account for push notifications to the Android app: the JSON key file's contents, as is or base64
+   * encoded. Empty = no push (notifications still appear inside the apps).
+   */
+  FIREBASE_SERVICE_ACCOUNT: z.string().default(''),
+  FCM_BASE_URL: z.string().url().default('https://fcm.googleapis.com'),
   /** The AI service (matchify-ai). Empty = AI features use their rule-based fallbacks only. */
   AI_SERVICE_URL: z.string().default(''),
   AI_API_KEY: z.string().default(''),
@@ -162,6 +168,8 @@ export const config = {
   emailVerifyTtlHours: 24,
   /** A rotated refresh token presented again within this window is two tabs refreshing at once, not theft. */
   refreshReuseGraceMs: 60 * 1000,
+  /** The Android app retries a refresh whose answer got lost (tunnel, lift, app in the background), so it gets longer. */
+  mobileRefreshReuseGraceMs: 10 * 60 * 1000,
   refreshCookieName: 'mf_refresh',
   refreshCookiePath: '/api/auth',
 };

@@ -14,6 +14,7 @@ import { rolesForRegistration } from './roles.js';
 import {
   checkRotatedToken,
   createSession,
+  findSessionByHash,
   findUserByEmail,
   findUserById,
   fullName,
@@ -25,9 +26,10 @@ import {
   rotateSession,
   splitName,
   toAuthUser,
+  type SessionRow,
   type UserRow,
 } from './store.js';
-import { randomToken, sha256, signAccessToken } from './tokens.js';
+import { nextMobileToken, randomToken, sha256, signAccessToken } from './tokens.js';
 import { log } from '../logger.js';
 import { limiterStore } from '../rateLimitStore.js';
 
@@ -97,7 +99,16 @@ function refreshCookieOptions(maxAgeMs?: number): CookieOptions {
   };
 }
 
-/** Creates a session row and returns the access token; the refresh token goes in an httpOnly cookie. */
+/**
+ * Which Matchify client is calling. The website keeps its refresh token in an httpOnly cookie. The Android app has no
+ * use for cookies: it gets the token in the response body and keeps it in the phone's Keystore-backed storage.
+ * The two never mix. A request saying "mobile" is never answered from the cookie, so a script injected into the
+ * website can't use that header to read the cookie's token.
+ */
+export const CLIENT_HEADER = 'x-matchify-client';
+const isMobile = (req: Request) => req.get(CLIENT_HEADER) === 'mobile';
+
+/** Creates a session row and returns the access token; the refresh token goes in an httpOnly cookie (web) or the body (app). */
 async function startSession(req: Request, res: Response, user: UserRow, remember: boolean, db: Queryable = pool) {
   const refreshToken = randomToken();
   const ttlMs = remember ? config.sessionTtlMs.remember : config.sessionTtlMs.standard;
@@ -105,9 +116,11 @@ async function startSession(req: Request, res: Response, user: UserRow, remember
     { userId: user.user_id, tokenHash: sha256(refreshToken), userAgent: req.get('user-agent'), ip: req.ip, ttlMs },
     db,
   );
+  const body = { token: signAccessToken({ sub: user.user_id, sid: session.session_id }), user: toAuthUser(user) };
+  if (isMobile(req)) return { ...body, refresh_token: refreshToken };
   // Without "remember me" the cookie ends with the browser session; the server-side expiry still applies.
   res.cookie(config.refreshCookieName, refreshToken, refreshCookieOptions(remember ? ttlMs : undefined));
-  return { token: signAccessToken({ sub: user.user_id, sid: session.session_id }), user: toAuthUser(user) };
+  return body;
 }
 
 function clearRefreshCookie(res: Response) {
@@ -324,12 +337,30 @@ authRouter.post('/google', sensitiveLimiter, async (req, res) => {
  * The only endpoints that act on the cookie alone. A custom header can't be added by another site's form or link, and
  * a cross-origin script sending it must first pass the CORS allow-list, so this stops CSRF even with SameSite=None.
  */
-export const CLIENT_HEADER = 'x-matchify-client';
 function requireClientHeader(req: Request): void {
   if (req.get(CLIENT_HEADER) !== 'web') throw forbidden('This request must come from the Matchify app.');
 }
 
+const mobileRefreshBody = z.object({ refresh_token: z.string({ error: SESSION_ENDED }).min(10, SESSION_ENDED).max(200) });
+
+/** The app's refresh: token in, next token out. Asking again with the same token soon after gives the same answer. */
+async function refreshMobile(req: Request, res: Response) {
+  const parsed = mobileRefreshBody.safeParse(req.body);
+  if (!parsed.success) throw unauthorized(SESSION_ENDED);
+  const presented = parsed.data.refresh_token;
+  const next = nextMobileToken(presented);
+  let session: SessionRow | null = await rotateSession(sha256(presented), sha256(next));
+  if (!session && (await checkRotatedToken(sha256(presented), config.mobileRefreshReuseGraceMs)) === 'concurrent') {
+    // The answer to an earlier refresh was lost. Null if the session has moved on since: that copy is an old one.
+    session = await findSessionByHash(sha256(next));
+  }
+  const user = session ? await findUserById(session.user_id) : null;
+  if (!session || !user || !user.is_active) throw unauthorized(SESSION_ENDED);
+  res.json({ token: signAccessToken({ sub: user.user_id, sid: session.session_id }), user: toAuthUser(user), refresh_token: next });
+}
+
 authRouter.post('/refresh', async (req, res) => {
+  if (isMobile(req)) return refreshMobile(req, res);
   requireClientHeader(req);
   const presented: unknown = req.cookies?.[config.refreshCookieName];
   if (typeof presented !== 'string' || !presented) throw unauthorized(SESSION_ENDED);
@@ -355,6 +386,17 @@ authRouter.post('/refresh', async (req, res) => {
 });
 
 authRouter.post('/logout', async (req, res) => {
+  if (isMobile(req)) {
+    const parsed = mobileRefreshBody.safeParse(req.body);
+    if (parsed.success) {
+      const token = parsed.data.refresh_token;
+      await revokeSessionByHash(sha256(token));
+      // The app may hold the token before last if the answer to its final refresh got lost: that session ends too.
+      await revokeSessionByHash(sha256(nextMobileToken(token)));
+    }
+    res.status(204).end();
+    return;
+  }
   requireClientHeader(req);
   const presented: unknown = req.cookies?.[config.refreshCookieName];
   if (typeof presented === 'string' && presented) await revokeSessionByHash(sha256(presented));
@@ -483,6 +525,9 @@ authRouter.post('/change-password', requireAuth, sensitiveLimiter, async (req, r
 // ------------------------------------------------------------------ sessions
 function describeDevice(userAgent: string | null): string {
   if (!userAgent) return 'Unknown device';
+  // The Android app names itself and the phone: "MatchifyApp/1.0.0 (Android 15; Pixel 8)".
+  const phone = /^MatchifyApp\/\S+ \(Android [^;)]*; ([^)]{1,60})\)/.exec(userAgent);
+  if (phone) return `Matchify app on ${phone[1]}`;
   const browser = /Edg\//.test(userAgent)
     ? 'Edge'
     : /OPR\//.test(userAgent)
