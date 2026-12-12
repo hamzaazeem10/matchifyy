@@ -79,8 +79,10 @@ async function revoke(tokens: string[]): Promise<void> {
   for (const token of tokens) {
     try {
       await send('POST', '/auth/logout', { body: { refresh_token: token } });
-    } catch {
-      left.push(token);
+    } catch (error) {
+      // Kept for later, unless the API itself refused it: asking again would not change its answer.
+      const refused = error instanceof ApiError && error.fromApi && error.status < 500 && error.status !== 429;
+      if (!refused) left.push(token);
     }
   }
   await vault.saveRevocations(left).catch(() => undefined);
