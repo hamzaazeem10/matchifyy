@@ -128,6 +128,11 @@ describe('attendance and no-shows', () => {
       const id = await playedBooking(flaky, h);
       await request(app).put(`/api/bookings/${id}/attendance`).set(as(owner)).send({ status: 'absent' });
     }
+    // Since 6.8, 3 no-shows in 30 days also pause booking (403). This test is about the pay-up-front rule, so lift the
+    // pause the way an admin would (a revocation row; the suspension itself is never edited).
+    await pool.query(`INSERT INTO penalty_log (user_id, reason, score_before, score_after, delta, source)
+                      SELECT user_id, 'revoked:' || log_id, score_after, score_after, 0, 'admin:test' FROM penalty_log
+                       WHERE user_id = $1 AND reason LIKE 'suspension:%'`, [flaky.user.id]);
     expect((await reliability(flaky)).score).toBe(36);
     const cash = await book(flaky, slots[12]!);
     expect(cash.status).toBe(422);

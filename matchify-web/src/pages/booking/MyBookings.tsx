@@ -20,6 +20,8 @@ import { formatDateLabel, formatPKR, formatTimeRange } from '@/utils/formatters'
 import { hasTimePassed } from '@/utils/slotTime';
 import type { BookingWithDetails } from '@/types';
 import { downloadBookingIcs } from '@/utils/calendar';
+import { ReliabilityStatus } from '@/components/bookings/ReliabilityStatus';
+import { attendanceService, previewSentence, type CancellationPreview } from '@/services/attendanceService';
 
 type TabKey = 'upcoming' | 'past' | 'cancelled';
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; bookings: BookingWithDetails[] };
@@ -54,6 +56,19 @@ export function MyBookings() {
   const [attempt, setAttempt] = useState(0);
   const [tab, setTab] = useState<TabKey>('upcoming');
   const [cancelTarget, setCancelTarget] = useState<BookingWithDetails | null>(null);
+  // The exact refund for cancelling right now, from the policy saved with the booking (null: not known / demo).
+  const [preview, setPreview] = useState<{ id: string; text: string } | null>(null);
+  useEffect(() => {
+    if (!cancelTarget) return;
+    let active = true;
+    attendanceService
+      .cancellationPreview(cancelTarget.id)
+      .then((p: CancellationPreview | null) => active && p && setPreview({ id: cancelTarget.id, text: previewSentence(p, formatPKR) }))
+      .catch(() => undefined); // the dialog still works with the general wording
+    return () => {
+      active = false;
+    };
+  }, [cancelTarget]);
   const [cancelling, setCancelling] = useState<string | null>(null);
 
   useEffect(() => {
@@ -112,6 +127,8 @@ export function MyBookings() {
         <h1 className="page-title">My bookings</h1>
         <p className="mt-1 text-sm text-text-muted">Your upcoming games and booking history.</p>
       </div>
+
+      <ReliabilityStatus />
 
       {state.status === 'error' ? (
         <ErrorState title="We couldn't load your bookings" onRetry={() => { setState({ status: 'loading' }); setAttempt((a) => a + 1); }} />
@@ -210,7 +227,11 @@ export function MyBookings() {
         title="Cancel this booking?"
         description={
           cancelTarget
-            ? `${cancelTarget.courtName} at ${cancelTarget.facilityName} on ${formatDateLabel(cancelTarget.booking_date)} will be released for other players.${cancelTarget.payment.status === 'paid' ? ` Your ${formatPKR(cancelTarget.payment.amount)} payment will be refunded.` : ''} Free cancellation depends on the facility’s policy.`
+            ? `${cancelTarget.courtName} at ${cancelTarget.facilityName} on ${formatDateLabel(cancelTarget.booking_date)} will be released for other players. ${
+                preview?.id === cancelTarget.id
+                  ? preview.text
+                  : `${cancelTarget.payment.status === 'paid' ? `Your ${formatPKR(cancelTarget.payment.amount)} payment will be refunded. ` : ''}Free cancellation depends on the facility’s policy.`
+              }`
             : ''
         }
         confirmLabel="Cancel booking"

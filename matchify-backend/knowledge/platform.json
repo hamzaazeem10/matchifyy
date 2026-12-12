@@ -81,7 +81,7 @@
       "sources": [
         { "path": "matchify-backend/src/bookings/actions.ts", "contains": "paid by wallet -> the full amount goes back to the player's wallet" },
         { "path": "matchify-backend/src/bookings/actions.ts", "contains": "paid in cash or by transfer -> marked refunded; the facility returns the money directly" },
-        { "path": "matchify-backend/src/bookings/routes.ts", "contains": "if (rules.freeCancellationHours === 0) {" },
+        { "path": "matchify-backend/src/bookings/routes.ts", "contains": "const outcome = computeCancellation(facts, facts.now);" },
         { "path": "matchify-backend/src/bookings/settings.ts", "contains": "freeCancellationHours: 24," }
       ]
     },

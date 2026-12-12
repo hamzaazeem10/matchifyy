@@ -12,6 +12,8 @@ import { rateLimit } from 'express-rate-limit';
 import { config } from '../config.js';
 import { limiterStore } from '../rateLimitStore.js';
 import { ownerSettings } from './settings.js';
+import { applyPenalties, assertCanBook, cancellationFacts, recordLateCancellation, snapshotPolicy } from '../attendance/penalties.js';
+import { ATTENDANCE_WINDOW_DAYS, cancellationRefusal, computeCancellation } from '../attendance/rules.js';
 import { LOW_RELIABILITY, refreshReliability, reliabilityOf } from '../people/reliability.js';
 import {
   BOOKING_COLUMNS,
@@ -114,6 +116,7 @@ bookingsRouter.post('/', requireRole('player', 'team_captain'), requireVerifiedE
       // the clash check below sees the earlier one and the wallet is charged in order. Taking this lock first also
       // avoids a deadlock between the booking row's reference to the user and the wallet's lock on the same row.
       await db.query('SELECT 1 FROM users WHERE user_id = $1 FOR UPDATE', [auth.userId]);
+      await assertCanBook(auth.userId, db); // a player whose booking is paused for no-shows (403, with the end date)
       const { rows } = await db.query<{
         slot_date: string; start_time: string; end_time: string; status: string; owner_id: string; ground_name: string;
         approval_status: string; within_window: boolean; owner_active: boolean;
@@ -161,6 +164,7 @@ bookingsRouter.post('/', requireRole('player', 'team_captain'), requireVerifiedE
       const { rows: created } = await db.query<{ booking_id: string }>('SELECT booking_id FROM create_booking($1, $2)', [auth.userId, slotId]);
       const bookingId = created[0]!.booking_id;
       await db.query('UPDATE bookings SET idempotency_key = $2 WHERE booking_id = $1', [bookingId, body.idempotency_key]);
+      await db.query(`SELECT c.ground_id FROM slots s JOIN courts c ON c.court_id = s.court_id WHERE s.slot_id = $1`, [slotId]).then((g) => snapshotPolicy(bookingId, g.rows[0]!.ground_id, db));
       const amount = (await loadBooking(bookingId, db)).amount;
 
       if (body.payment_method === 'wallet') {
@@ -399,18 +403,12 @@ bookingsRouter.patch('/:id/cancel', async (req, res) => {
       if (b.booking_status !== 'Pending' && b.booking_status !== 'Confirmed') {
         throw conflict(`This booking is ${b.booking_status === 'Rejected' ? 'cancelled' : b.booking_status.toLowerCase()}, so it can’t be cancelled.`);
       }
-      const rules = await ownerSettings(b.owner_id, db);
-      if (rules.freeCancellationHours === 0) {
-        throw conflict('This facility doesn’t offer free cancellation. Please contact them directly.');
-      }
-      const { rows } = await db.query<{ hours: number }>(
-        `SELECT extract(epoch FROM (($1::date + $2::time) - app_now())) / 3600 AS hours`,
-        [b.slot_date, b.start_time],
-      );
-      if (Number(rows[0]!.hours) < rules.freeCancellationHours) {
-        throw conflict(`Free cancellation ended ${rules.freeCancellationHours} hours before the session. Please contact the facility.`);
-      }
+      // The policy in force when the booking was made (or the facility's, for older bookings); see attendance/rules.ts.
+      const facts = await cancellationFacts(id, db);
+      const outcome = computeCancellation(facts, facts.now);
+      if (!outcome.allowed) throw conflict(cancellationRefusal(outcome, facts.policy), { reason: outcome.reason });
       await cancelBooking(db, b, 'player', reason);
+      if (outcome.reason === 'partial') await recordLateCancellation(b.user_id, id, db);
     } else if (b.owner_id === auth.userId || (auth.role === 'facility_staff' && (await managesGround(db, b.ground_id, auth.userId)))) {
       await cancelBooking(db, b, 'owner', reason);
     } else {
@@ -446,21 +444,20 @@ bookingsRouter.post('/:id/mark-paid', requireRole('ground_owner', 'facility_staf
 
 
 // ------------------------------------------------------------------ attendance (owner)
-const attendanceBody = z.object({ status: z.enum(['present', 'absent'], { error: 'Choose present or no-show.' }) });
-/** How long after a session the owner may still record or correct attendance. */
-const ATTENDANCE_WINDOW_DAYS = 7;
+const attendanceBody = z.object({ status: z.enum(['present', 'absent'], { error: 'Choose present or no-show.' }) }).strict();
 
 /**
  * The owner records whether the player turned up. A no-show lowers the player's reliability score
  * (logged in penalty_log); correcting it restores the score. Allowed from the session's start until
  * 7 days after it ended, for confirmed or completed bookings.
  */
-bookingsRouter.put('/:id/attendance', requireRole('ground_owner', 'facility_staff'), async (req, res) => {
+bookingsRouter.put('/:id/attendance', requireRole('ground_owner', 'facility_staff', 'admin'), async (req, res) => {
   const id = parseId(req.params.id, 'Booking');
   const { status } = attendanceBody.parse(req.body);
   const dbStatus = status === 'present' ? 'Present' : 'Absent';
+  const isAdmin = authOf(req).role === 'admin';
   const row = await withTransaction(async (db) => {
-    const b = await ownedForUpdate(req, db, id);
+    const b = isAdmin ? await lockBooking(db, id) : await ownedForUpdate(req, db, id);
     if (b.booking_status !== 'Confirmed' && b.booking_status !== 'Completed') {
       throw conflict('Attendance is recorded for confirmed bookings only.');
     }
@@ -470,8 +467,21 @@ bookingsRouter.put('/:id/attendance', requireRole('ground_owner', 'facility_staf
       [b.slot_date, b.start_time, b.end_time, ATTENDANCE_WINDOW_DAYS],
     );
     if (!timing[0]!.started) throw conflict('You can record attendance once the session has started.');
-    if (timing[0]!.too_late) throw conflict(`Attendance can only be recorded up to ${ATTENDANCE_WINDOW_DAYS} days after the session.`);
-    if (b.attendance_status === dbStatus) return loadBooking(id, db);
+    if (timing[0]!.too_late && !isAdmin) throw conflict(`Attendance can only be recorded up to ${ATTENDANCE_WINDOW_DAYS} days after the session. After that, only an administrator can change it.`);
+    if (b.attendance_status === dbStatus) return loadBooking(id, db); // same value again: nothing to do
+    if (isAdmin) {
+      // Admin corrections are audited: who, when, old and new value (penalty_log + the attendance note).
+      const me = authOf(req).userId;
+      await db.query(
+        `INSERT INTO penalty_log (user_id, booking_id, reason, score_before, score_after, delta, source)
+         SELECT $1::bigint, $2::bigint, $3::text, coalesce(reliability_score, 80), coalesce(reliability_score, 80), 0, $4::text FROM users WHERE user_id = $1::bigint`,
+        [b.user_id, id, `attendance_audit:${b.attendance_status ?? 'none'}->${dbStatus}`, `admin:${me}`.slice(0, 20)],
+      );
+      await db.query(
+        `UPDATE booking_attendance SET notes = concat_ws(E'\n', notes, $2::text) WHERE booking_id = $1`,
+        [id, `${new Date().toISOString()} admin ${me}: ${b.attendance_status ?? 'none'} -> ${dbStatus}`],
+      );
+    }
 
     const { rows: before } = await db.query<{ score: number }>('SELECT coalesce(reliability_score, 100) AS score FROM users WHERE user_id = $1', [b.user_id]);
     await db.query(
@@ -490,6 +500,8 @@ bookingsRouter.put('/:id/attendance', requireRole('ground_owner', 'facility_staf
          VALUES ($1, $2, $3, $4, $5, $6, 'owner')`,
         [b.user_id, id, reason, scoreBefore, after, after - scoreBefore],
       );
+      // Warning / booking pause (attendance/rules.ts), told before the no-show notice so that one reads last.
+      if (dbStatus === 'Absent') await applyPenalties(b.user_id, db);
       if (dbStatus === 'Absent') {
         await notify(
           db,

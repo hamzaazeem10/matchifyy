@@ -1,5 +1,6 @@
 import { config } from '../config.js';
-import { pool } from '../db.js';
+import { pool, withTransaction } from '../db.js';
+import { detectNoShows } from '../attendance/penalties.js';
 import { describe, notifyFacility } from '../bookings/actions.js';
 import { aiCall, aiConfigured } from './client.js';
 import { injuryRisk } from './injury.js';
@@ -276,6 +277,7 @@ async function claimRun(job: string, runKey: string): Promise<boolean> {
 async function sweepOnce(): Promise<void> {
   const c = await clock();
   await noShowSweep();
+  if (config.NO_SHOW_AUTO_FLAG) await withTransaction((db) => detectNoShows(db));
   await expireChallenges();
   if (c.minute < 5) {
     // hourly

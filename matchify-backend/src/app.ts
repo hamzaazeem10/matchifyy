@@ -40,6 +40,7 @@ import { aiRouter } from './ai/routes.js';
 import { serveWeb } from './web.js';
 import { requestLogger } from './logger.js';
 import { geoRouter } from './geo/routes.js';
+import { attendanceRouter } from './attendance/routes.js';
 
 export function createApp() {
   const app = express();
@@ -71,6 +72,7 @@ export function createApp() {
   api.use('/users', usersRouter);
   api.use('/sports', sportsRouter);
   api.use('/stats', statsRouter);
+  api.use(attendanceRouter); // no-shows, penalties, cancellation policy (6.8); each route checks its own access
   api.use('/grounds', groundReviewsRouter); // POST /grounds/:id/reviews (players); everything else is the owner's
   api.use('/grounds', facilitiesRouter);
   api.use('/courts', courtsRouter);
