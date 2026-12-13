@@ -28,7 +28,7 @@ front-desk staff), Admin. **Platforms:** Web (website), Android (the mobile app)
 |---|---|---|---|---|
 | 1.1 | Anyone | Sign up as player, captain or ground owner, with a mobile number; weak passwords are refused | Done | Done |
 | 1.2 | Anyone | Sign in and sign out; a wrong password gives a clear message | Done | Done |
-| 1.3 | Anyone | Sign in with Google (new account picks a role; existing email is linked) | Manual (needs `GOOGLE_CLIENT_ID`) | Not built |
+| 1.3 | Anyone | Sign in with Google (new account picks a role; a verified existing email is linked; an unverified one loses its old password and sessions) | Manual (needs `GOOGLE_CLIENT_ID`) | Not built |
 | 1.4 | Anyone | Verify the email address from the link; unverified accounts can't book or move money | Done | Done |
 | 1.5 | Anyone | Forgot password: reset link by email, new password works, old sessions end | Done | Done |
 | 1.6 | Anyone | Edit profile (name, phone); change password | Done | Done |
@@ -122,19 +122,23 @@ of Google Maps (proposal names Google Maps).
 |---|---|---|---|---|
 | 7.1 | Player | Wallet balance and transaction history | Done | Done |
 | 7.2 | Player | Top up the wallet: demo money (when `WALLET_DEMO_MONEY=on`) | Done | Done |
-| 7.3 | Player | Top up by card through Stripe test mode | Manual (needs `STRIPE_SECRET_KEY`) | Not built |
+| 7.3 | Player | Card payments (Stripe) | Retired 13 Dec 2026: Matchify takes no card payments; the old endpoints answer 410 | Retired |
 | 7.4 | Player | Pay a booking from the wallet; a short wallet is refused with a clear message | Done | Done |
 | 7.5 | Player | Cancelling refunds the wallet by the venue's policy; the rest goes to the owner | Done | Done |
 | 7.6 | Owner | Earns paid bookings into their wallet when the session ends | Done | Done (balance) |
-| 7.7 | Owner, Staff | Record cash and bank-transfer payments as received | Done | Done |
+| 7.7 | Owner, Staff | Record cash as received (bank transfers are approved under 7.14 instead) | Done | Done |
 | 7.8 | Owner | Refund a finished booking's payment | Done | Done |
 | 7.9 | Owner | Payments page: revenue today/week/month, pending and refunded amounts | Done | Done |
 | 7.10 | Owner | Withdraw earnings (payout) | Partial (simulated; no real payouts) | Not built |
 | 7.11 | Admin | Reconciliation: every wallet equals its ledger | Done | n/a |
 | 7.12 | Supervisor decision | Platform commission on bookings | Open | Open |
+| 7.13 | Owner | Payment details: account title, bank, account number or IBAN, instructions, share due up front, QR code | Done | Done (QR code is added on the website) |
+| 7.14 | Player | Bank-transfer booking: slot held up to 60 minutes; send amount and bank reference (receipt optional); see a rejection's reason and resend | Done | Done (receipt upload on the website only) |
+| 7.15 | Owner, Staff | Verify a transfer: approve (confirms the booking) or reject with a reason; record the balance; full history | Done | Done |
+| 7.16 | System | Holds that run out release the slot; unanswered transfers close at the session start with a "refund outside Matchify" notice; duplicate references refused | Done | n/a |
 
-Sign-off: one test card payment against real Stripe test servers. For real money in Pakistan a local gateway is needed
-(see `docs/STATUS_2026-12-12.md`).
+Sign-off: on the live site after migration 020 is applied, one bank-transfer booking end to end (owner details, player
+submission, owner approval and rejection). Matchify never moves the money: players pay the venue's own account.
 
 ## 6.8 No-show and attendance
 
