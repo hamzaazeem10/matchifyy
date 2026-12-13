@@ -193,7 +193,7 @@ describe('admin approvals', () => {
   it('approves, and rejects only with a reason', async () => {
     await session.start(sessionFor(3, admin));
     const pending = { id: '12', name: 'New Arena', ownerName: 'Owais Owner', city: 'F-7, Islamabad', approval: 'pending', submittedAt: new Date().toISOString(), courtsCount: 2 };
-    answer('GET /admin/facilities?approval=pending&pageSize=50', { json: { data: [pending, { ...pending, id: '13', name: 'Second Arena' }], page: 1, pageSize: 50, total: 2, totalPages: 1, pendingCount: 2 } });
+    answer('GET /admin/facilities?approval=pending&page=1&pageSize=20', { json: { data: [pending, { ...pending, id: '13', name: 'Second Arena' }], page: 1, pageSize: 50, total: 2, totalPages: 1, pendingCount: 2 } });
     answer('PATCH /admin/facilities/12/review', { json: { ...pending, approval: 'approved' } });
     answer('PATCH /admin/facilities/13/review', { json: { ...pending, id: '13', approval: 'rejected' } });
     await show(<Approvals />);

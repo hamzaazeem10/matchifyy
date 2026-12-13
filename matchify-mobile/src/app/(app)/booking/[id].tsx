@@ -12,7 +12,7 @@ import { Group, Notice, Row } from '@/components/ui/Surface';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { formatDay, formatPKR, formatTimeRange } from '@/lib/format';
-import { isPlayer, worksFacility } from '@/lib/roles';
+import { isAdmin, isPlayer, worksFacility } from '@/lib/roles';
 
 const PAYMENT: Record<PaymentStatus, string> = { pending: 'Not paid yet', paid: 'Paid', failed: 'Payment failed', refunded: 'Refunded', void: 'Nothing to pay' };
 const ATTENDANCE: Record<NonNullable<Booking['attendance']>, string> = { present: 'Turned up', absent: 'No-show', upcoming: 'Not started yet', not_marked: 'Not recorded' };
@@ -118,6 +118,37 @@ function VenueActions({ booking: b }: { booking: Booking }) {
   );
 }
 
+/** Admins: correct attendance at any time, also after the venue's 7 days; the API records who changed it and when (8.2). */
+function AdminActions({ booking: b }: { booking: Booking }) {
+  const toast = useToast();
+  const attendance = useMarkAttendance();
+  const fail = (e: unknown) => toast(messageOf(e), 'error');
+  const started = b.attendance === 'not_marked' || b.attendance === 'present' || b.attendance === 'absent';
+  if (!(b.status === 'confirmed' || b.status === 'completed') || !started) return null;
+  const set = (status: 'present' | 'absent') =>
+    ask(
+      status === 'present' ? 'Change to turned up?' : 'Change to no-show?',
+      `This changes ${b.player_name}’s reliability score, and the change is recorded with your name.`,
+      'Change',
+      () => attendance.mutate({ id: b.id, status }, { onSuccess: () => toast('Attendance changed and recorded.'), onError: fail }),
+    );
+  return (
+    <View style={{ gap: 10 }}>
+      <Text variant="small" color="textMuted">
+        Correct attendance if the venue recorded it wrongly. Admins can change it after the 7 days venues get.
+      </Text>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <Button testID="admin-present" label="Turned up" variant={b.attendance === 'present' ? 'primary' : 'secondary'} size="md" disabled={b.attendance === 'present'} loading={attendance.isPending && attendance.variables?.status === 'present'} onPress={() => set('present')} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button testID="admin-absent" label="No-show" variant={b.attendance === 'absent' ? 'primary' : 'secondary'} size="md" disabled={b.attendance === 'absent'} loading={attendance.isPending && attendance.variables?.status === 'absent'} onPress={() => set('absent')} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
 export default function BookingScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { role } = useUser();
@@ -152,7 +183,7 @@ export default function BookingScreen() {
       {isPlayer(role) && open(b) && (
         <Button label="Find players for this booking" variant="secondary" onPress={() => router.push(`/match/new?bookingId=${b.id}`)} testID="open-match" />
       )}
-      {isPlayer(role) ? <PlayerActions booking={b} /> : worksFacility(role) ? <VenueActions booking={b} /> : null}
+      {isPlayer(role) ? <PlayerActions booking={b} /> : worksFacility(role) ? <VenueActions booking={b} /> : isAdmin(role) ? <AdminActions booking={b} /> : null}
     </Screen>
   );
 }

@@ -35,7 +35,7 @@ front-desk staff), Admin. **Platforms:** Web (website), Android (the mobile app)
 | 1.7 | Anyone | See and sign out other signed-in devices | Done | Done |
 | 1.8 | Every role | Sees only its own navigation and pages; opening another role's page shows "not allowed" | Done | Done |
 | 1.9 | Every role | The API refuses another role's actions (403), whatever the app shows | Done | Done |
-| 1.10 | Admin | Suspend and restore an account; a suspended user is signed out at once | Done | n/a |
+| 1.10 | Admin | Suspend and restore an account; a suspended user is signed out at once | Done | Done |
 | 1.11 | Admin | Admin accounts are created only from the command line (`npm run create-admin`), never by sign-up | Done | n/a |
 
 Sign-off: verification and reset emails arrive through the real SMTP provider on the live site; Google sign-in with a
@@ -51,7 +51,7 @@ real Google account.
 | 2.4 | Owner | Facility details: lighting, parking, equipment and other amenities | Partial (an amenities list; structured fields are proposed in `docs/facility_schema_change.sql`) | Partial (the same amenities list) |
 | 2.5 | Owner | Only their own facilities and courts are listed and editable | Done | Done |
 | 2.6 | Admin | Approve a facility, or reject it with a reason the owner is sent | Done | Done |
-| 2.7 | Admin | Hide or close a facility; it disappears from players' search | Done | Not built |
+| 2.7 | Admin | Hide or close a facility; it disappears from players' search | Done | Done |
 
 Sign-off: create a facility with photos of real venues on the live site and take it through approval.
 
@@ -141,7 +141,7 @@ Sign-off: one test card payment against real Stripe test servers. For real money
 | # | Role | What to check | Web | Android |
 |---|---|---|---|---|
 | 8.1 | Owner, Staff | Mark a booking as turned up or no-show from its start until 7 days after | Done | Done |
-| 8.2 | Admin | Change attendance after the 7 days; the change is recorded | Done | Not built |
+| 8.2 | Admin | Change attendance after the 7 days; the change is recorded | Done | Done |
 | 8.3 | System | A session left unmarked 15 minutes after it ends is flagged as a no-show | Done | n/a |
 | 8.4 | Player | Penalties: warning at the first no-show, booking paused 7/14/30 days at 3 in 30 days | Done | Done (the pause message shows when booking) |
 | 8.5 | Player | Reliability score with its breakdown and tips; low scores can't pay at the venue | Done | Done |
@@ -169,12 +169,12 @@ Sign-off: migrations 018 and 019 are applied on Supabase (Dec 2026).
 | # | Role | What to check | Web | Android |
 |---|---|---|---|---|
 | 10.1 | Admin | Overview: users, facilities, bookings and revenue this month, pending approvals | Done | Done |
-| 10.2 | Admin | Peak hour and peak day analysis | Done | Not built |
-| 10.3 | Admin | Ground usage (utilisation per court and venue) | Done | Not built |
-| 10.4 | Admin | Revenue analytics, including what venues keep from late cancellations | Done | Not built |
-| 10.5 | Admin | User activity: sign-ups, sign-ins, active users, new users by role | Done | Not built |
-| 10.6 | Owner | The same analytics for their own venues only | Done | Not built |
-| 10.7 | Admin | User list with search, roles and status | Done | Not built |
+| 10.2 | Admin | Peak hour and peak day analysis | Done | Done |
+| 10.3 | Admin | Ground usage (utilisation per court and venue) | Done | Done |
+| 10.4 | Admin | Revenue analytics, including what venues keep from late cancellations | Done | Done |
+| 10.5 | Admin | User activity: sign-ups, sign-ins, active users, new users by role | Done | Done |
+| 10.6 | Owner | The same analytics for their own venues only | Done | Done |
+| 10.7 | Admin | User list with search, roles and status | Done | Done |
 
 ## 6.11 Pricing and ground management
 
@@ -196,7 +196,7 @@ Sign-off: migrations 018 and 019 are applied on Supabase (Dec 2026).
 | 12.3 | Anyone signed in | Venue rating and reviews on the venue page | Done | Done |
 | 12.4 | Player | Reputation: player rating feeds the reliability score | Done | Done |
 | 12.5 | Owner | Told about each new review of their venue | Done | Done (push) |
-| 12.6 | Admin | Moderate (remove) venue and player reviews; ratings are recalculated | Done | Not built |
+| 12.6 | Admin | Moderate (remove) venue and player reviews; ratings are recalculated | Done | Done |
 
 ## 6.13 Reporting and data management
 

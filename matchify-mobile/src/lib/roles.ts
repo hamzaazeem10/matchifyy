@@ -20,14 +20,17 @@ export const isPlayer = (role: RoleName) => role === 'player' || role === 'team_
 /** Only owners add and edit facilities, courts, slots and prices. */
 export const ownsVenues = (role: RoleName) => role === 'ground_owner';
 export const worksFacility = (role: RoleName) => role === 'ground_owner' || role === 'facility_staff';
+export const isAdmin = (role: RoleName) => role === 'admin';
+/** Analytics: owners for their own venues, admins for the whole platform. */
+export const seesAnalytics = (role: RoleName) => role === 'ground_owner' || role === 'admin';
 
 /** The bottom tabs each role sees, matching the website's navigation. */
-export type TabName = 'index' | 'discover' | 'matches' | 'venues' | 'schedule' | 'bookings' | 'approvals' | 'profile';
+export type TabName = 'index' | 'discover' | 'matches' | 'venues' | 'schedule' | 'bookings' | 'approvals' | 'people' | 'profile';
 export function tabsFor(role: RoleName): TabName[] {
   if (isPlayer(role)) return ['index', 'discover', 'matches', 'bookings', 'profile'];
   // Staff work the front desk only: no venue editing, no money (6.11.6).
   if (role === 'ground_owner') return ['index', 'venues', 'schedule', 'bookings', 'profile'];
   if (role === 'facility_staff') return ['index', 'schedule', 'bookings', 'profile'];
-  if (role === 'admin') return ['index', 'approvals', 'profile'];
+  if (role === 'admin') return ['index', 'approvals', 'bookings', 'people', 'profile'];
   return ['index', 'profile'];
 }

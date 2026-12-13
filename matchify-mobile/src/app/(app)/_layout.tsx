@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { auth } from '@/auth/actions';
 import { useUser } from '@/auth/session';
-import { isPlayer, ownsVenues } from '@/lib/roles';
+import { isAdmin, isPlayer, ownsVenues, seesAnalytics } from '@/lib/roles';
 import { PushProvider } from '@/push/PushProvider';
 import { useTheme } from '@/theme/ThemeProvider';
 import { font } from '@/theme/tokens';
@@ -57,6 +57,12 @@ export default function AppLayout() {
           <Stack.Screen name="match/new" options={{ title: 'Organize a match' }} />
           <Stack.Screen name="player/[id]" options={{ title: '' }} />
           <Stack.Screen name="reliability" options={{ title: 'Reliability score' }} />
+        </Stack.Protected>
+        <Stack.Protected guard={seesAnalytics(role)}>
+          <Stack.Screen name="insights" options={{ title: 'Analytics' }} />
+        </Stack.Protected>
+        <Stack.Protected guard={isAdmin(role)}>
+          <Stack.Screen name="moderation" options={{ title: 'Reviews' }} />
         </Stack.Protected>
         {/* Owners' venue tools: other roles can't open them, even from a link (the API refuses them too). */}
         <Stack.Protected guard={ownsVenues(role)}>

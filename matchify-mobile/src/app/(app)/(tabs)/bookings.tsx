@@ -11,7 +11,7 @@ import { PagedList } from '@/components/ui/PagedList';
 import { PageTitle, usePullRefresh } from '@/components/ui/Screen';
 import { EmptyState, ErrorState, LoadingCards } from '@/components/ui/States';
 import { Chip } from '@/components/ui/Surface';
-import { worksFacility } from '@/lib/roles';
+import { isAdmin, worksFacility } from '@/lib/roles';
 
 const isOpen = (b: Booking) => b.status === 'pending' || b.status === 'confirmed';
 
@@ -65,7 +65,7 @@ const FILTERS: { key: BookingStatus | 'all'; label: string }[] = [
   { key: 'cancelled', label: 'Cancelled' },
 ];
 
-function VenueBookings() {
+function VenueBookings({ admin }: { admin: boolean }) {
   const [status, setStatus] = useState<BookingStatus | 'all'>('all');
   const query = useVenueBookings(status, true);
   const counts = query.data?.pages[0]?.counts;
@@ -75,7 +75,7 @@ function VenueBookings() {
       renderItem={(b) => <BookingCard booking={b} venue />}
       header={
         <View style={{ gap: 14 }}>
-          <PageTitle title="Bookings" subtitle="Everything booked at your facilities" />
+          <PageTitle title="Bookings" subtitle={admin ? 'Every booking on Matchify' : 'Everything booked at your facilities'} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ marginHorizontal: -18, paddingHorizontal: 18 }}>
             {FILTERS.map((f) => (
               <Chip key={f.key} label={counts ? `${f.label} (${counts[f.key]})` : f.label} selected={status === f.key} onPress={() => setStatus(f.key)} />
@@ -89,5 +89,6 @@ function VenueBookings() {
 }
 
 export default function Bookings() {
-  return worksFacility(useUser().role) ? <VenueBookings /> : <MyBookings />;
+  const { role } = useUser();
+  return worksFacility(role) || isAdmin(role) ? <VenueBookings admin={isAdmin(role)} /> : <MyBookings />;
 }

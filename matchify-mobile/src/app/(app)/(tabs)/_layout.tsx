@@ -1,5 +1,5 @@
 import { Tabs } from 'expo-router';
-import { BadgeCheck, Building2, CalendarCheck, CalendarDays, Compass, House, UserRound, Users, type LucideIcon } from 'lucide-react-native';
+import { BadgeCheck, Building2, CalendarCheck, CalendarDays, Compass, House, UserRound, Users, UsersRound, type LucideIcon } from 'lucide-react-native';
 import { useUser } from '@/auth/session';
 import { tabsFor, type TabName } from '@/lib/roles';
 import { useTheme } from '@/theme/ThemeProvider';
@@ -12,7 +12,8 @@ const TABS: { name: TabName; title: string; icon: LucideIcon }[] = [
   { name: 'venues', title: 'Venues', icon: Building2 },
   { name: 'schedule', title: 'Schedule', icon: CalendarDays },
   { name: 'bookings', title: 'Bookings', icon: CalendarCheck },
-  { name: 'approvals', title: 'Approvals', icon: BadgeCheck },
+  { name: 'approvals', title: 'Facilities', icon: BadgeCheck },
+  { name: 'people', title: 'People', icon: UsersRound },
   { name: 'profile', title: 'Profile', icon: UserRound },
 ];
 

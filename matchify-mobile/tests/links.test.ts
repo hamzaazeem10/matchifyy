@@ -27,6 +27,11 @@ describe('links in notifications', () => {
     ['/teams/70', 'ground_owner', '/notifications'],
     ['/players/9', 'player', '/player/9'],
     ['/players/9', 'facility_staff', '/notifications'],
+    ['/bookings/41', 'admin', '/booking/41'],
+    ['/analytics', 'ground_owner', '/insights'],
+    ['/analytics', 'facility_staff', '/notifications'],
+    ['/admin/users', 'admin', '/people'],
+    ['/admin/reviews', 'ground_owner', '/notifications'],
   ] as const)('%s for a %s opens %s', (path, role, expected) => expect(appPath(path, role)).toBe(expected));
 
   it.each(['https://evil.example/matches/5', '//evil.example', '/matches/5/../../settings/password', '/reset-password?token=x', 'javascript:alert(1)', '', null, 42, {}])(
@@ -44,7 +49,7 @@ it('a released app refuses to run against plain http', () => {
 
 it('facility accounts don’t get player tabs', () => {
   expect(tabsFor('ground_owner')).not.toContain('discover');
-  expect(tabsFor('admin')).toEqual(['index', 'approvals', 'profile']);
+  expect(tabsFor('admin')).toEqual(['index', 'approvals', 'bookings', 'people', 'profile']);
 });
 
 it('only owners get the Venues tab: staff work the front desk, players and admins never see it', () => {

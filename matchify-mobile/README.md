@@ -92,9 +92,11 @@ in the app. In short:
 - **Ground owners:** the Venues tab adds and edits facilities (sent for approval), their courts, prices and availability,
   and creates, blocks and deletes slots, one at a time or many at once; peak and off-peak pricing rules and each venue's
   cancellation policy. Schedule: every court's day. Bookings: confirm, decline, record payments, mark attendance.
-  Profile → Payments (revenue, money to collect, refunds) and Staff (invite, change venues, remove). Venues →
+  Profile → Analytics (peak times, court usage, revenue), Payments (revenue, money to collect, refunds) and Staff (invite, change venues, remove). Venues →
   Tournaments: host a knockout or league, draw it, move games and enter results.
 - **Front-desk staff:** the schedule and bookings of the venues they work at, without money figures or venue editing.
-- **Admins:** overview and facility approvals.
+- **Admins:** overview; Facilities (approve or reject new venues, hide or reopen approved ones); Bookings (every
+  booking, with attendance corrections after the venue's 7 days, recorded with the admin's name); People (search,
+  filter, suspend with a reason, reinstate); Analytics (platform-wide, with user activity) and review moderation.
 
 Each role sees only its own tabs and screens; the API refuses everything else whatever the app shows.

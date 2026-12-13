@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { Bell, Gauge, Globe, KeyRound, LogOut, Moon, PiggyBank, Receipt, Smartphone, Sun, SunMoon, UserRound, UsersRound } from 'lucide-react-native';
+import { BarChart3, Bell, Gauge, Globe, KeyRound, LogOut, MessageSquareWarning, Moon, PiggyBank, Receipt, Smartphone, Sun, SunMoon, UserRound, UsersRound } from 'lucide-react-native';
 import { Alert, View } from 'react-native';
 import { auth } from '@/auth/actions';
 import { useUser } from '@/auth/session';
@@ -10,7 +10,7 @@ import { Badge, Card, Chip, Group, Row } from '@/components/ui/Surface';
 import { Text } from '@/components/ui/Text';
 import { APP_VERSION, WEB_URL } from '@/lib/config';
 import { initials } from '@/lib/format';
-import { isPlayer, ownsVenues, roleLabels } from '@/lib/roles';
+import { isAdmin, isPlayer, ownsVenues, roleLabels } from '@/lib/roles';
 import { useTheme, type ThemeChoice } from '@/theme/ThemeProvider';
 
 const THEMES: { key: ThemeChoice; label: string }[] = [
@@ -58,8 +58,15 @@ export default function Profile() {
       </Group>
       {ownsVenues(user.role) && (
         <Group title="Business">
+          <Row icon={BarChart3} label="Analytics" detail="Peak times, court usage, revenue" onPress={() => router.push('/insights')} />
           <Row icon={Receipt} label="Payments" detail="Revenue, money to collect, refunds" onPress={() => router.push('/payments')} />
           <Row icon={UsersRound} label="Staff" detail="Front-desk accounts" onPress={() => router.push('/staff')} last />
+        </Group>
+      )}
+      {isAdmin(user.role) && (
+        <Group title="Admin">
+          <Row icon={BarChart3} label="Analytics" detail="Bookings, usage, revenue and user activity" onPress={() => router.push('/insights')} />
+          <Row icon={MessageSquareWarning} label="Reviews" detail="Remove reviews that break the rules" onPress={() => router.push('/moderation')} last />
         </Group>
       )}
       <Group title="Security">
@@ -73,7 +80,7 @@ export default function Profile() {
             <Chip key={t.key} label={t.label} selected={choice === t.key} onPress={() => setChoice(t.key)} />
           ))}
         </View>
-        <Row icon={Globe} label="Matchify on the web" detail="Reports, analytics and the assistant" onPress={() => void WebBrowser.openBrowserAsync(WEB_URL).catch(() => undefined)} last />
+        <Row icon={Globe} label="Matchify on the web" detail="Downloadable reports and the assistant" onPress={() => void WebBrowser.openBrowserAsync(WEB_URL).catch(() => undefined)} last />
       </Group>
       <Group>
         <Row icon={LogOut} label="Sign out" danger onPress={confirmSignOut} last />

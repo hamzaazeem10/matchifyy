@@ -160,6 +160,14 @@ function AdminHome() {
               {data.stats.pendingFacilities} {data.stats.pendingFacilities === 1 ? 'facility is' : 'facilities are'} waiting for approval.
             </Notice>
           )}
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Button label="Analytics" variant="secondary" size="md" onPress={() => router.push('/insights')} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button label="Reviews" variant="secondary" size="md" onPress={() => router.push('/moderation')} />
+            </View>
+          </View>
         </>
       ) : error ? (
         <ErrorState error={error} onRetry={() => void refetch()} />

@@ -101,11 +101,6 @@ export const useMarkAttendance = () =>
   useBookingChange(({ id, status }: { id: string; status: 'present' | 'absent' }) => api.put<Booking>(`/bookings/${encodeURIComponent(id)}/attendance`, { status }));
 
 // ------------------------------------------------------------------ admin
-export const usePendingFacilities = () =>
-  useQuery({
-    queryKey: ['admin', 'facilities', 'pending'],
-    queryFn: ({ signal }) => api.get<Paginated<AdminFacility> & { pendingCount: number }>('/admin/facilities', { params: { approval: 'pending', pageSize: 50 }, signal }),
-  });
 export function useReviewFacility() {
   const client = useQueryClient();
   return useMutation({
