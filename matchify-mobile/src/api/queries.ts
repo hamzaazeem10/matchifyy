@@ -38,14 +38,32 @@ export const useAdminOverview = () => useQuery({ queryKey: ['dashboard', 'admin'
 // ------------------------------------------------------------------ venues
 export const useSports = () => useQuery({ queryKey: ['sports'], queryFn: ({ signal }) => api.get<Sport[]>('/sports', { signal }), staleTime: 60 * 60_000 });
 
-export const useFacilities = (search: string, sportId: string) =>
+/** Venues players can book. With `near`, only those within the radius, closest first (3.4). */
+export const useFacilities = (search: string, sportId: string, near?: { lat: number; lng: number; radiusKm: number } | null) =>
   useInfiniteQuery({
-    queryKey: ['facilities', search, sportId],
+    queryKey: ['facilities', search, sportId, near ?? null],
     queryFn: ({ pageParam, signal }) =>
-      api.get<Paginated<Facility>>('/facilities', { params: { search, sport_id: sportId, page: pageParam, page_size: 10 }, signal }),
+      api.get<Paginated<Facility>>('/facilities', {
+        params: {
+          search,
+          sport_id: sportId,
+          ...(near ? { lat: near.lat, lng: near.lng, max_distance_km: near.radiusKm, sort: 'distance' } : {}),
+          page: pageParam,
+          page_size: 10,
+        },
+        signal,
+      }),
     initialPageParam: 1,
     getNextPageParam: nextPage,
     placeholderData: keepPreviousData,
+  });
+
+/** "Near you": bookable venues around the player, ranked for them when the AI service answers, otherwise by rating and distance (3.5). */
+export const useNearby = (coords: { lat: number; lng: number } | null) =>
+  useQuery({
+    queryKey: ['facilities', 'nearby', coords],
+    queryFn: ({ signal }) => api.get<{ source: 'ai' | 'fallback'; radiusKm: number; data: Facility[] }>('/facilities/nearby', { params: { lat: coords!.lat, lng: coords!.lng, limit: 5 }, signal }),
+    enabled: !!coords,
   });
 
 export const useFacility = (id: string) => useQuery({ queryKey: ['facility', id], queryFn: ({ signal }) => api.get<FacilityDetail>(`/facilities/${encodeURIComponent(id)}`, { signal }) });

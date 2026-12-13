@@ -61,9 +61,9 @@ Sign-off: create a facility with photos of real venues on the live site and take
 |---|---|---|---|---|
 | 3.1 | Anyone | Browse approved venues without an account (read-only) | Done | n/a (app needs sign-in) |
 | 3.2 | Player | Search by name and filter by sport and area | Done | Done |
-| 3.3 | Player | See venues on a map and search the visible map area (bounding box) | Done (OpenStreetMap, not Google Maps) | Not built |
-| 3.4 | Player | Search within 5 km or 10 km of their location | Done | Not built |
-| 3.5 | Player | "Near you" venue recommendations | Done | Not built |
+| 3.3 | Player | See venues on a map and search the visible map area (bounding box) | Done (OpenStreetMap, not Google Maps) | Not built (the 5 and 10 km search and "Near you" cover finding nearby courts; a map view is next) |
+| 3.4 | Player | Search within 5 km or 10 km of their location | Done | Done |
+| 3.5 | Player | "Near you" venue recommendations | Done | Done |
 | 3.6 | Player | Venue page: courts, prices, reviews, directions, call | Done | Done |
 | 3.7 | Anyone | Places found on public map data are shown apart and are never bookable | Done | n/a |
 

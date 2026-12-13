@@ -1,3 +1,6 @@
+/** "800 m" under a kilometre, "3.4 km" above. */
+export const formatKm = (km: number) => (km < 1 ? `${Math.max(100, Math.round(km * 10) * 100)} m` : `${km < 10 ? km.toFixed(1) : Math.round(km)} km`);
+
 export const formatPKR = (amount: number) => `PKR ${Math.round(amount).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 
 /** "08:00" -> "8:00 AM" */

@@ -6,7 +6,7 @@ import { View } from 'react-native';
 import type { Booking, BookingStatus, Facility, MatchSummary } from '@/api/types';
 import { Badge, Card, type Tone } from '@/components/ui/Surface';
 import { Text } from '@/components/ui/Text';
-import { formatDay, formatPKR, formatTime, formatTimeRange } from '@/lib/format';
+import { formatDay, formatKm, formatPKR, formatTime, formatTimeRange } from '@/lib/format';
 import { sportImage } from '@/lib/sportImages';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -48,7 +48,10 @@ export function FacilityCard({ facility: f }: { facility: Facility }) {
           </Text>
           <Rating rating={f.rating} count={f.reviewsCount} />
         </View>
-        <Meta icon={MapPin}>{[f.area, f.region].filter(Boolean).join(', ')}</Meta>
+        <Meta icon={MapPin}>
+          {[f.area, f.region].filter(Boolean).join(', ')}
+          {f.distanceKm !== undefined ? ` · ${formatKm(f.distanceKm)} away` : ''}
+        </Meta>
         {f.nextSlot && (
           <Meta icon={CalendarDays}>
             Next free: {formatDay(f.nextSlot.date)}, {formatTime(f.nextSlot.startTime)}

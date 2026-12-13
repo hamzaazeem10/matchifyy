@@ -84,7 +84,8 @@ With `EXPO_PUBLIC_WEB_URL` on https, the confirm-email and reset-password links 
 `docs/MODULE_CHECKLISTS.md` at the root of the repository lists every feature per role, with its status on the website and
 in the app. In short:
 
-- **Players and captains:** find venues, book and pay (wallet, cash, bank transfer), cancel with the policy's refund, join
+- **Players and captains:** find venues (by name, sport, or within 5 or 10 km, with a "Near you" row; location is
+  asked for only then, and only approximately), book and pay (wallet, cash, bank transfer), cancel with the policy's refund, join
   matches, wallet, notifications and settings. Matches → Teams (captains create teams and invite players; players ask
   to join or accept invitations) and Tournaments (captains register teams; brackets, fixtures, league tables, the
   leaderboard). Organizers open a match from a booking, accept or decline requests, invite suggested players and mark

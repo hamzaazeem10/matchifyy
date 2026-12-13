@@ -54,6 +54,8 @@ export interface Facility {
   latitude?: number;
   longitude?: number;
   amenities?: string[];
+  /** Only when the search had a location. */
+  distanceKm?: number;
 }
 
 export interface FacilityCourt {

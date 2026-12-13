@@ -32,8 +32,8 @@ const config: ExpoConfig = {
       monochromeImage: './assets/images/adaptive-monochrome.png',
       backgroundColor: '#b4471e',
     },
-    permissions: ['android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS'],
-    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE'],
+    permissions: ['android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS', 'android.permission.ACCESS_COARSE_LOCATION'],
+    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE', 'android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_BACKGROUND_LOCATION'],
     ...(hasFirebase ? { googleServicesFile: googleServices } : {}),
     ...(web
       ? {
@@ -59,6 +59,7 @@ const config: ExpoConfig = {
       'expo-splash-screen',
       { image: './assets/images/splash.png', imageWidth: 132, backgroundColor: '#efeee7', dark: { image: './assets/images/splash.png', backgroundColor: '#0b0d07' } },
     ],
+    ['expo-location', { locationWhenInUsePermission: 'Matchify uses your location to find courts near you.', isAndroidBackgroundLocationEnabled: false }],
     ['expo-notifications', { icon: './assets/images/notification.png', color: '#b4471e', defaultChannel: 'account' }],
   ],
   experiments: { typedRoutes: true },
