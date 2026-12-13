@@ -230,3 +230,27 @@ describe('a bank-transfer booking', () => {
     expect(view.body.payee.bankName).toBe('Meezan Bank'); // what they were shown when they booked
   });
 });
+
+describe('guards on the shared /owners and /bookings prefixes', () => {
+  it('payment guards stay on their own paths, and payment changes are rate limited per person', async () => {
+    // A player is refused the owner's payment details, but the /bookings routes still answer them normally.
+    expect((await request(app).get('/api/owners/me/payment-account').set(as(players[0]!))).status).toBe(403);
+    expect((await request(app).get('/api/bookings/mine').set(as(players[0]!))).status).not.toBe(403);
+    expect((await request(app).get('/api/owners/me/payment-account')).status).toBe(401);
+
+    const { config } = await import('../src/config.js');
+    (config as { RATE_LIMIT: boolean }).RATE_LIMIT = true;
+    try {
+      const codes: number[] = [];
+      // An invalid body still counts: the limit comes before validation.
+      for (let i = 0; i < 31; i++) codes.push((await submit(players[1]!, '999999999', {})).status);
+      expect(codes.slice(0, 30).every((c) => c !== 429)).toBe(true);
+      expect(codes[30]).toBe(429);
+      // Reading is never limited, and other people have their own allowance.
+      expect((await payment(players[1]!, '999999999')).status).not.toBe(429);
+      expect((await submit(players[2]!, '999999999', {})).status).not.toBe(429);
+    } finally {
+      (config as { RATE_LIMIT: boolean }).RATE_LIMIT = false;
+    }
+  });
+});

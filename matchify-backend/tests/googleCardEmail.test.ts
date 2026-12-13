@@ -86,15 +86,28 @@ describe('Sign in with Google', () => {
     expect(res.body.errors.phone).toBeTruthy();
   });
 
-  it('existing password account with the same email: links Google and confirms the email', async () => {
+  it('existing verified password account with the same email: links Google and keeps the password', async () => {
     const user = await register(uniqueUser({ role: 'ground_owner' }));
-    expect(user.user.email_verified).toBe(false);
+    await pool.query('UPDATE users SET email_verified = true WHERE user_id = $1', [user.user.id]);
     const res = await request(app).post('/api/auth/google').send({ credential: token(`g-${n()}-link`, user.email) });
     expect(res.status).toBe(200);
     expect(res.body.user).toMatchObject({ id: user.user.id, role: 'ground_owner', email_verified: true, google_only: false });
+    expect((await request(app).post('/api/auth/login').send({ email: user.email, password: user.password })).status).toBe(200);
+    expect((await request(app).get('/api/auth/me').set(as(user.token))).status).toBe(200);
     // A different Google account can't take over the linked email.
     const other = await request(app).post('/api/auth/google').send({ credential: token(`g-${n()}-other`, user.email) });
     expect(other.status).toBe(409);
+  });
+
+  it('an unverified account someone else may have registered: Google links it, and the old password and sessions stop working', async () => {
+    const squatter = await register(uniqueUser({ role: 'player' }));
+    expect(squatter.user.email_verified).toBe(false);
+    const res = await request(app).post('/api/auth/google').send({ credential: token(`g-${n()}-owner`, squatter.email) });
+    expect(res.status).toBe(200);
+    expect(res.body.user).toMatchObject({ id: squatter.user.id, email_verified: true, google_only: true });
+    expect((await request(app).post('/api/auth/login').send({ email: squatter.email, password: squatter.password })).status).toBe(401);
+    expect((await request(app).get('/api/auth/me').set(as(squatter.token))).status).toBe(401);
+    expect((await request(app).get('/api/auth/me').set(as(res.body.token))).status).toBe(200);
   });
 
   it('a suspended account is refused', async () => {

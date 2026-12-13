@@ -1,7 +1,10 @@
 import { Router, type Request, type Response } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { authOf, requireAuth, requireRole } from '../auth/middleware.js';
 import { pool, withTransaction, type Queryable } from '../db.js';
+import { config } from '../config.js';
+import { limiterStore } from '../rateLimitStore.js';
 import { badRequest, conflict, HttpError, notFound } from '../errors.js';
 import { managesGround, parseId } from '../venues/access.js';
 import { describe, lockBooking, notify, notifyFacility, pkr } from '../bookings/actions.js';
@@ -97,8 +100,26 @@ const accountBody = z
   })
   .strict();
 
+/**
+ * Per person: at most 30 payment changes (details saved, transfers sent, reviews, balances) in 10 minutes. These carry
+ * images up to 1 MB, so a stuck client or a script can't fill the database.
+ */
+const paymentWriteLimiter = rateLimit({
+  store: limiterStore('payment-writes'),
+  windowMs: 10 * 60 * 1000,
+  limit: 30,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  skip: (req) => !config.RATE_LIMIT || req.method === 'GET',
+  keyGenerator: (req) => `user:${req.auth?.userId ?? 'anonymous'}`,
+  handler: (_req, res) => {
+    res.status(429).json({ message: 'Too many payment changes. Please wait a few minutes and try again.' });
+  },
+});
+
 export const paymentAccountRouter = Router();
-paymentAccountRouter.use(requireAuth, requireRole('ground_owner'));
+// Scoped to its own path: other routers share the /owners prefix.
+paymentAccountRouter.use('/me/payment-account', requireAuth, requireRole('ground_owner'), paymentWriteLimiter);
 
 paymentAccountRouter.get('/me/payment-account', async (req, res) => {
   const a = await paymentAccount(authOf(req).userId);
@@ -236,7 +257,8 @@ async function loadTransfer(bookingId: string, db: Queryable, lock = false): Pro
 }
 
 export const manualPaymentsRouter = Router();
-manualPaymentsRouter.use(requireAuth);
+// Scoped to /bookings/:id/payment: the bookings router shares the /bookings prefix and does its own checks.
+manualPaymentsRouter.use('/:id/payment', requireAuth, paymentWriteLimiter);
 
 manualPaymentsRouter.get('/:id/payment', async (req, res) => {
   const id = parseId(req.params.id, 'Booking');

@@ -292,12 +292,18 @@ authRouter.post('/google', sensitiveLimiter, async (req, res) => {
       assertCanSignIn(user);
       if (!linked) {
         // Google has verified the address, so linking proves ownership the same way our verification email would.
+        // If the address was never verified here, whoever registered it may not own it (an attacker can sign up with
+        // someone else's email first, then wait for them to use Google). Their password and sessions are then dropped,
+        // so only the real owner, signing in with Google now, keeps access; they can set a password by resetting it.
+        const unverified = !user.email_verified;
         await db.query(
           `UPDATE users SET google_sub = $2, email_verified = true, email_verify_token_hash = NULL, email_verify_expires = NULL,
+                            password_hash = CASE WHEN $4 THEN $5 ELSE password_hash END,
                             profile_picture = coalesce(profile_picture, $3), updated_at = CURRENT_TIMESTAMP
             WHERE user_id = $1`,
-          [user.user_id, profile.sub, profile.picture ?? null],
+          [user.user_id, profile.sub, profile.picture ?? null, unverified, NO_PASSWORD],
         );
+        if (unverified) await revokeAllSessions(user.user_id, null, db);
         user = (await findUserById(user.user_id, db))!;
       }
       return { status: 200, session: await startSession(req, res, user, body.remember ?? true, db) };
