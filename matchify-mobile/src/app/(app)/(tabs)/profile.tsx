@@ -71,7 +71,7 @@ export default function Profile() {
             <Chip key={t.key} label={t.label} selected={choice === t.key} onPress={() => setChoice(t.key)} />
           ))}
         </View>
-        <Row icon={Globe} label="Matchify on the web" detail="Teams, tournaments and everything else" onPress={() => void WebBrowser.openBrowserAsync(WEB_URL).catch(() => undefined)} last />
+        <Row icon={Globe} label="Matchify on the web" detail="Reports, analytics and the assistant" onPress={() => void WebBrowser.openBrowserAsync(WEB_URL).catch(() => undefined)} last />
       </Group>
       <Group>
         <Row icon={LogOut} label="Sign out" danger onPress={confirmSignOut} last />

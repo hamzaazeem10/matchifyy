@@ -104,16 +104,16 @@ of Google Maps (proposal names Google Maps).
 
 | # | Role | What to check | Web | Android |
 |---|---|---|---|---|
-| 6.1 | Owner | Create a knockout (4, 8, 16 teams) or league (4 to 10 teams) at their venue, for a sport it has a court for | Done | Not built |
-| 6.2 | Owner | Their tournaments list holds only the tournaments they host | Done | Not built |
-| 6.3 | Captain | Create a team and invite players; players ask to join teams | Done | Not built |
-| 6.4 | Captain | Register a team of the right sport before the start; withdraw before the draw; nobody plays for two teams | Done | Not built |
-| 6.5 | Owner | Close registration and draw: seeded bracket with byes, or round-robin fixtures | Done | Not built |
-| 6.6 | Owner | Every game gets a date and time at the draw; move a game (inside the dates, never two at once); captains told | Done | Not built |
-| 6.7 | Owner | Enter results: a knockout game needs a winner, winners move on, results are final | Done | Not built |
-| 6.8 | Anyone signed in | League table (3 points a win, 1 a draw) and the champion when it ends | Done | Not built |
-| 6.9 | Player | Leaderboard across tournaments: titles, wins, goal difference | Done | Not built |
-| 6.10 | Owner | Cancel a tournament; every captain is told | Done | Not built |
+| 6.1 | Owner | Create a knockout (4, 8, 16 teams) or league (4 to 10 teams) at their venue, for a sport it has a court for | Done | Done |
+| 6.2 | Owner | Their tournaments list holds only the tournaments they host | Done | Done |
+| 6.3 | Captain | Create a team and invite players; players ask to join teams | Done | Done |
+| 6.4 | Captain | Register a team of the right sport before the start; withdraw before the draw; nobody plays for two teams | Done | Done |
+| 6.5 | Owner | Close registration and draw: seeded bracket with byes, or round-robin fixtures | Done | Done |
+| 6.6 | Owner | Every game gets a date and time at the draw; move a game (inside the dates, never two at once); captains told | Done | Done |
+| 6.7 | Owner | Enter results: a knockout game needs a winner, winners move on, results are final | Done | Done |
+| 6.8 | Anyone signed in | League table (3 points a win, 1 a draw) and the champion when it ends | Done | Done |
+| 6.9 | Player | Leaderboard across tournaments: titles, wins, goal difference | Done | Done |
+| 6.10 | Owner | Cancel a tournament; every captain is told | Done | Done |
 | 6.11 | Captain | Notified of registration, draw, game times and results | Done | Done (push) |
 
 ## 6.7 Payments and billing

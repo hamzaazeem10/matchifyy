@@ -1,8 +1,10 @@
-import { Users } from 'lucide-react-native';
+import { router } from 'expo-router';
+import { Shield, Trophy, Users } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useMatches } from '@/api/queries';
 import { MatchCard } from '@/components/cards/cards';
+import { Button } from '@/components/ui/Button';
 import { PagedList } from '@/components/ui/PagedList';
 import { PageTitle } from '@/components/ui/Screen';
 import { EmptyState } from '@/components/ui/States';
@@ -18,6 +20,14 @@ export default function Matches() {
       header={
         <View style={{ gap: 14 }}>
           <PageTitle title="Matches" subtitle="Join a game that needs players" />
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Button label="Teams" icon={Shield} variant="secondary" size="md" onPress={() => router.push('/teams')} testID="open-teams" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button label="Tournaments" icon={Trophy} variant="secondary" size="md" onPress={() => router.push('/tournaments')} testID="open-tournaments" />
+            </View>
+          </View>
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Chip label="Find a match" selected={scope === 'find'} onPress={() => setScope('find')} />
             <Chip label="My matches" selected={scope === 'mine'} onPress={() => setScope('mine')} />

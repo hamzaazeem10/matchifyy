@@ -3,7 +3,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { auth } from '@/auth/actions';
 import { useUser } from '@/auth/session';
-import { ownsVenues } from '@/lib/roles';
+import { isPlayer, ownsVenues } from '@/lib/roles';
 import { PushProvider } from '@/push/PushProvider';
 import { useTheme } from '@/theme/ThemeProvider';
 import { font } from '@/theme/tokens';
@@ -45,6 +45,16 @@ export default function AppLayout() {
         <Stack.Screen name="settings/password" options={{ title: 'Change password' }} />
         <Stack.Screen name="settings/devices" options={{ title: 'Signed-in devices' }} />
         <Stack.Screen name="settings/notifications" options={{ title: 'Notification settings' }} />
+        {/* Tournaments: players follow and enter them, owners host them. */}
+        <Stack.Protected guard={isPlayer(role) || ownsVenues(role)}>
+          <Stack.Screen name="tournaments" options={{ title: 'Tournaments' }} />
+          <Stack.Screen name="tournament/[id]" options={{ title: '' }} />
+          <Stack.Screen name="leaderboard" options={{ title: 'Leaderboard' }} />
+        </Stack.Protected>
+        <Stack.Protected guard={isPlayer(role)}>
+          <Stack.Screen name="teams" options={{ title: 'Teams' }} />
+          <Stack.Screen name="team/[id]" options={{ title: '' }} />
+        </Stack.Protected>
         {/* Owners' venue tools: other roles can't open them, even from a link (the API refuses them too). */}
         <Stack.Protected guard={ownsVenues(role)}>
           <Stack.Screen name="venue/[id]" options={{ title: '' }} />
@@ -55,6 +65,7 @@ export default function AppLayout() {
           <Stack.Screen name="pricing" options={{ title: 'Pricing' }} />
           <Stack.Screen name="payments" options={{ title: 'Payments' }} />
           <Stack.Screen name="staff" options={{ title: 'Staff' }} />
+          <Stack.Screen name="tournament/new" options={{ title: 'Host a tournament' }} />
         </Stack.Protected>
       </Stack>
     </PushProvider>
