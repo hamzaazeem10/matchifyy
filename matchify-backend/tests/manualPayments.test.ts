@@ -186,16 +186,21 @@ describe('a bank-transfer booking', () => {
 
   it('a part payment leaves a balance for the venue to record', async () => {
     await addPaymentAccount(owner.token, { advancePercent: 30 });
+    // Revenue counts what the venue has received: the advance once approved, the rest once the balance is recorded.
+    const revenue = async () => ((await request(app).get('/api/payments/revenue?range=next7').set(as(owner))).body as { revenue: number }[]).reduce((t, d) => t + d.revenue, 0);
+    const before = await revenue();
     const id = (await book(players[3]!, await makeSlot(3000))).body.booking.id;
     expect((await payment(players[3]!, id)).body.advanceDue).toBe(900);
     await submit(players[3]!, id, { amount: 900, reference: ref() }).expect(200);
     const ok = await review(staff, id, { decision: 'approve' });
     expect(ok.body).toMatchObject({ status: 'approved', approvedAmount: 900, balanceDue: 2100 });
     expect((await request(app).get(`/api/bookings/${id}`).set(as(owner))).body.payment.transfer.balanceDue).toBe(2100);
+    expect(await revenue()).toBe(before + 900);
     const bal = await request(app).post(`/api/bookings/${id}/payment/balance`).set(as(owner)).send({});
     expect(bal.status, JSON.stringify(bal.body)).toBe(200);
     expect((await request(app).post(`/api/bookings/${id}/payment/balance`).set(as(owner)).send({})).status).toBe(409);
     expect((await payment(owner, id)).body.balanceDue).toBe(0);
+    expect(await revenue()).toBe(before + 3000);
     await addPaymentAccount(owner.token, { advancePercent: 100 });
   });
 

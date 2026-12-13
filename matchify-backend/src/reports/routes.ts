@@ -8,6 +8,7 @@ import { PEOPLE_CTE } from '../admin/users.js';
 import { buildReport, daysBetween, filtersFor, MAX_RANGE_DAYS, reportQuery, scopeOf, type ReportQuery, type Scope } from './analytics.js';
 import { sendReport, type Report } from './render.js';
 import { liveBooking } from '../bookings/eligibility.js';
+import { receivedSql } from '../payments/received.js';
 
 /*
  * GET /reports/:type?from&to[&ground_id&sport_id&court_id]&format=json|csv|pdf
@@ -128,7 +129,7 @@ async function revenueReport(scope: Scope, q: ReportQuery): Promise<Report> {
   const params: unknown[] = [q.from, q.to];
   const where = await filtersFor(scope, q, params);
   const { rows } = await pool.query<{ slot_date: string; ground_name: string; method: string; status: string; amount: string; refunded: string; live: boolean }>(
-    `SELECT s.slot_date::text AS slot_date, g.ground_name, p.payment_method AS method, p.payment_status AS status, p.amount,
+    `SELECT s.slot_date::text AS slot_date, g.ground_name, p.payment_method AS method, p.payment_status AS status, ${receivedSql()} AS amount,
             coalesce(p.refunded_amount, p.amount) AS refunded,
             ${liveBooking('b')} AS live
        FROM payments p

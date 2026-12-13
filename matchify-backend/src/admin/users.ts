@@ -7,6 +7,7 @@ import { mailer } from '../mail.js';
 import { parseId } from '../venues/access.js';
 import { log } from '../logger.js';
 import { liveBooking } from '../bookings/eligibility.js';
+import { receivedSql } from '../payments/received.js';
 
 /** Admin: platform overview, the user directory, and suspending / reinstating accounts. */
 export const adminUsersRouter = Router();
@@ -108,7 +109,7 @@ adminUsersRouter.get('/overview', async (_req, res) => {
             (SELECT count(*)::int FROM grounds WHERE approval_status = 'pending') AS pending_facilities,
             (SELECT count(*)::int FROM bookings b JOIN slots s ON s.slot_id = b.slot_id
               WHERE date_trunc('month', s.slot_date) = date_trunc('month', app_now()) AND ${liveBooking('b')}) AS bookings_month,
-            (SELECT coalesce(sum(payment_kept(p.payment_status, p.amount, p.refunded_amount)), 0) FROM payments p JOIN bookings b ON b.booking_id = p.booking_id JOIN slots s ON s.slot_id = b.slot_id
+            (SELECT coalesce(sum(payment_kept(p.payment_status, ${receivedSql()}, p.refunded_amount)), 0) FROM payments p JOIN bookings b ON b.booking_id = p.booking_id JOIN slots s ON s.slot_id = b.slot_id
               WHERE p.payment_status IN ('Paid', 'Refunded') AND date_trunc('month', s.slot_date) = date_trunc('month', app_now())) AS revenue_month,
             (SELECT count(*)::int FROM matches m JOIN bookings b ON b.booking_id = m.booking_id JOIN slots s ON s.slot_id = b.slot_id
               WHERE m.match_status IN ('Open', 'Full', 'Started') AND (s.slot_date + s.end_time) > app_now()) AS active_matches,

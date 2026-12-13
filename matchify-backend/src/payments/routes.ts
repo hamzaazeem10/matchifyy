@@ -5,6 +5,7 @@ import { pool, withTransaction } from '../db.js';
 import { conflict, notFound } from '../errors.js';
 import { parseId } from '../venues/access.js';
 import { describe, notify, pkr } from '../bookings/actions.js';
+import { receivedSql } from './received.js';
 import {
   BOOKING_COLUMNS,
   BOOKING_FROM,
@@ -56,7 +57,7 @@ function toPayment(r: BookingRow) {
 const STATUS_SQL = `coalesce(p.payment_status, CASE b.payment_status WHEN 'Paid' THEN 'Paid' WHEN 'Refunded' THEN 'Refunded' ELSE 'Pending' END)`;
 const AMOUNT_SQL = 'coalesce(p.amount, b.amount)';
 /** What the venue keeps: a paid payment in full, and the part of a refunded one that wasn't given back (late cancellations). */
-const KEPT_SQL = `payment_kept(${STATUS_SQL}, ${AMOUNT_SQL}, p.refunded_amount)`;
+const KEPT_SQL = `payment_kept(${STATUS_SQL}, coalesce(${receivedSql()}, b.amount), p.refunded_amount)`;
 /** What went back to the player from a refunded payment. */
 const REFUNDED_SQL = `coalesce(p.refunded_amount, ${AMOUNT_SQL})`;
 /** Payment date in Pakistan local time (timestamps are stored in UTC). */
