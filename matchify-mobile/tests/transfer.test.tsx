@@ -35,6 +35,10 @@ jest.mock('react-native-reanimated', () => {
     withTiming: (v: unknown) => v,
   };
 });
+const mockPick = jest.fn();
+jest.mock('expo-image-picker', () => ({ launchImageLibraryAsync: (...args: unknown[]) => mockPick(...args) }));
+const PNG64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const picked = (over: Record<string, unknown> = {}) => ({ canceled: false, assets: [{ uri: 'file:///r.png', mimeType: 'image/png', base64: PNG64, ...over }] });
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 
 const owner: AuthUser = { id: '3', full_name: 'Owais Owner', email: 'owais@gmail.com', role: 'ground_owner', email_verified: true };
@@ -179,7 +183,7 @@ describe('the venue verifying a transfer', () => {
 });
 
 describe('the owner’s payment details', () => {
-  it('checks the account number, then saves without touching the QR code', async () => {
+  it('checks the account number, then saves (no QR code chosen: none is sent)', async () => {
     await session.start(sessionFor(2, owner));
     answer('GET /owners/me/payment-account', { json: { account: null } });
     answer('PUT /owners/me/payment-account', ({ body }) => ({ json: { account: { ...body, hasQr: false, updatedAt: new Date().toISOString() } } }));
@@ -203,5 +207,58 @@ describe('the owner’s payment details', () => {
     answer('GET /owners/me/payment-account', { status: 403, json: { message: 'Forbidden' } });
     await show(<PaymentDetails />);
     expect(await screen.findByText('Only venue owners set payment details.')).toBeTruthy();
+  });
+});
+
+describe('images on Android', () => {
+  it('a player can attach a receipt; a wrong type or a too-large image is refused before sending', async () => {
+    await session.start(sessionFor(1, player));
+    mockParams = { id: '41' };
+    answer('GET /bookings/41', { json: held });
+    answer('GET /bookings/41/cancellation-preview', { json: { allowed: true, refundPercent: 100, refundAmount: 0 } });
+    answer('GET /bookings/41/payment', { json: transfer({ canSubmit: true }) });
+    answer('POST /bookings/41/payment/submission', { json: transfer({ status: 'awaiting_review', submission: { amount: 1500, reference: 'TXN12345', at: new Date().toISOString(), hasReceipt: true } }) });
+    await show(<BookingScreen />);
+
+    mockPick.mockResolvedValueOnce(picked({ mimeType: 'image/gif' }));
+    await fireEvent.press(await screen.findByTestId('transfer-receipt'));
+    expect(await screen.findByText('Choose a PNG, JPEG or WebP image.')).toBeTruthy();
+    mockPick.mockResolvedValueOnce(picked({ base64: 'A'.repeat(1_500_000) }));
+    await fireEvent.press(screen.getByTestId('transfer-receipt'));
+    expect(await screen.findByText('The image must be at most 1024 KB.')).toBeTruthy();
+
+    mockPick.mockResolvedValueOnce(picked());
+    await fireEvent.press(screen.getByTestId('transfer-receipt'));
+    expect(await screen.findByText('Receipt attached: choose another')).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId('transfer-reference'), 'TXN12345');
+    await fireEvent.press(screen.getByTestId('transfer-send'));
+    await waitFor(() => expect(callsTo('POST /bookings/41/payment/submission')).toHaveLength(1));
+    expect(callsTo('POST /bookings/41/payment/submission')[0]?.body).toEqual({ amount: 1500, reference: 'TXN12345', receiptImage: `data:image/png;base64,${PNG64}` });
+  });
+
+  it('an owner can add a QR code, and remove it', async () => {
+    await session.start(sessionFor(2, owner));
+    const account = { accountTitle: 'Arena Sports', bankName: 'Meezan Bank', accountNumber: '01234567890', instructions: '', advancePercent: 100, hasQr: false, updatedAt: '2026-12-13T10:00:00Z' };
+    answer('GET /owners/me/payment-account', { json: { account } });
+    answer('PUT /owners/me/payment-account', ({ body }) => ({ json: { account: { ...account, hasQr: !!body.qrImage, updatedAt: new Date().toISOString() } } }));
+    await show(<PaymentDetails />);
+    mockPick.mockResolvedValueOnce(picked());
+    await fireEvent.press(await screen.findByTestId('pay-qr'));
+    expect(await screen.findByLabelText('Your payment QR code')).toBeTruthy();
+    await fireEvent.press(screen.getByTestId('pay-save'));
+    await waitFor(() => expect(callsTo('PUT /owners/me/payment-account')).toHaveLength(1));
+    expect(callsTo('PUT /owners/me/payment-account')[0]?.body.qrImage).toBe(`data:image/png;base64,${PNG64}`);
+  });
+
+  it('removing the QR code sends null', async () => {
+    await session.start(sessionFor(2, owner));
+    const account = { accountTitle: 'Arena Sports', bankName: 'Meezan Bank', accountNumber: '01234567890', instructions: '', advancePercent: 100, hasQr: true, updatedAt: '2026-12-13T10:00:00Z' };
+    answer('GET /owners/me/payment-account', { json: { account } });
+    answer('PUT /owners/me/payment-account', ({ body }) => ({ json: { account: { ...account, ...body } } }));
+    await show(<PaymentDetails />);
+    await fireEvent.press(await screen.findByTestId('pay-qr-remove'));
+    await fireEvent.press(screen.getByTestId('pay-save'));
+    await waitFor(() => expect(callsTo('PUT /owners/me/payment-account')).toHaveLength(1));
+    expect(callsTo('PUT /owners/me/payment-account')[0]?.body.qrImage).toBeNull();
   });
 });

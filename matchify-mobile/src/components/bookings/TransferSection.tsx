@@ -11,21 +11,22 @@ import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { API_URL } from '@/lib/config';
 import { formatAgo, formatPKR } from '@/lib/format';
+import { MAX_RECEIPT_BYTES, pickImage } from '@/lib/pickImage';
 
 const TONE: Record<TransferStatus, Tone> = { awaiting_submission: 'warning', awaiting_review: 'info', rejected: 'danger', approved: 'brand', closed: 'neutral' };
 const minutesLeft = (iso: string) => Math.max(0, Math.round((Date.parse(iso) - Date.now()) / 60_000));
 
-/** The venue's QR code. The API serves it to signed-in people only, so the request carries the access token. */
-function VenueQr({ bookingId, title }: { bookingId: string; title: string }) {
+/** The venue's QR code or the player's receipt. The API serves them to signed-in people only, so the request carries the access token. */
+function ProtectedImage({ bookingId, which, label }: { bookingId: string; which: 'qr' | 'receipt'; label: string }) {
   const [failed, setFailed] = useState(false);
   const token = session.accessToken();
-  if (failed || !token) return <Text variant="small" color="textFaint">The QR code couldn’t be loaded. Use the account number above.</Text>;
+  if (failed || !token) return <Text variant="small" color="textFaint">{which === 'qr' ? 'The QR code couldn’t be loaded. Use the account number above.' : 'The receipt couldn’t be loaded.'}</Text>;
   return (
     <Image
-      accessibilityLabel={`QR code to pay ${title}`}
-      source={{ uri: `${API_URL}/bookings/${encodeURIComponent(bookingId)}/payment/qr`, headers: { Authorization: `Bearer ${token}` } }}
+      accessibilityLabel={label}
+      source={{ uri: `${API_URL}/bookings/${encodeURIComponent(bookingId)}/payment/${which}`, headers: { Authorization: `Bearer ${token}` } }}
       onError={() => setFailed(true)}
-      style={{ width: 200, height: 200, alignSelf: 'center', backgroundColor: '#fff', borderRadius: 12 }}
+      style={{ width: which === 'qr' ? 200 : '100%', height: which === 'qr' ? 200 : 320, alignSelf: 'center', backgroundColor: '#fff', borderRadius: 12 }}
       resizeMode="contain"
     />
   );
@@ -36,16 +37,26 @@ function PlayerForm({ view }: { view: TransferView }) {
   const submit = useSubmitTransfer(view.bookingId);
   const [amount, setAmount] = useState(String(view.advanceDue));
   const [reference, setReference] = useState('');
-  const [errors, setErrors] = useState<{ amount?: string; reference?: string }>({});
+  const [receipt, setReceipt] = useState<string | null>(null);
+  const [errors, setErrors] = useState<{ amount?: string; reference?: string; receipt?: string }>({});
+  const chooseReceipt = async () => {
+    setErrors((e) => ({ ...e, receipt: undefined }));
+    try {
+      const picked = await pickImage(MAX_RECEIPT_BYTES);
+      if (picked) setReceipt(picked);
+    } catch (err) {
+      setErrors((e) => ({ ...e, receipt: (err as Error).message }));
+    }
+  };
   const send = () => {
     const n = Number(amount);
-    const next: typeof errors = {};
+    const next: { amount?: string; reference?: string } = {};
     if (!amount || !Number.isFinite(n) || n < view.advanceDue) next.amount = `Send at least ${formatPKR(view.advanceDue)}.`;
     else if (n > view.amount) next.amount = `That’s more than the booking costs (${formatPKR(view.amount)}).`;
     if (reference.trim().length < 4) next.reference = 'Enter the transaction reference from your bank app (at least 4 characters).';
-    setErrors(next);
+    setErrors((e) => ({ ...next, receipt: e.receipt }));
     if (Object.keys(next).length) return;
-    submit.mutate({ amount: n, reference: reference.trim() }, { onSuccess: () => toast('Sent. The venue will check its account.'), onError: (e) => toast(messageOf(e), 'error') });
+    submit.mutate({ amount: n, reference: reference.trim(), ...(receipt ? { receiptImage: receipt } : {}) }, { onSuccess: () => toast('Sent. The venue will check its account.'), onError: (e) => toast(messageOf(e), 'error') });
   };
   return (
     <View style={{ gap: 12 }}>
@@ -54,6 +65,25 @@ function PlayerForm({ view }: { view: TransferView }) {
       </Text>
       <Input label="Amount sent (PKR)" keyboardType="number-pad" value={amount} onChangeText={(v) => setAmount(v.replace(/[^\d]/g, ''))} error={errors.amount} testID="transfer-amount" />
       <Input label="Transaction reference" value={reference} maxLength={100} autoCapitalize="characters" onChangeText={setReference} error={errors.reference} hint="The ID or reference your bank app shows." testID="transfer-reference" />
+      <View style={{ gap: 6 }}>
+        <Button
+          label={receipt ? 'Receipt attached: choose another' : 'Attach receipt screenshot (optional)'}
+          variant="secondary"
+          size="md"
+          onPress={() => void chooseReceipt()}
+          testID="transfer-receipt"
+        />
+        {receipt && <Button label="Remove receipt" variant="ghost" size="md" onPress={() => setReceipt(null)} />}
+        {errors.receipt ? (
+          <Text variant="small" color="danger">
+            {errors.receipt}
+          </Text>
+        ) : (
+          <Text variant="small" color="textFaint">
+            PNG, JPEG or WebP, up to 1 MB. The venue still checks its account.
+          </Text>
+        )}
+      </View>
       <Button label="Send payment details" loading={submit.isPending} onPress={send} testID="transfer-send" />
     </View>
   );
@@ -127,7 +157,7 @@ export function TransferSection({ bookingId, viewer }: { bookingId: string; view
             </Text>
             {!!view.payee.instructions && <Text variant="small" color="textMuted">{view.payee.instructions}</Text>}
             <Text variant="small" color="textMuted">Put {view.reference} in the transfer note.</Text>
-            {view.hasQr && <VenueQr bookingId={bookingId} title={view.payee.accountTitle} />}
+            {view.hasQr && <ProtectedImage bookingId={bookingId} which="qr" label={`QR code to pay ${view.payee.accountTitle}`} />}
           </View>
         </Group>
       )}
@@ -141,8 +171,10 @@ export function TransferSection({ bookingId, viewer }: { bookingId: string; view
       {view.submission && (
         <Text variant="small" color="textMuted">
           {viewer === 'player' ? 'You sent' : 'The player says they sent'} {formatPKR(view.submission.amount)}, reference {view.submission.reference}, {formatAgo(view.submission.at)}.
-          {view.submission.hasReceipt && viewer === 'venue' ? ' They also uploaded a receipt, which you can see on the website.' : ''}
         </Text>
+      )}
+      {view.submission?.hasReceipt && view.status !== 'rejected' && (
+        <ProtectedImage bookingId={bookingId} which="receipt" label={viewer === 'venue' ? 'Receipt uploaded by the player' : 'Your receipt'} />
       )}
 
       {viewer === 'player' && view.canSubmit && <PlayerForm view={view} />}

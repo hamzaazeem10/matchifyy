@@ -33,7 +33,7 @@ const config: ExpoConfig = {
       backgroundColor: '#b4471e',
     },
     permissions: ['android.permission.INTERNET', 'android.permission.POST_NOTIFICATIONS', 'android.permission.ACCESS_COARSE_LOCATION'],
-    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE', 'android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_BACKGROUND_LOCATION'],
+    blockedPermissions: ['android.permission.SYSTEM_ALERT_WINDOW', 'android.permission.READ_EXTERNAL_STORAGE', 'android.permission.WRITE_EXTERNAL_STORAGE', 'android.permission.ACCESS_FINE_LOCATION', 'android.permission.ACCESS_BACKGROUND_LOCATION', 'android.permission.CAMERA', 'android.permission.RECORD_AUDIO'],
     ...(hasFirebase ? { googleServicesFile: googleServices } : {}),
     ...(web
       ? {
@@ -59,6 +59,8 @@ const config: ExpoConfig = {
       'expo-splash-screen',
       { image: './assets/images/splash.png', imageWidth: 132, backgroundColor: '#efeee7', dark: { image: './assets/images/splash.png', backgroundColor: '#0b0d07' } },
     ],
+    // Receipts and QR codes come from the system photo picker, which needs no storage or camera permission.
+    ['expo-image-picker', { photosPermission: 'Matchify uses your photos only for the receipt or QR code you choose.', cameraPermission: false, microphonePermission: false }],
     ['expo-location', { locationWhenInUsePermission: 'Matchify uses your location to find courts near you.', isAndroidBackgroundLocationEnabled: false }],
     ['expo-notifications', { icon: './assets/images/notification.png', color: '#b4471e', defaultChannel: 'account' }],
   ],

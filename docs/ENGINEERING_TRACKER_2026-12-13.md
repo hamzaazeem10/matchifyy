@@ -59,8 +59,6 @@ With the deploy-time runner, set `MIGRATE_CONFIRM=020_manual_payments.sql` for t
 
 ## Known limitations
 
-- Android cannot upload a receipt or a QR code; both are done on the website. Android shows the venue's QR code and
-  tells the venue when a receipt exists.
 - Refunds of bank transfers happen outside Matchify. The app records and announces them but moves no money.
 - The demo (mock) web mode has no transfer flow, because a bank transfer needs the live server.
 - `npm audit` lists 24 moderate issues in Expo's build tools (glob, minimatch, css-what). These are build-time packages

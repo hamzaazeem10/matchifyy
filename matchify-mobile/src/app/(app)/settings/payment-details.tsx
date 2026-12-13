@@ -1,9 +1,9 @@
 import { router } from 'expo-router';
-import { Alert, View } from 'react-native';
+import { Alert, Image, View } from 'react-native';
 import { useState } from 'react';
 import { messageOf } from '@/api/http';
 import { accountNumberProblem, usePaymentAccount, useRemovePaymentAccount, useSavePaymentAccount, type PaymentAccount } from '@/api/payments';
-import { useUser } from '@/auth/session';
+import { session, useUser } from '@/auth/session';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Screen } from '@/components/ui/Screen';
@@ -11,6 +11,8 @@ import { ErrorState, LoadingCards } from '@/components/ui/States';
 import { Chip, Notice } from '@/components/ui/Surface';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
+import { API_URL } from '@/lib/config';
+import { MAX_QR_BYTES, pickImage } from '@/lib/pickImage';
 import { ownsVenues } from '@/lib/roles';
 
 /** The common choices; any other share set on the website is shown too. */
@@ -27,6 +29,20 @@ function PaymentForm({ account }: { account: PaymentAccount | null }) {
   const [advance, setAdvance] = useState<number>(account?.advancePercent ?? 100);
   const [errors, setErrors] = useState<{ title?: string; bank?: string; number?: string }>({});
   const [problem, setProblem] = useState<string | null>(null);
+  // undefined: keep the current QR code; null: remove it; a data URL: replace it.
+  const [qr, setQr] = useState<string | null | undefined>(undefined);
+  const [qrError, setQrError] = useState<string>();
+  const showsQr = qr !== undefined ? qr !== null : !!account?.hasQr;
+  const token = session.accessToken();
+  const chooseQr = async () => {
+    setQrError(undefined);
+    try {
+      const picked = await pickImage(MAX_QR_BYTES);
+      if (picked) setQr(picked);
+    } catch (err) {
+      setQrError((err as Error).message);
+    }
+  };
 
   const submit = () => {
     const next: typeof errors = {};
@@ -38,7 +54,7 @@ function PaymentForm({ account }: { account: PaymentAccount | null }) {
     setProblem(null);
     if (Object.keys(next).length) return;
     save.mutate(
-      { accountTitle: title.trim(), bankName: bank.trim(), accountNumber: number.trim(), instructions: instructions.trim(), advancePercent: advance },
+      { accountTitle: title.trim(), bankName: bank.trim(), accountNumber: number.trim(), instructions: instructions.trim(), advancePercent: advance, ...(qr !== undefined ? { qrImage: qr } : {}) },
       {
         onSuccess: () => {
           toast('Payment details saved. Players booking by bank transfer now see them.');
@@ -66,7 +82,37 @@ function PaymentForm({ account }: { account: PaymentAccount | null }) {
         </View>
       </View>
       <Input label="Instructions for players (optional)" value={instructions} maxLength={500} multiline onChangeText={setInstructions} hint="For example: put the booking reference in the transfer note." testID="pay-instructions" />
-      <Notice tone="info">{account?.hasQr ? 'Your QR code is kept as it is. Change it on the website.' : 'You can add a QR code for your account on the website.'} Bookings already made keep the details they were shown.</Notice>
+      <View style={{ gap: 8 }}>
+        <Text variant="smallStrong" color="textMuted">
+          QR code (optional)
+        </Text>
+        {showsQr &&
+          (qr ? (
+            <Image accessibilityLabel="Your payment QR code" source={{ uri: qr }} style={{ width: 160, height: 160, backgroundColor: '#fff', borderRadius: 12 }} resizeMode="contain" />
+          ) : token ? (
+            <Image accessibilityLabel="Your payment QR code" source={{ uri: `${API_URL}/owners/me/payment-account/qr`, headers: { Authorization: `Bearer ${token}` } }} style={{ width: 160, height: 160, backgroundColor: '#fff', borderRadius: 12 }} resizeMode="contain" />
+          ) : null)}
+        <View style={{ flexDirection: 'row', gap: 8 }}>
+          <View style={{ flex: 1 }}>
+            <Button label={showsQr ? 'Change QR code' : 'Add QR code'} variant="secondary" size="md" onPress={() => void chooseQr()} testID="pay-qr" />
+          </View>
+          {showsQr && (
+            <View style={{ flex: 1 }}>
+              <Button label="Remove QR code" variant="ghost" size="md" onPress={() => setQr(null)} testID="pay-qr-remove" />
+            </View>
+          )}
+        </View>
+        {qrError ? (
+          <Text variant="small" color="danger">
+            {qrError}
+          </Text>
+        ) : (
+          <Text variant="small" color="textFaint">
+            PNG, JPEG or WebP, up to 512 KB. Changes are saved with the button below.
+          </Text>
+        )}
+      </View>
+      <Notice tone="info">Bookings already made keep the details they were shown.</Notice>
       {problem && <Notice>{problem}</Notice>}
       <Button label="Save payment details" loading={save.isPending} onPress={submit} testID="pay-save" />
       {account && (

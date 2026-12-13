@@ -42,7 +42,8 @@ export interface PaymentAccount extends Payee {
   updatedAt: string;
 }
 
-export type PaymentAccountInput = Payee & { advancePercent: number };
+/** qrImage: a data URL to set a new QR code, null to remove it, left out to keep it. */
+export type PaymentAccountInput = Payee & { advancePercent: number; qrImage?: string | null };
 
 export const transferStatusLabels: Record<TransferStatus, string> = {
   awaiting_submission: 'Waiting for your payment details',
@@ -86,7 +87,7 @@ function useTransferChange<Args, Result>(change: (args: Args) => Promise<Result>
 }
 
 export const useSubmitTransfer = (bookingId: string) =>
-  useTransferChange((body: { amount: number; reference: string }) => api.post<TransferView>(`${path(bookingId)}/submission`, body));
+  useTransferChange((body: { amount: number; reference: string; receiptImage?: string }) => api.post<TransferView>(`${path(bookingId)}/submission`, body));
 export const useReviewTransfer = (bookingId: string) =>
   useTransferChange((body: { decision: 'approve' } | { decision: 'reject'; note: string }) => api.post<TransferView>(`${path(bookingId)}/review`, body));
 export const useRecordBalance = (bookingId: string) => useTransferChange(() => api.post<unknown>(`${path(bookingId)}/balance`));
@@ -97,7 +98,6 @@ export const usePaymentAccount = () =>
 export function useSavePaymentAccount() {
   const client = useQueryClient();
   return useMutation({
-    // No qrImage: the QR code is kept as it is (it is added on the website).
     mutationFn: (input: PaymentAccountInput) => api.put<{ account: PaymentAccount }>('/owners/me/payment-account', input).then((r) => r.account),
     onSuccess: (account) => client.setQueryData(['payment-account'], account),
   });

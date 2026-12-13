@@ -132,8 +132,8 @@ of Google Maps (proposal names Google Maps).
 | 7.10 | Owner | Withdraw earnings (payout) | Partial (simulated; no real payouts) | Not built |
 | 7.11 | Admin | Reconciliation: every wallet equals its ledger | Done | n/a |
 | 7.12 | Supervisor decision | Platform commission on bookings | Open | Open |
-| 7.13 | Owner | Payment details: account title, bank, account number or IBAN, instructions, share due up front, QR code | Done | Done (QR code is added on the website) |
-| 7.14 | Player | Bank-transfer booking: slot held up to 60 minutes; send amount and bank reference (receipt optional); see a rejection's reason and resend | Done | Done (receipt upload on the website only) |
+| 7.13 | Owner | Payment details: account title, bank, account number or IBAN, instructions, share due up front, QR code | Done | Done |
+| 7.14 | Player | Bank-transfer booking: slot held up to 60 minutes; send amount and bank reference (receipt optional); see a rejection's reason and resend | Done | Done |
 | 7.15 | Owner, Staff | Verify a transfer: approve (confirms the booking) or reject with a reason; record the balance; full history | Done | Done |
 | 7.16 | System | Holds that run out release the slot; unanswered transfers close at the session start with a "refund outside Matchify" notice; duplicate references refused | Done | n/a |
 
