@@ -34,6 +34,8 @@ describe('recommended games', () => {
     expect(await within(li).findByText('Request pending')).toBeTruthy();
     expect(joinSpy).toHaveBeenCalledTimes(1);
     await user.click(within(li).getByRole('button', { name: 'Cancel request' }));
+    const confirm = await screen.findByRole('dialog', { name: 'Withdraw your join request?' });
+    await user.click(within(confirm).getByRole('button', { name: 'Withdraw request' }));
     expect(await within(li).findByRole('button', { name: 'Request to join' })).toBeTruthy();
     expect(withdraw).toHaveBeenCalledWith(expect.anything(), 'r1');
   });

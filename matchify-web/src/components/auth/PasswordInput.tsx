@@ -45,7 +45,7 @@ export function PasswordInput({
           aria-describedby={error ? `${id}-error` : undefined}
           className={[
             'h-10 w-full rounded-lg border bg-surface-raised pl-3 pr-10 text-sm text-text placeholder:text-text-faint outline-none transition-colors',
-            error ? 'border-danger focus:border-danger' : 'border-border focus:border-brand/50',
+            error ? 'border-danger focus:border-danger focus:ring-4 focus:ring-danger/15' : 'border-border focus:border-brand focus:ring-4 focus:ring-brand/15',
           ].join(' ')}
         />
         <button

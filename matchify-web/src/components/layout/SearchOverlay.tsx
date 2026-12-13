@@ -68,7 +68,7 @@ export function SearchOverlay({ onClose }: { onClose: () => void }) {
           }}
           placeholder="Search…"
           aria-label="Search Matchify"
-          className="h-11 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand/50"
+          className="h-11 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand focus:ring-4 focus:ring-brand/15"
         />
       </div>
 

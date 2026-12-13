@@ -214,11 +214,22 @@ describe('Account', () => {
     expect((await within(dialog).findByRole('alert', {}, WAIT)).textContent).toMatch(/upcoming booking/);
   });
 
-  it('signs the user out', async () => {
+  it('logs the user out only after they confirm', async () => {
     const user = userEvent.setup();
     await openSettings('ground_owner', '/settings/account');
-    await user.click(await screen.findByRole('button', { name: 'Sign out' }, WAIT));
+    await user.click(await screen.findByRole('button', { name: 'Log out' }, WAIT));
+    let dialog = await screen.findByRole('dialog', { name: 'Confirm Logout' });
+    expect(within(dialog).getByText('Are you sure you want to log out of your Matchify account?')).toBeTruthy();
+    // Cancel keeps the session.
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Confirm Logout' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Log out' })).toBeTruthy();
+    // Confirming signs out and goes to sign-in.
+    await user.click(screen.getByRole('button', { name: 'Log out' }));
+    dialog = await screen.findByRole('dialog', { name: 'Confirm Logout' });
+    await user.click(within(dialog).getByRole('button', { name: 'Yes, Log Out' }));
     expect(await screen.findByRole('heading', { name: /welcome back/i }, WAIT)).toBeTruthy();
+    expect(localStorage.getItem('matchify_session')).toBeNull();
   });
 
   it('deactivates a player and returns them to the sign-in page', async () => {

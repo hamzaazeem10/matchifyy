@@ -1,5 +1,5 @@
 import { adminService } from './adminService';
-import { mockDelay, USE_MOCK_DATA } from './api';
+import { isLive, mockDelay, USE_MOCK_DATA } from './api';
 import { bookingService } from './bookingService';
 import { courtService } from './courtService';
 import { discoveryService } from './discoveryService';
@@ -58,8 +58,10 @@ function sourcesFor(viewer: AuthUser, q: string): Source[] {
           return [...new Map([...b.data, ...a.data].map((t) => [t.id, t])).values()].slice(0, PER_GROUP).map((t) => ({ id: t.id, group: 'Teams' as const, title: t.name, subtitle: `${t.sportName} · captain ${t.captainName}`, path: `/teams/${t.id}` }));
         },
         async () => (await tournamentService.list({ search: q, pageSize: PER_GROUP }, viewer)).data.map((t) => ({ id: t.id, group: 'Tournaments' as const, title: t.name, subtitle: `${t.sportName} · ${t.facilityName}`, path: `/tournaments/${t.id}` })),
+        // The demo directory only. With the live backend there's no player-wide search endpoint, and the demo names
+        // would link to profiles that don't exist, so live search leaves players out (find them via teams or matches).
         async () =>
-          playerDirectory()
+          (isLive('community') ? [] : playerDirectory())
             .filter((p) => p.playerId !== viewer.id && p.name.toLowerCase().includes(needle))
             .slice(0, PER_GROUP)
             .map((p) => ({ id: p.playerId, group: 'Players' as const, title: p.name, subtitle: 'Player', path: `/players/${p.playerId}` })),
@@ -67,17 +69,21 @@ function sourcesFor(viewer: AuthUser, q: string): Source[] {
     case 'ground_owner':
       return [
         async () => (await bookingService.list({ search: q, pageSize: PER_GROUP })).data.map((b) => ({ id: b.id, group: 'Bookings' as const, title: `${b.reference} · ${b.player_name}`, subtitle: `${b.courtName} · ${b.facilityName}`, path: `/bookings/${b.id}` })),
+        // Live: the backend already scopes /grounds and /courts to what this owner manages.
         async () =>
-          groundService
-            .getSnapshot()
-            .filter((f) => f.owner_id === viewer.id && `${f.name} ${f.city}`.toLowerCase().includes(needle))
+          (isLive('venues') ? await groundService.getAll() : groundService.getSnapshot().filter((f) => f.owner_id === viewer.id))
+            .filter((f) => `${f.name} ${f.city}`.toLowerCase().includes(needle))
             .slice(0, PER_GROUP)
             .map((f) => ({ id: f.id, group: 'Facilities' as const, title: f.name, subtitle: f.city, path: '/facilities' })),
         async () => {
-          const mine = new Set(groundService.getSnapshot().filter((f) => f.owner_id === viewer.id).map((f) => f.id));
-          return courtService
-            .getSnapshot()
-            .filter((c) => mine.has(c.ground_id) && `${c.name} ${c.sport.name}`.toLowerCase().includes(needle))
+          const courts = isLive('venues')
+            ? await courtService.getAll()
+            : (() => {
+                const mine = new Set(groundService.getSnapshot().filter((f) => f.owner_id === viewer.id).map((f) => f.id));
+                return courtService.getSnapshot().filter((c) => mine.has(c.ground_id));
+              })();
+          return courts
+            .filter((c) => `${c.name} ${c.sport.name}`.toLowerCase().includes(needle))
             .slice(0, PER_GROUP)
             .map((c) => ({ id: c.id, group: 'Courts' as const, title: c.name, subtitle: c.sport.name, path: '/courts' }));
         },

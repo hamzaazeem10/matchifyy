@@ -35,12 +35,13 @@ const check = (name, ok, detail = '') => {
   // Facilities: empty, then add one
   await page.goto(`${base}/facilities`);
   await page.getByRole('button', { name: 'Add Facility' }).first().click();
-  await page.getByLabel('Facility Name').fill('DHA Sports Complex');
-  await page.getByLabel('Address').fill('Phase 6, Khayaban-e-Ittehad');
-  await page.getByLabel('City').fill('Karachi');
-  await page.getByLabel('Phone').fill('021 35341234');
-  await page.getByLabel('Email').fill('bookings@dhasports.pk');
-  const sports = page.getByRole('group', { name: /Sports Offered/ });
+  const facilityForm = page.getByRole('dialog');
+  await facilityForm.getByLabel('Facility Name').fill('DHA Sports Complex');
+  await facilityForm.getByRole('textbox', { name: /^Address/ }).fill('Phase 6, Khayaban-e-Ittehad');
+  await facilityForm.getByLabel('City').fill('Karachi');
+  await facilityForm.getByLabel('Phone').fill('021 35341234');
+  await facilityForm.getByRole('textbox', { name: /^Email/ }).fill('bookings@dhasports.pk');
+  const sports = facilityForm.getByRole('group', { name: /Sports Offered/ });
   await sports.getByRole('button', { name: 'Futsal' }).click();
   await sports.getByRole('button', { name: 'Padel' }).click();
   check('sport options report their selected state', (await sports.getByRole('button', { name: 'Futsal' }).getAttribute('aria-pressed')) === 'true');

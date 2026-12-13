@@ -155,7 +155,7 @@ export function AdminUsers() {
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="Search by name or email…"
             aria-label="Search users"
-            className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand/50"
+            className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand focus:ring-4 focus:ring-brand/15"
           />
         </div>
         <Select value={role} onChange={(e) => { setRole(e.target.value as RoleName | 'all'); setPage(1); }} aria-label="Filter by role">
@@ -217,7 +217,7 @@ export function AdminUsers() {
         cancelLabel="Go back"
         onClose={() => setReinstating(null)}
         onConfirm={() => {
-          if (reinstating) reinstate(reinstating);
+          return reinstating ? reinstate(reinstating) : undefined;
         }}
       />
     </div>

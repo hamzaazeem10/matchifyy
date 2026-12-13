@@ -252,7 +252,7 @@ export function Matches() {
         danger
         onClose={() => setWithdrawTarget(null)}
         onConfirm={() => {
-          if (withdrawTarget) withdraw(withdrawTarget);
+          return withdrawTarget ? withdraw(withdrawTarget) : undefined;
         }}
       />
     </div>

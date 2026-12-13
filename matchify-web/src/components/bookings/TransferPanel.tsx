@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { AlertTriangle, Landmark, Loader2 } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { CopyButton } from '@/components/ui/CopyButton';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
@@ -110,6 +111,7 @@ function VenueReview({ view, onDone }: { view: TransferView; onDone: (v: Transfe
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<'approve' | 'reject' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirmingApprove, setConfirmingApprove] = useState(false);
   async function decide(decision: 'approve' | 'reject') {
     if (decision === 'reject' && note.trim().length < 5) return setError('Tell the player what’s wrong (at least 5 characters).');
     setBusy(decision);
@@ -142,7 +144,7 @@ function VenueReview({ view, onDone }: { view: TransferView; onDone: (v: Transfe
         </>
       ) : (
         <div className="flex gap-2">
-          <Button size="sm" disabled={busy !== null} onClick={() => void decide('approve')}>
+          <Button size="sm" disabled={busy !== null} onClick={() => setConfirmingApprove(true)}>
             {busy === 'approve' ? 'Approving…' : 'Money received: approve'}
           </Button>
           <Button variant="secondary" size="sm" onClick={() => setRejecting(true)}>
@@ -155,6 +157,16 @@ function VenueReview({ view, onDone }: { view: TransferView; onDone: (v: Transfe
           {error}
         </p>
       )}
+      <ConfirmDialog
+        open={confirmingApprove}
+        title="Approve this payment?"
+        description="Only approve once the money is in your bank account. The booking is marked as paid and the player is told. This can’t be undone from Matchify."
+        confirmLabel="Yes, money received"
+        cancelLabel="Not yet"
+        busyLabel="Approving…"
+        onClose={() => setConfirmingApprove(false)}
+        onConfirm={() => decide('approve')}
+      />
     </div>
   );
 }

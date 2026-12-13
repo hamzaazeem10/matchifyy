@@ -48,7 +48,7 @@ export function SlotsToolbar(props: SlotsToolbarProps) {
           value={date}
           onChange={(e) => e.target.value && onDateChange(e.target.value)}
           aria-label="Pick a date"
-          className="h-9 rounded-lg border border-border bg-surface-raised px-3 text-sm text-text outline-none focus:border-brand/50"
+          className="h-9 rounded-lg border border-border bg-surface-raised px-3 text-sm text-text outline-none focus:border-brand focus:ring-4 focus:ring-brand/15"
         />
         {date !== todayISO() && (
           <Button size="sm" variant="secondary" onClick={() => onDateChange(todayISO())}>

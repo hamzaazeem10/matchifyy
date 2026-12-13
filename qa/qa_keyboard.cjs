@@ -86,7 +86,7 @@ async function tabWalk(page, where, stops = 60) {
   await p2.goto(`${base}/login`);
   await p2.getByLabel('Email').fill(latest('p7.zara.%'));
   await p2.getByLabel('Password', { exact: true }).fill('Venue#2026x');
-  await p2.getByRole('button', { name: 'Sign in' }).click();
+  await p2.getByRole('button', { name: 'Sign in', exact: true }).click();
   await p2.waitForURL((u) => !u.pathname.startsWith('/login'));
   const ground = psql(`select g.ground_id from grounds g join users u on u.user_id=g.owner_id where u.email like 'p7.kamran.%' order by g.ground_id desc limit 1`);
   for (const path of ['/dashboard', '/discover', `/book/${ground}`, '/matches', '/rivals']) {

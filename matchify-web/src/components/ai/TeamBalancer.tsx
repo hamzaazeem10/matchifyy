@@ -3,6 +3,7 @@ import { ArrowLeftRight, CheckCircle2, RefreshCw, Save, Scale } from 'lucide-rea
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { aiService } from '@/services/aiService';
 import type { BalancedPlayer, MatchDetail, SavedTeams, TeamBalance } from '@/types';
 
@@ -20,6 +21,7 @@ export function TeamBalancer({ match, onSaved }: { match: MatchDetail; onSaved?:
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [confirming, setConfirming] = useState<'regenerate' | 'save' | null>(null);
 
   async function run(fn: () => Promise<{ balance: TeamBalance }>, isManual: boolean) {
     setBusy(true);
@@ -36,9 +38,10 @@ export function TeamBalancer({ match, onSaved }: { match: MatchDetail; onSaved?:
     }
   }
 
+  const regenerate = () => run(() => aiService.teamSuggestion(match.id), false);
   const generate = () => {
-    if (manual && !window.confirm('Generate new teams? Your swaps will be replaced.')) return;
-    void run(() => aiService.teamSuggestion(match.id), false);
+    if (manual) setConfirming('regenerate');
+    else void regenerate();
   };
 
   const swap = () => {
@@ -50,7 +53,7 @@ export function TeamBalancer({ match, onSaved }: { match: MatchDetail; onSaved?:
   };
 
   const save = async () => {
-    if (!balance || !window.confirm('Save these teams? Each player will be told which team they’re on.')) return;
+    if (!balance) return;
     setBusy(true);
     setError(null);
     try {
@@ -120,7 +123,7 @@ export function TeamBalancer({ match, onSaved }: { match: MatchDetail; onSaved?:
                 <CheckCircle2 size={15} aria-hidden="true" /> Teams saved
               </span>
             ) : (
-              <Button size="sm" icon={<Save size={14} />} disabled={busy} onClick={save}>
+              <Button size="sm" icon={<Save size={14} />} disabled={busy} onClick={() => setConfirming('save')}>
                 Save teams
               </Button>
             )}
@@ -132,6 +135,16 @@ export function TeamBalancer({ match, onSaved }: { match: MatchDetail; onSaved?:
         </div>
       )}
       {error && <p className="mt-3 text-sm text-danger" role="alert">{error}</p>}
+      <ConfirmDialog
+        open={confirming !== null}
+        title={confirming === 'save' ? 'Save these teams?' : 'Generate new teams?'}
+        description={confirming === 'save' ? 'Each player will be told which team they’re on. Saving again later replaces these teams.' : 'Your manual swaps will be replaced by a fresh split.'}
+        confirmLabel={confirming === 'save' ? 'Save teams' : 'Generate new teams'}
+        cancelLabel={confirming === 'save' ? 'Not yet' : 'Keep my swaps'}
+        busyLabel={confirming === 'save' ? 'Saving…' : 'Generating…'}
+        onClose={() => setConfirming(null)}
+        onConfirm={() => (confirming === 'save' ? save() : regenerate())}
+      />
     </Card>
   );
 }

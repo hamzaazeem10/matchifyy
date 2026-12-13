@@ -43,7 +43,7 @@ export function CourtFilters({
           value={search}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="Search by court, facility or sport…"
-          className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text placeholder:text-text-faint outline-none focus:border-brand/50"
+          className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text placeholder:text-text-faint outline-none focus:border-brand focus:ring-4 focus:ring-brand/15"
         />
       </div>
 

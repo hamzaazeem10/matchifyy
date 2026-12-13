@@ -4,15 +4,17 @@ import { Check, ChevronDown, LogOut, Settings, User } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { authService } from '@/services/authService';
+import { LogoutDialog } from '@/components/auth/LogoutDialog';
 import { getInitials } from '@/utils/formatters';
 import { demoRoleOrder, roleLabels } from '@/utils/roles';
 import type { RoleName } from '@/types';
 
 export function ProfileMenu() {
-  const { user, logout, loginAsDemo } = useAuth();
+  const { user, loginAsDemo } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [confirmingLogout, setConfirmingLogout] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -43,8 +45,7 @@ export function ProfileMenu() {
 
   function handleLogout() {
     setOpen(false);
-    logout();
-    navigate('/login', { replace: true });
+    setConfirmingLogout(true);
   }
 
   return (
@@ -118,10 +119,11 @@ export function ProfileMenu() {
             onClick={handleLogout}
             className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm text-danger hover:bg-danger-soft"
           >
-            <LogOut size={15} /> Sign out
+            <LogOut size={15} /> Log out
           </button>
         </div>
       )}
+      <LogoutDialog open={confirmingLogout} onClose={() => setConfirmingLogout(false)} />
     </div>
   );
 }

@@ -323,9 +323,9 @@ export function TournamentDetailPage() {
         onClose={() => setConfirm(null)}
         onConfirm={() => {
           if (!confirm || !user) return;
-          if (confirm.kind === 'generate') run(() => tournamentService.generateBracket(user, t.id), { title: isLeague ? 'Fixtures drawn' : 'Bracket drawn', description: 'Team captains have been told.' });
-          if (confirm.kind === 'cancel') run(() => tournamentService.cancel(user, t.id), { title: 'Tournament cancelled', description: 'Team captains have been told.' });
-          if (confirm.kind === 'withdraw') run(() => tournamentService.withdrawTeam(user, t.id, confirm.teamId), { title: 'Team withdrawn' });
+          if (confirm.kind === 'generate') return run(() => tournamentService.generateBracket(user, t.id), { title: isLeague ? 'Fixtures drawn' : 'Bracket drawn', description: 'Team captains have been told.' });
+          if (confirm.kind === 'cancel') return run(() => tournamentService.cancel(user, t.id), { title: 'Tournament cancelled', description: 'Team captains have been told.' });
+          if (confirm.kind === 'withdraw') return run(() => tournamentService.withdrawTeam(user, t.id, confirm.teamId), { title: 'Team withdrawn' });
         }}
       />
     </div>

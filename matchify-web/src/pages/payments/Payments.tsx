@@ -266,7 +266,7 @@ export function Payments() {
         danger
         onClose={() => setPendingRefund(null)}
         onConfirm={() => {
-          if (pendingRefund) runRefund(pendingRefund);
+          return pendingRefund ? runRefund(pendingRefund) : undefined;
         }}
       />
     </div>

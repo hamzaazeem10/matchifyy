@@ -21,7 +21,7 @@ async function signIn(page, email) {
   await page.goto(`${base}/login`);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill('Venue#2026x');
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 15000 });
 }
 
@@ -105,7 +105,7 @@ async function signIn(page, email) {
   await owner.getByRole('button', { name: /Add Facility/ }).first().click();
   const dlg = owner.getByRole('dialog', { name: 'Add Facility' });
   await dlg.getByLabel('Facility Name').fill(`${tag} Clicked Venue`);
-  await dlg.getByLabel('Address').fill('Jinnah Avenue');
+  await dlg.getByRole('textbox', { name: /^Address/ }).fill('Jinnah Avenue');
   await dlg.getByLabel('City').fill('F-7, Islamabad');
   await dlg.getByLabel('Phone').fill('051 1112223');
   await dlg.getByLabel('Email').fill('clicked@venue.pk');

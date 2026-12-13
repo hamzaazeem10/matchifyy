@@ -250,10 +250,10 @@ export function MatchDetailPage() {
         onClose={() => setConfirm(null)}
         onConfirm={() => {
           if (!confirm || !user) return;
-          if (confirm.kind === 'leave') run(() => matchService.leave(user, m.id), { title: 'You left the match' });
-          if (confirm.kind === 'cancel') run(() => matchService.cancelMatch(user, m.id), { title: 'Match cancelled', description: 'Players have been told.' });
-          if (confirm.kind === 'withdraw' && m.myRequestId) run(() => matchService.withdrawRequest(user, m.myRequestId as string), { title: 'Request withdrawn' });
-          if (confirm.kind === 'decline') run(() => matchService.respond(user, confirm.request.id, 'rejected'), { title: 'Request declined', description: `${confirm.request.playerName} has been told.` });
+          if (confirm.kind === 'leave') return run(() => matchService.leave(user, m.id), { title: 'You left the match' });
+          if (confirm.kind === 'cancel') return run(() => matchService.cancelMatch(user, m.id), { title: 'Match cancelled', description: 'Players have been told.' });
+          if (confirm.kind === 'withdraw' && m.myRequestId) return run(() => matchService.withdrawRequest(user, m.myRequestId as string), { title: 'Request withdrawn' });
+          if (confirm.kind === 'decline') return run(() => matchService.respond(user, confirm.request.id, 'rejected'), { title: 'Request declined', description: `${confirm.request.playerName} has been told.` });
         }}
       />
     </div>

@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentType } from 'react';
 
@@ -77,6 +77,28 @@ describe('Sign in with Google', () => {
     expect(await mods.authService.googleClientId()).toBe('abc.apps.googleusercontent.com');
     routes = [(url) => (url === '/api/auth/providers' ? respond({ google: null }) : undefined)];
     expect(await mods.authService.googleClientId()).toBeNull();
+  });
+
+  it('draws Google’s own button in the style of the current theme, and redraws it when the theme changes', async () => {
+    routes = [(url) => (url === '/api/auth/providers' ? respond({ google: { clientId: 'abc.apps.googleusercontent.com' } }) : undefined)];
+    const { setTheme } = await import('@/utils/theme');
+    setTheme('light');
+    fakeGoogle.accounts.id.renderButton.mockClear();
+    const { MemoryRouter, AuthProvider, ToastProvider, AppRoutes } = mods;
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <AuthProvider>
+          <ToastProvider>
+            <AppRoutes />
+          </ToastProvider>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+    expect(await screen.findByText('Google button', {}, WAIT)).toBeTruthy();
+    expect(fakeGoogle.accounts.id.renderButton).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.objectContaining({ theme: 'outline', logo_alignment: 'left', shape: 'pill' }));
+    act(() => setTheme('dark'));
+    await waitFor(() => expect(fakeGoogle.accounts.id.renderButton).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.objectContaining({ theme: 'filled_black' })));
+    act(() => setTheme('light'));
   });
 
   it('hides the button when the server has no Google client ID', async () => {

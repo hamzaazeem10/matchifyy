@@ -148,7 +148,7 @@ export function Teams() {
               onChange={(e) => { setSearch(e.target.value); setPage(1); }}
               placeholder="Search by team, captain or sport…"
               aria-label="Search teams"
-              className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand/50"
+              className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand focus:ring-4 focus:ring-brand/15"
             />
           </div>
           <Select value={sportId} onChange={(e) => { setSportId(e.target.value); setPage(1); }} aria-label="Filter by sport">
@@ -287,7 +287,7 @@ export function Teams() {
         danger
         onClose={() => setWithdrawTarget(null)}
         onConfirm={() => {
-          if (withdrawTarget) withdraw(withdrawTarget);
+          return withdrawTarget ? withdraw(withdrawTarget) : undefined;
         }}
       />
     </div>

@@ -32,7 +32,7 @@ export function DiscoverFilters({ filters, onChange, hasOrigin, hasFilters, onCl
           onChange={(e) => onChange({ search: e.target.value })}
           placeholder="Search by facility, area or sport…"
           aria-label="Search facilities"
-          className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand/50"
+          className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand focus:ring-4 focus:ring-brand/15"
         />
       </div>
 

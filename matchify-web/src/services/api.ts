@@ -43,13 +43,15 @@ const CLIENT_HEADERS = { 'X-Matchify-Client': 'web' };
 
 const NO_REFRESH_PATHS = ['/auth/login', '/auth/register', '/auth/refresh', '/auth/logout', '/auth/forgot-password', '/auth/reset-password', '/auth/verify-email', '/auth/email-domains', '/auth/google', '/auth/providers'];
 
-let refreshInFlight: Promise<boolean> | null = null;
+/** ok: new token. rejected: the server says the session is over. offline: the server couldn't be reached. */
+type RefreshResult = 'ok' | 'rejected' | 'offline';
+let refreshInFlight: Promise<RefreshResult> | null = null;
 
 /**
  * Exchanges the httpOnly refresh cookie for a new access token. Concurrent callers share
  * one request, because the backend rotates the refresh token and would reject a second use.
  */
-function refreshAccessToken(): Promise<boolean> {
+function refreshAccessToken(): Promise<RefreshResult> {
   refreshInFlight ??= (async () => {
     try {
       const init: RequestInit = { method: 'POST', credentials: 'include', headers: CLIENT_HEADERS };
@@ -59,13 +61,13 @@ function refreshAccessToken(): Promise<boolean> {
         await new Promise((r) => setTimeout(r, 300));
         res = await fetch(`${API_BASE_URL}/auth/refresh`, init);
       }
-      if (!res.ok) return false;
+      if (!res.ok) return res.status === 401 || res.status === 403 ? 'rejected' : 'offline';
       const body = (await res.json()) as { token?: string; user?: AuthUser };
-      if (!body.token) return false;
+      if (!body.token) return 'rejected';
       sessionStore.replace(body.token, body.user);
-      return true;
+      return 'ok';
     } catch {
-      return false;
+      return 'offline';
     } finally {
       refreshInFlight = null;
     }
@@ -77,7 +79,12 @@ function refreshAccessToken(): Promise<boolean> {
 async function currentToken(path: string): Promise<string | null> {
   const memory = sessionStore.getToken();
   if (memory || !sessionStore.hasSession() || NO_REFRESH_PATHS.includes(path)) return memory;
-  return (await refreshAccessToken()) ? sessionStore.getToken() : null;
+  const result = await refreshAccessToken();
+  if (result === 'ok') return sessionStore.getToken();
+  // The session was revoked, expired or the account suspended while the page was closed: sign out here too and go
+  // to sign-in, instead of staying "signed in" with every request failing.
+  if (result === 'rejected') sessionStore.expire();
+  return null;
 }
 
 async function request<T>(path: string, options: RequestOptions = {}, retried = false): Promise<T> {
@@ -108,7 +115,7 @@ async function request<T>(path: string, options: RequestOptions = {}, retried = 
 
   // Expired access token: refresh once and retry. If that fails, the session is over.
   if (response.status === 401 && token && !retried && !NO_REFRESH_PATHS.includes(path)) {
-    if (await refreshAccessToken()) return request<T>(path, options, true);
+    if ((await refreshAccessToken()) === 'ok') return request<T>(path, options, true);
     sessionStore.expire();
   }
 
@@ -164,7 +171,7 @@ export async function readEventStream(path: string, onEvent: (event: string) => 
     signal,
   });
   if (response.status === 401 && token && !retried) {
-    if (await refreshAccessToken()) return readEventStream(path, onEvent, signal, true);
+    if ((await refreshAccessToken()) === 'ok') return readEventStream(path, onEvent, signal, true);
     sessionStore.expire();
   }
   if (!response.ok || !response.body) throw new ApiRequestError(`Stream failed with status ${response.status}`, response.status);
@@ -195,7 +202,7 @@ export async function downloadFile(path: string, params: Record<string, string |
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (response.status === 401 && token && !retried) {
-    if (await refreshAccessToken()) return downloadFile(path, params, true);
+    if ((await refreshAccessToken()) === 'ok') return downloadFile(path, params, true);
     sessionStore.expire();
   }
   if (!response.ok) {

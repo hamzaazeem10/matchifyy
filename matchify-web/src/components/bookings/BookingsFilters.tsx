@@ -15,7 +15,7 @@ interface BookingsFiltersProps {
 }
 
 const dateInput =
-  'h-10 w-full rounded-lg border border-border bg-surface-raised px-3 text-sm text-text outline-none focus:border-brand/50';
+  'h-10 w-full rounded-lg border border-border bg-surface-raised px-3 text-sm text-text outline-none focus:border-brand focus:ring-4 focus:ring-brand/15';
 
 export function BookingsFilters({ filters, onChange, facilities, courts, hasFilters, onClear }: BookingsFiltersProps) {
   const courtsInFacility = filters.facilityId === 'all' ? courts : courts.filter((c) => c.ground_id === filters.facilityId);
@@ -30,7 +30,7 @@ export function BookingsFilters({ filters, onChange, facilities, courts, hasFilt
           onChange={(e) => onChange({ search: e.target.value })}
           placeholder="Search by booking ID, player, phone, court…"
           aria-label="Search bookings"
-          className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand/50"
+          className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand focus:ring-4 focus:ring-brand/15"
         />
       </div>
 

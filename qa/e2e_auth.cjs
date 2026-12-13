@@ -36,7 +36,9 @@ const check = (name, ok, detail = '') => {
   await page.waitForURL((u) => !u.pathname.startsWith('/register'), { timeout: 15000 });
   const dbUser = psql(`select first_name||' '||last_name||' | '||phone from users where email='${email}'`);
   check('register creates the user in Postgres', dbUser === `Bilal Khan | +92${phone.slice(1)}`, dbUser);
-  check('access token stored', !!(await page.evaluate(() => localStorage.getItem('matchify_token'))));
+  // The access token lives in memory only; storage holds just the public profile ("remember me" = localStorage).
+  const afterRegister = await page.evaluate(() => ({ session: localStorage.getItem('matchify_session'), token: localStorage.getItem('matchify_token') ?? sessionStorage.getItem('matchify_token') }));
+  check('session stored without the access token', !!afterRegister.session && !afterRegister.session.includes('token') && !afterRegister.token);
   await page.screenshot({ path: `${shots}/1-after-register.png` });
 
   // 2. Profile comes from the backend
@@ -86,34 +88,45 @@ const check = (name, ok, detail = '') => {
   // 6. Old password refused, new one works; not remembered -> sessionStorage
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill('Padel#2026x');
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   const err = await page.getByRole('alert').innerText({ timeout: 10000 });
   check('old password refused', /Invalid email or password/.test(err), err);
 
   await page.getByLabel('Password', { exact: true }).fill('Cricket#2027y');
   await page.getByLabel('Remember me on this device').uncheck();
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 15000 });
   const stored = await page.evaluate(() => ({
-    local: localStorage.getItem('matchify_token'),
-    tab: sessionStorage.getItem('matchify_token'),
+    local: localStorage.getItem('matchify_session'),
+    tab: sessionStorage.getItem('matchify_session'),
   }));
-  check('sign in without "remember me" keeps the token in the tab only', !stored.local && !!stored.tab);
+  check('sign in without "remember me" keeps the session in the tab only', !stored.local && !!stored.tab);
 
-  // 7. Expired access token is refreshed silently via the httpOnly cookie
-  await page.evaluate(() => sessionStorage.setItem('matchify_token', 'expired.or.garbage'));
+  // 7. A bad access token (here one left in storage by an older version) is replaced via the httpOnly cookie
+  await page.evaluate(() => {
+    const s = JSON.parse(sessionStorage.getItem('matchify_session'));
+    sessionStorage.setItem('matchify_session', JSON.stringify({ ...s, token: 'expired.or.garbage' }));
+  });
   await page.goto(`${base}/settings/profile`);
   await page.getByLabel('Full name').waitFor();
   await page.waitForFunction(() => document.querySelector('input[type=email]')?.value?.includes('@'), null, { timeout: 10000 });
-  const refreshed = await page.evaluate(() => sessionStorage.getItem('matchify_token'));
-  check('bad access token is replaced by a refresh, user stays signed in', refreshed && refreshed !== 'expired.or.garbage');
+  const refreshed = await page.evaluate(() => sessionStorage.getItem('matchify_session'));
+  check('bad access token is replaced by a refresh, user stays signed in', !!refreshed && !refreshed.includes('expired.or.garbage') && page.url().includes('/settings/profile'));
   const cookies = await context.cookies();
   const rc = cookies.find((c) => c.name === 'mf_refresh');
   check('refresh cookie is httpOnly and not readable by scripts', !!rc && rc.httpOnly && !(await page.evaluate(() => document.cookie.includes('mf_refresh'))));
 
   // 8. Sign out revokes server-side
   await page.goto(`${base}/settings/account`);
-  await page.getByRole('button', { name: 'Sign out' }).first().click();
+  await page.getByRole('button', { name: 'Log out' }).first().click();
+  const dialog = page.getByRole('dialog', { name: 'Confirm Logout' });
+  await dialog.waitFor();
+  check('log out asks for confirmation', (await dialog.getByText('Are you sure you want to log out of your Matchify account?').count()) === 1);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await dialog.waitFor({ state: 'detached' });
+  check('cancel keeps the person signed in', page.url().includes('/settings/account'));
+  await page.getByRole('button', { name: 'Log out' }).first().click();
+  await dialog.getByRole('button', { name: 'Yes, Log Out' }).click();
   await page.getByRole('heading', { name: 'Welcome back' }).waitFor({ timeout: 10000 });
   await page.waitForTimeout(500);
   const active = psql(`select count(*) from user_sessions s join users u using (user_id) where u.email='${email}' and s.revoked_at is null`);

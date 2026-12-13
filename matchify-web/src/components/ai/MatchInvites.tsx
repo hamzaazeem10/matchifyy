@@ -4,6 +4,7 @@ import { Sparkles, UserPlus } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { useToast } from '@/hooks/useToast';
 import { aiService } from '@/services/aiService';
@@ -16,6 +17,7 @@ export function SuggestedPlayersPanel({ match, onChanged }: { match: MatchDetail
   const toast = useToast();
   const [data, setData] = useState<{ key: string; result: SuggestedPlayersResult | null } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [withdrawing, setWithdrawing] = useState<{ id: string; playerName: string } | null>(null);
   const key = `${match.id}:${match.playersCount}:${match.invitations?.length ?? 0}`;
 
   useEffect(() => {
@@ -104,7 +106,7 @@ export function SuggestedPlayersPanel({ match, onChanged }: { match: MatchDetail
                     <span className="flex items-center gap-2">
                       <Badge tone={i.status === 'accepted' ? 'brand' : i.status === 'declined' ? 'neutral' : 'warning'}>{i.status === 'pending' ? 'Waiting' : i.status === 'accepted' ? 'Joined' : 'Declined'}</Badge>
                       {i.status === 'pending' && (
-                        <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => act(i.id, () => aiService.withdrawInvitation(i.id), 'Invitation withdrawn')}>
+                        <Button size="sm" variant="ghost" disabled={busy !== null} onClick={() => setWithdrawing({ id: i.id, playerName: i.playerName })}>
                           Withdraw
                         </Button>
                       )}
@@ -119,6 +121,16 @@ export function SuggestedPlayersPanel({ match, onChanged }: { match: MatchDetail
           </p>
         </>
       )}
+      <ConfirmDialog
+        open={withdrawing !== null}
+        title="Withdraw this invitation?"
+        description={withdrawing ? `${withdrawing.playerName} will no longer be able to join through this invitation. You can invite them again later.` : ''}
+        confirmLabel="Withdraw invitation"
+        cancelLabel="Keep invitation"
+        busyLabel="Withdrawing…"
+        onClose={() => setWithdrawing(null)}
+        onConfirm={() => withdrawing && act(withdrawing.id, () => aiService.withdrawInvitation(withdrawing.id), 'Invitation withdrawn')}
+      />
     </Card>
   );
 }

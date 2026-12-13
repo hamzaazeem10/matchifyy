@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
+import { LogoutDialog } from '@/components/auth/LogoutDialog';
 import { settingsService } from '@/services/settingsService';
 import { roleLabels } from '@/utils/roles';
 import type { AuthUser } from '@/types';
@@ -35,7 +36,7 @@ function DeactivateDialog({ user, onClose }: { user: AuthUser; onClose: () => vo
     try {
       await settingsService.deactivateAccount(user, typed);
       toast({ title: 'Account deactivated', description: 'You have been signed out.', tone: 'info' });
-      logout();
+      await logout();
       navigate('/login', { replace: true });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
@@ -78,9 +79,9 @@ function DeactivateDialog({ user, onClose }: { user: AuthUser; onClose: () => vo
 }
 
 export function AccountSection() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
+  const { user } = useAuth();
   const [deactivating, setDeactivating] = useState(false);
+  const [confirmingLogout, setConfirmingLogout] = useState(false);
   if (!user) return null;
 
   return (
@@ -99,12 +100,9 @@ export function AccountSection() {
           <Button
             variant="secondary"
             icon={<LogOut size={15} />}
-            onClick={() => {
-              logout();
-              navigate('/login', { replace: true });
-            }}
+            onClick={() => setConfirmingLogout(true)}
           >
-            Sign out
+            Log out
           </Button>
         </div>
       </Card>
@@ -118,6 +116,7 @@ export function AccountSection() {
       </Card>
 
       {deactivating && <DeactivateDialog user={user} onClose={() => setDeactivating(false)} />}
+      <LogoutDialog open={confirmingLogout} onClose={() => setConfirmingLogout(false)} />
     </div>
   );
 }

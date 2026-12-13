@@ -45,11 +45,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setSession(next);
   }, []);
 
-  const logout = useCallback(() => {
-    authService.logout();
+  const logout = useCallback(async () => {
+    const { serverConfirmed } = await authService.logout();
     // A visitor's chat from before signing in must not reappear for whoever uses this tab next.
     guestChatStore.clear();
     setSession(null);
+    return serverConfirmed;
   }, []);
 
   const updateUser = useCallback((patch: Partial<AuthUser>) => {

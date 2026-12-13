@@ -65,7 +65,7 @@ async function registerVia(page, role, name, email, phone) {
   await admin.goto(`${base}/login`);
   await admin.getByLabel('Email').fill(adminEmail);
   await admin.getByLabel('Password', { exact: true }).fill('Venue#2026x');
-  await admin.getByRole('button', { name: 'Sign in' }).click();
+  await admin.getByRole('button', { name: 'Sign in', exact: true }).click();
   await admin.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 15000 });
   await admin.goto(`${base}/admin/facilities`);
   // Search, so earlier runs' leftover applications on the dev database can't push it to page 2.
@@ -90,7 +90,7 @@ async function registerVia(page, role, name, email, phone) {
   await card.click();
   await player.getByRole('heading', { name: venue }).waitFor({ timeout: 10000 });
   const info = await player.getByRole('complementary', { name: 'Facility information' }).innerText();
-  check('facility page shows hours from real slots', /Usually 6:00 PM – 10:00 PM/.test(info));
+  check('facility page shows hours from real slots', /(Usually|Slot times this week:) 6:00 PM – 10:00 PM/.test(info));
   check('address does not repeat the city', /Street 21, F-6, Islamabad/.test(info) && !/Islamabad, Islamabad/.test(info));
   check('empty amenities card is hidden', !/Amenities/.test(info));
   await player.getByRole('group', { name: 'Choose a date' }).getByRole('button', { name: 'Tomorrow' }).click();

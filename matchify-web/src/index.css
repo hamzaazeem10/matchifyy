@@ -301,3 +301,22 @@ html { scroll-behavior: smooth; }
 .matchify-tiles-dark {
   filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
 }
+
+/*
+ * Google's sign-in button is an iframe. With the page in dark colour-scheme the browser paints the iframe's canvas
+ * opaque, which shows as a square box behind the rounded button; keep the iframe on the normal scheme so only
+ * Google's button is visible.
+ */
+.gsi-button iframe { color-scheme: light; }
+
+/*
+ * Date and time fields: Chromium moves focus into the field's inner parts, so `:focus` styles never show on the input
+ * itself. Give every one the same focus ring as the other inputs, from one place.
+ */
+@layer base {
+  input:is([type="date"], [type="time"], [type="datetime-local"], [type="month"]):focus-within {
+    outline: none;
+    border-color: var(--color-brand);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-brand) 15%, transparent);
+  }
+}

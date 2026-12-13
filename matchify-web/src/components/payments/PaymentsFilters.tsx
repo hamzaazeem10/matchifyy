@@ -13,7 +13,7 @@ interface PaymentsFiltersProps {
 }
 
 const dateInput =
-  'h-10 w-full rounded-lg border border-border bg-surface-raised px-3 text-sm text-text outline-none focus:border-brand/50';
+  'h-10 w-full rounded-lg border border-border bg-surface-raised px-3 text-sm text-text outline-none focus:border-brand focus:ring-4 focus:ring-brand/15';
 
 export function PaymentsFilters({ filters, onChange, hasFilters, onClear }: PaymentsFiltersProps) {
   return (
@@ -26,7 +26,7 @@ export function PaymentsFilters({ filters, onChange, hasFilters, onClear }: Paym
           onChange={(e) => onChange({ search: e.target.value })}
           placeholder="Search by transaction, booking ID, player or court…"
           aria-label="Search payments"
-          className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand/50"
+          className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand focus:ring-4 focus:ring-brand/15"
         />
       </div>
 

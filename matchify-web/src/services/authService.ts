@@ -122,12 +122,27 @@ export const authService = {
     sessionStore.clear();
   },
 
-  /** Ends the session on the server (revoking the refresh cookie) and forgets it locally. */
-  logout(): void {
+  /**
+   * Ends the session on the server (revoking the refresh cookie) and forgets it locally. The local session is always
+   * cleared, even when the server can't be reached; the result says whether the server confirmed it.
+   */
+  async logout(): Promise<{ serverConfirmed: boolean }> {
     const hadSession = sessionStore.get() !== null;
-    authService.clearSession();
-    if (!authIsMock() && hadSession) {
-      void api.post('/auth/logout').catch(() => undefined);
+    if (authIsMock() || !hadSession) {
+      authService.clearSession();
+      return { serverConfirmed: true };
+    }
+    try {
+      // Bounded, so a server that hangs can't keep someone signed in on a shared computer.
+      await Promise.race([
+        api.post('/auth/logout'),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 8000)),
+      ]);
+      return { serverConfirmed: true };
+    } catch {
+      return { serverConfirmed: false };
+    } finally {
+      authService.clearSession();
     }
   },
 };

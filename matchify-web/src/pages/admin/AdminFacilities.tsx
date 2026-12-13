@@ -138,7 +138,7 @@ export function AdminFacilities() {
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="Search by facility, owner or area…"
             aria-label="Search facilities"
-            className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand/50"
+            className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand focus:ring-4 focus:ring-brand/15"
           />
         </div>
       </Card>

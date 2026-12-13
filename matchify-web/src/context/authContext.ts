@@ -8,7 +8,8 @@ export interface AuthContextValue {
   loginAsDemo: (role: RoleName) => Promise<void>;
   /** Google sign-in: signs in (returns null), or returns what a new account still needs. */
   googleSignIn: (credential: string, details?: GoogleSignupDetails) => Promise<GoogleSignupNeeded | null>;
-  logout: () => void;
+  /** Signs out on the server and on this device. Resolves false when only this device could be signed out. */
+  logout: () => Promise<boolean>;
   /** Updates the signed-in user's display details everywhere (header, menus) after a profile edit. */
   updateUser: (patch: Partial<AuthUser>) => void;
 }

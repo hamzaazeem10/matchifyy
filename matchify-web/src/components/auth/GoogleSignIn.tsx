@@ -9,6 +9,8 @@ import { useToast } from '@/hooks/useToast';
 import { authService } from '@/services/authService';
 import { isValidPkMobile } from '@/utils/validation';
 import { roleDescriptions, roleLabels } from '@/utils/roles';
+import { currentTheme, onThemeChange } from '@/utils/theme';
+import type { Theme } from '@/utils/theme';
 import type { GoogleSignupDetails, GoogleSignupNeeded } from '@/types';
 
 /** The parts of Google Identity Services (https://accounts.google.com/gsi/client) that Matchify uses. */
@@ -65,6 +67,8 @@ export function GoogleSignIn({ text = 'continue_with', defaultRole = 'player', o
   const toast = useToast();
   const buttonRef = useRef<HTMLDivElement>(null);
   const [clientId, setClientId] = useState<string | null>(null);
+  const [theme, setThemeState] = useState<Theme>(() => currentTheme());
+  const [rendered, setRendered] = useState(false);
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<{ credential: string; info: GoogleSignupNeeded } | null>(null);
   const [role, setRole] = useState<GoogleSignupDetails['role']>(defaultRole);
@@ -107,6 +111,9 @@ export function GoogleSignIn({ text = 'continue_with', defaultRole = 'player', o
     };
   }, []);
 
+  // Google draws its own button, so redraw it in the matching style when the theme changes.
+  useEffect(() => onThemeChange(setThemeState), []);
+
   useEffect(() => {
     if (!clientId || !buttonRef.current) return;
     let active = true;
@@ -115,21 +122,24 @@ export function GoogleSignIn({ text = 'continue_with', defaultRole = 'player', o
         if (!active || !buttonRef.current) return;
         google.accounts.id.initialize({ client_id: clientId, ux_mode: 'popup', callback: (r) => r.credential && handlerRef.current(r.credential) });
         buttonRef.current.innerHTML = '';
+        // Google's official button (its own G logo, colours and states). "outline" is white with a grey border on
+        // the light theme; "filled_black" sits on the dark one. Logo on the left, text centred, as Google recommends.
         google.accounts.id.renderButton(buttonRef.current, {
           type: 'standard',
-          theme: document.documentElement.classList.contains('light') ? 'outline' : 'filled_black',
+          theme: theme === 'dark' ? 'filled_black' : 'outline',
           size: 'large',
           shape: 'pill',
           text,
-          logo_alignment: 'center',
-          width: Math.min(400, buttonRef.current.clientWidth || 320),
+          logo_alignment: 'left',
+          width: Math.max(200, Math.min(400, Math.floor(buttonRef.current.clientWidth || 320))),
         });
+        setRendered(true);
       })
       .catch((err: Error) => active && onError(err.message));
     return () => {
       active = false;
     };
-  }, [clientId, text, onError]);
+  }, [clientId, text, onError, theme]);
 
   async function finishSignup(e: FormEvent) {
     e.preventDefault();
@@ -162,7 +172,8 @@ export function GoogleSignIn({ text = 'continue_with', defaultRole = 'player', o
         <span className="h-px flex-1 bg-border" />
       </div>
       <div className="relative flex min-h-11 justify-center">
-        <div ref={buttonRef} className="w-full max-w-[400px] [&>div]:mx-auto" aria-label="Sign in with Google" />
+        {!rendered && <span className="absolute inset-x-0 top-0 mx-auto h-11 w-full max-w-[400px] animate-pulse rounded-full border border-border bg-surface-raised" aria-hidden="true" />}
+        <div ref={buttonRef} className="gsi-button w-full max-w-[400px] [&>div]:mx-auto" />
         {busy && !pending && (
           <span className="absolute inset-0 flex items-center justify-center rounded-full bg-surface/70" role="status">
             <Loader2 size={18} className="animate-spin text-brand" />

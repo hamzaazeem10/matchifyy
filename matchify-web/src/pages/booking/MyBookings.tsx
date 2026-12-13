@@ -249,7 +249,7 @@ export function MyBookings() {
         danger
         onClose={() => setCancelTarget(null)}
         onConfirm={() => {
-          if (cancelTarget) cancel(cancelTarget);
+          return cancelTarget ? cancel(cancelTarget) : undefined;
         }}
       />
     </div>

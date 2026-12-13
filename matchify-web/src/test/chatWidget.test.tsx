@@ -226,7 +226,8 @@ describe('chat privacy when the person changes', () => {
     expect(within(chat).queryByText(/Approved venues/)).toBeNull(); // the visitor chat isn't mixed into the account's
     await user.click(within(chat).getByRole('button', { name: 'Close the assistant' }));
     await user.click(screen.getByRole('button', { name: /Ahmed Khan/ }));
-    await user.click(screen.getByRole('menuitem', { name: 'Sign out' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Log out' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Confirm Logout' })).getByRole('button', { name: 'Yes, Log Out' }));
     expect(await screen.findByRole('heading', { name: /sign in|welcome back|log in/i }, WAIT)).toBeTruthy();
     expect(sessionStorage.getItem('matchify_assistant_guest')).toBeNull();
 
@@ -270,7 +271,8 @@ describe('chat privacy when the person changes', () => {
     expect(await within(chat).findByText('Typing…')).toBeTruthy();
     await user.click(within(chat).getByRole('button', { name: 'Close the assistant' }));
     await user.click(screen.getByRole('button', { name: /Ahmed Khan/ }));
-    await user.click(screen.getByRole('menuitem', { name: 'Sign out' }));
+    await user.click(screen.getByRole('menuitem', { name: 'Log out' }));
+    await user.click(within(await screen.findByRole('dialog', { name: 'Confirm Logout' })).getByRole('button', { name: 'Yes, Log Out' }));
     await screen.findByRole('heading', { name: /sign in|welcome back|log in/i }, WAIT);
     answer(reply([msg('1', 'user', 'my bookings'), msg('2', 'assistant', 'You have 1 upcoming booking: Arena, Friday 7 PM.')]));
     await new Promise((r) => setTimeout(r, 50));

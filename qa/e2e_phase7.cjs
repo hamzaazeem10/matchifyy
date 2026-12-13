@@ -20,7 +20,7 @@ async function signIn(page, email) {
   await page.goto(`${base}/login`);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 15000 });
 }
 
@@ -155,7 +155,7 @@ async function signIn(page, email) {
   await sanaLink.waitFor({ timeout: 15000 });
   check('organizer sees suggested players with the score breakdown', /Distance \d+% · Skill \d+%/.test(await panel.innerText()));
   await panel.locator('li').filter({ has: zp.locator(`a[href="/players/${sana.id}"]`) }).getByRole('button', { name: 'Invite' }).click();
-  await panel.getByText('Waiting').waitFor({ timeout: 10000 });
+  await panel.getByText('Waiting', { exact: true }).waitFor({ timeout: 10000 });
   check('invitation sent', psql(`select status from match_invitations where match_id=${match.body.id} and user_id=${sana.id}`) === 'pending');
   await zp.screenshot({ path: `${shots}/p7-6-suggested-players.png`, fullPage: true });
   const sp = await newPage(sana);

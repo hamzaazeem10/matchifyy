@@ -25,7 +25,7 @@ export function MatchFilters({ filters, onChange, hasFilters, onClear }: MatchFi
           onChange={(e) => onChange({ search: e.target.value })}
           placeholder="Search by game, facility, area or organiser…"
           aria-label="Search matches"
-          className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand/50"
+          className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand focus:ring-4 focus:ring-brand/15"
         />
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

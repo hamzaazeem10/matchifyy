@@ -339,8 +339,7 @@ export function Courts() {
         onClose={() => setConfirmAction(null)}
         onConfirm={() => {
           if (!confirmAction) return;
-          if (confirmAction.type === 'delete') handleDelete(confirmAction.court);
-          else handleChangeStatus(confirmAction.court, confirmAction.status);
+          return confirmAction.type === 'delete' ? handleDelete(confirmAction.court) : handleChangeStatus(confirmAction.court, confirmAction.status);
         }}
       />
     </div>

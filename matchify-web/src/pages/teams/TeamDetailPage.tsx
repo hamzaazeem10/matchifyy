@@ -15,10 +15,10 @@ import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { ApiRequestError } from '@/services/api';
 import { teamService } from '@/services/teamService';
-import type { TeamDetail, TeamMemberView, TeamRequestView } from '@/types';
+import type { TeamDetail, TeamInvitationView, TeamMemberView, TeamRequestView } from '@/types';
 
 type State = { id: string; status: 'ready'; team: TeamDetail } | { id: string; status: 'notfound' | 'error' };
-type Confirm = { kind: 'leave' } | { kind: 'disband' } | { kind: 'withdraw' } | { kind: 'remove'; member: TeamMemberView } | { kind: 'decline'; request: TeamRequestView };
+type Confirm = { kind: 'leave' } | { kind: 'disband' } | { kind: 'withdraw' } | { kind: 'remove'; member: TeamMemberView } | { kind: 'decline'; request: TeamRequestView } | { kind: 'cancelInvite'; invitation: TeamInvitationView };
 
 const back = (
   <Link to="/teams" className="inline-flex items-center gap-1.5 text-sm text-text-muted hover:text-text">
@@ -129,7 +129,7 @@ export function TeamDetailPage() {
               acting={acting}
               onAccept={(r) => user && run(() => teamService.respondToRequest(user, r.id, 'accepted'), { title: `${r.playerName} joined the team`, description: 'They’ve been told.' })}
               onDecline={(r) => setConfirm({ kind: 'decline', request: r })}
-              onCancelInvitation={(i) => user && run(() => teamService.cancelInvitation(user, i.id), { title: 'Invitation cancelled', description: i.playerName })}
+              onCancelInvitation={(i) => setConfirm({ kind: 'cancelInvite', invitation: i })}
             />
           )}
         </div>
@@ -209,7 +209,7 @@ export function TeamDetailPage() {
 
       <ConfirmDialog
         open={!!confirm}
-        title={confirm?.kind === 'leave' ? 'Leave this team?' : confirm?.kind === 'disband' ? 'Disband this team?' : confirm?.kind === 'withdraw' ? 'Withdraw your request?' : confirm?.kind === 'remove' ? `Remove ${confirm.member.name}?` : 'Decline this request?'}
+        title={confirm?.kind === 'leave' ? 'Leave this team?' : confirm?.kind === 'disband' ? 'Disband this team?' : confirm?.kind === 'withdraw' ? 'Withdraw your request?' : confirm?.kind === 'remove' ? `Remove ${confirm.member.name}?` : confirm?.kind === 'cancelInvite' ? 'Cancel this invitation?' : 'Decline this request?'}
         description={
           confirm?.kind === 'leave'
             ? 'You’ll be removed from the team, and the captain will be told. You can ask to join again later.'
@@ -219,21 +219,25 @@ export function TeamDetailPage() {
                 ? 'You’ll no longer be waiting to join. You can ask again later.'
                 : confirm?.kind === 'remove'
                   ? `${confirm.member.name} will be taken off the team and told about it.`
+                  : confirm?.kind === 'cancelInvite'
+                    ? `${confirm.invitation.playerName} will no longer be able to join ${t.name} with this invitation. You can invite them again later.`
                   : confirm?.kind === 'decline'
                     ? `${confirm.request.playerName} will be told you declined, and won’t be able to ask again.`
                     : ''
         }
-        confirmLabel={confirm?.kind === 'leave' ? 'Leave team' : confirm?.kind === 'disband' ? 'Disband team' : confirm?.kind === 'withdraw' ? 'Withdraw request' : confirm?.kind === 'remove' ? 'Remove player' : 'Decline request'}
-        cancelLabel={confirm?.kind === 'disband' ? 'Keep team' : confirm?.kind === 'leave' ? 'Stay on team' : 'Go back'}
+        confirmLabel={confirm?.kind === 'leave' ? 'Leave team' : confirm?.kind === 'disband' ? 'Disband team' : confirm?.kind === 'withdraw' ? 'Withdraw request' : confirm?.kind === 'remove' ? 'Remove player' : confirm?.kind === 'cancelInvite' ? 'Cancel invitation' : 'Decline request'}
+        cancelLabel={confirm?.kind === 'disband' ? 'Keep team' : confirm?.kind === 'leave' ? 'Stay on team' : confirm?.kind === 'cancelInvite' ? 'Keep invitation' : 'Go back'}
+        busyLabel="Working…"
         danger
         onClose={() => setConfirm(null)}
         onConfirm={() => {
           if (!confirm || !user) return;
-          if (confirm.kind === 'leave') run(() => teamService.leave(user, t.id), { title: `You left ${t.name}` }, true);
-          if (confirm.kind === 'disband') run(() => teamService.disband(user, t.id), { title: 'Team disbanded', description: 'Members have been told.' }, true);
-          if (confirm.kind === 'withdraw' && t.myRequestId) run(() => teamService.withdrawRequest(user, t.myRequestId as string), { title: 'Request withdrawn' });
-          if (confirm.kind === 'remove') run(() => teamService.removeMember(user, t.id, confirm.member.playerId), { title: `${confirm.member.name} removed`, description: 'They’ve been told.' });
-          if (confirm.kind === 'decline') run(() => teamService.respondToRequest(user, confirm.request.id, 'rejected'), { title: 'Request declined', description: `${confirm.request.playerName} has been told.` });
+          if (confirm.kind === 'leave') return run(() => teamService.leave(user, t.id), { title: `You left ${t.name}` }, true);
+          if (confirm.kind === 'disband') return run(() => teamService.disband(user, t.id), { title: 'Team disbanded', description: 'Members have been told.' }, true);
+          if (confirm.kind === 'withdraw' && t.myRequestId) return run(() => teamService.withdrawRequest(user, t.myRequestId as string), { title: 'Request withdrawn' });
+          if (confirm.kind === 'remove') return run(() => teamService.removeMember(user, t.id, confirm.member.playerId), { title: `${confirm.member.name} removed`, description: 'They’ve been told.' });
+          if (confirm.kind === 'decline') return run(() => teamService.respondToRequest(user, confirm.request.id, 'rejected'), { title: 'Request declined', description: `${confirm.request.playerName} has been told.` });
+          if (confirm.kind === 'cancelInvite') return run(() => teamService.cancelInvitation(user, confirm.invitation.id), { title: 'Invitation cancelled', description: confirm.invitation.playerName });
         }}
       />
     </div>

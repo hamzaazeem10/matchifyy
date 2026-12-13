@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { matchService } from '@/services/matchService';
@@ -21,6 +22,7 @@ export function RecommendedGames() {
   const [state, setState] = useState<State>({ status: 'loading' });
   const [joins, setJoins] = useState<Record<string, Join>>({});
   const [attempt, setAttempt] = useState(0);
+  const [withdrawing, setWithdrawing] = useState<{ matchId: string; requestId?: string; title: string } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -60,6 +62,7 @@ export function RecommendedGames() {
     try {
       await matchService.withdrawRequest(user, requestId);
       setJoin(matchId, null);
+      toast({ title: 'Request withdrawn', tone: 'success' });
     } catch (err) {
       setJoin(matchId, { status: 'pending', requestId });
       toast({ title: 'Couldn’t withdraw the request', description: err instanceof Error ? err.message : 'Please try again.', tone: 'error' });
@@ -77,7 +80,7 @@ export function RecommendedGames() {
               type="button"
               aria-pressed={radius === r}
               onClick={() => setRadius(r)}
-              className={['rounded-full border px-3 py-1 text-xs', radius === r ? 'border-brand bg-brand text-on-brand' : 'border-border text-text-muted'].join(' ')}
+              className={['rounded-full border px-3 py-1 text-xs', radius === r ? 'border-selected bg-selected text-on-selected' : 'border-border text-text-muted hover:bg-surface-hover hover:text-text', 'transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand'].join(' ')}
             >
               {r} km
             </button>
@@ -100,7 +103,7 @@ export function RecommendedGames() {
         </p>
       ) : state.data!.data.length === 0 ? (
         <p className="rounded-xl border border-border px-4 py-3 text-sm text-text-muted">
-          No open games nearby. Widen the radius or <Link to="/bookings" className="underline">create one from a booking</Link>.
+          No open games nearby. Widen the radius or <Link to="/my-bookings" className="underline">create one from a booking</Link>.
         </p>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -137,7 +140,7 @@ export function RecommendedGames() {
                 {j?.status === 'pending' ? (
                   <div className="flex items-center gap-2">
                     <span className="rounded-full bg-warning-soft px-2 py-0.5 text-xs text-warning">Request pending</span>
-                    <Button size="sm" variant="secondary" onClick={() => cancel(s.match.id, j.requestId)}>
+                    <Button size="sm" variant="secondary" onClick={() => setWithdrawing({ matchId: s.match.id, requestId: j.requestId, title: s.match.title })}>
                       Cancel request
                     </Button>
                   </div>
@@ -151,6 +154,16 @@ export function RecommendedGames() {
           })}
         </ul>
       )}
+      <ConfirmDialog
+        open={withdrawing !== null}
+        title="Withdraw your join request?"
+        description={withdrawing ? `The organizer of “${withdrawing.title}” will no longer see your request. You can ask to join again while spots are open.` : ''}
+        confirmLabel="Withdraw request"
+        cancelLabel="Keep request"
+        busyLabel="Withdrawing…"
+        onClose={() => setWithdrawing(null)}
+        onConfirm={() => withdrawing && cancel(withdrawing.matchId, withdrawing.requestId)}
+      />
     </section>
   );
 }

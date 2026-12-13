@@ -39,11 +39,13 @@ describe('team balancer', () => {
     const onSaved = vi.fn();
     render(<TeamBalancer match={match} onSaved={onSaved} />);
     await user.click(screen.getByRole('button', { name: 'Generate teams' }));
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false);
     await user.click(await screen.findByRole('button', { name: 'Save teams' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Save these teams?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Not yet' }));
     expect(saveTeams).not.toHaveBeenCalled();
-    confirm.mockReturnValueOnce(true);
     await user.click(screen.getByRole('button', { name: 'Save teams' }));
+    dialog = await screen.findByRole('dialog', { name: 'Save these teams?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Save teams' }));
     expect(saveTeams).toHaveBeenCalledWith('9', ['1', '2'], ['3', '4']);
     expect(await screen.findByText('Teams saved')).toBeTruthy();
     expect(onSaved).toHaveBeenCalled();
@@ -61,8 +63,9 @@ describe('team balancer', () => {
     expect(evaluate).toHaveBeenCalledWith('9', ['3', '2'], ['1', '4']);
     expect(await screen.findByText(/arranged by you/)).toBeTruthy();
 
-    vi.spyOn(window, 'confirm').mockReturnValue(false);
     await user.click(screen.getByRole('button', { name: 'Generate again' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Generate new teams?' });
+    await user.click(within(dialog).getByRole('button', { name: 'Keep my swaps' }));
     expect(suggest).toHaveBeenCalledTimes(1); // declined: manual teams kept
     expect(screen.getByText(/arranged by you/)).toBeTruthy();
   });

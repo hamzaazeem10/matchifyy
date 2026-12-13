@@ -116,3 +116,44 @@ describe('expired access token', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('after a reload (signed in, no access token in memory yet)', () => {
+  /** A profile in storage but no token in memory: what the app has right after the page reloads. */
+  function reloaded() {
+    sessionStore.clear();
+    localStorage.setItem('matchify_session', JSON.stringify({ user }));
+  }
+
+  it('signs out and sends the person to sign-in when the server has ended the session', async () => {
+    reloaded();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(respond(401, { message: 'Your session has ended. Please sign in again.' })) // refresh
+      .mockResolvedValueOnce(respond(401, { message: 'Your session has ended. Please sign in again.' })); // request
+    vi.stubGlobal('fetch', fetchMock);
+    const onExpired = vi.fn();
+    const stop = sessionStore.onExpired(onExpired);
+
+    await expect(api.get('/users/me')).rejects.toBeInstanceOf(ApiRequestError);
+    stop();
+
+    expect(fetchMock.mock.calls[0][0]).toBe('/api/auth/refresh');
+    expect(onExpired).toHaveBeenCalledTimes(1);
+    expect(sessionStore.get()).toBeNull();
+    expect(sessionStore.consumeExpiredFlag()).toBe(true);
+  });
+
+  it('keeps the session when the server simply can’t be reached', async () => {
+    reloaded();
+    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+    const onExpired = vi.fn();
+    const stop = sessionStore.onExpired(onExpired);
+
+    await expect(api.get('/users/me')).rejects.toThrow();
+    stop();
+
+    expect(onExpired).not.toHaveBeenCalled();
+    expect(sessionStore.get()?.user).toEqual(user);
+  });
+});
+

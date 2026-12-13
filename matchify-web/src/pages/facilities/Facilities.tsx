@@ -293,8 +293,7 @@ export function Facilities() {
         onClose={() => setConfirmAction(null)}
         onConfirm={() => {
           if (!confirmAction) return;
-          if (confirmAction.type === 'delete') handleDelete(confirmAction.facility);
-          else handleToggleClose(confirmAction.facility);
+          return confirmAction.type === 'delete' ? handleDelete(confirmAction.facility) : handleToggleClose(confirmAction.facility);
         }}
       />
     </div>

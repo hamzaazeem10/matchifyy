@@ -221,6 +221,8 @@ describe('Captain tools', () => {
 
     await user.click(within(dialog).getByRole('button', { name: 'Close' }));
     await user.click(await screen.findByRole('button', { name: 'Cancel invitation for Zara Tester' }, WAIT));
+    const confirm = await screen.findByRole('dialog', { name: 'Cancel this invitation?' });
+    await user.click(within(confirm).getByRole('button', { name: 'Cancel invitation' }));
     expect(await screen.findByText('Invitation cancelled', {}, WAIT)).toBeTruthy();
   });
 

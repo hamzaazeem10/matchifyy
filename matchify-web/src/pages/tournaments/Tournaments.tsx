@@ -69,7 +69,7 @@ export function Tournaments() {
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             placeholder="Search by tournament, facility or sport…"
             aria-label="Search tournaments"
-            className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand/50"
+            className="h-10 w-full rounded-lg border border-border bg-surface-raised pl-9 pr-3 text-sm text-text outline-none placeholder:text-text-faint focus:border-brand focus:ring-4 focus:ring-brand/15"
           />
         </div>
         <Select value={sportId} onChange={(e) => { setSportId(e.target.value); setPage(1); }} aria-label="Filter by sport">

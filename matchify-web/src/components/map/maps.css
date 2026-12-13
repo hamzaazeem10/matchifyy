@@ -68,9 +68,11 @@
   color: var(--color-text-muted);
 }
 .leaflet-control-attribution {
-  background: rgb(12 17 24 / 0.75) !important;
-  color: var(--color-text-faint);
+  /* Theme surface behind theme text, so the credit stays readable in both themes and over any tile colour. */
+  background: var(--color-surface) !important;
+  color: var(--color-text-muted);
+  border-top-left-radius: 6px;
 }
 .leaflet-control-attribution a {
-  color: var(--color-text-muted);
+  color: var(--color-text);
 }

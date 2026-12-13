@@ -133,6 +133,13 @@ describe('the venue verifies the transfer', () => {
     expect(screen.getByText(/A screenshot alone isn’t proof of payment/)).toBeTruthy();
     expect(screen.getByText(/The player says they sent/)).toBeTruthy();
     await user.click(screen.getByRole('button', { name: 'Money received: approve' }));
+    // Approving marks the booking paid, so it asks first; "Not yet" sends nothing.
+    let confirm = await screen.findByRole('dialog', { name: 'Approve this payment?' });
+    await user.click(within(confirm).getByRole('button', { name: 'Not yet' }));
+    expect(calls.find((c) => c.url.endsWith('/review'))).toBeUndefined();
+    await user.click(screen.getByRole('button', { name: 'Money received: approve' }));
+    confirm = await screen.findByRole('dialog', { name: 'Approve this payment?' });
+    await user.click(within(confirm).getByRole('button', { name: 'Yes, money received' }));
     expect(await screen.findByText('Payment verified', {}, WAIT)).toBeTruthy();
     expect(calls.find((c) => c.url.endsWith('/review'))!.body).toEqual({ decision: 'approve' });
     expect(screen.getByRole('button', { name: /Balance of PKR 1,500 received/ })).toBeTruthy();
