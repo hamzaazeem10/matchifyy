@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Building2, MapPin, Plus } from 'lucide-react-native';
+import { Building2, MapPin, Plus, Trophy } from 'lucide-react-native';
 import { View } from 'react-native';
 import { approvalLabels, facilityStatusLabels, useOwnFacilities, type OwnFacility } from '@/api/owner';
 import { Meta } from '@/components/cards/cards';
@@ -39,7 +39,14 @@ export default function Venues() {
   return (
     <Screen top onRefresh={refetch}>
       <PageTitle title="Venues" subtitle="Your facilities, courts and slots" />
-      <Button label="Add a facility" icon={Plus} variant="secondary" onPress={() => router.push('/venue/form')} testID="add-facility" />
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <Button label="Add a facility" icon={Plus} variant="secondary" size="md" onPress={() => router.push('/venue/form')} testID="add-facility" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Button label="Tournaments" icon={Trophy} variant="secondary" size="md" onPress={() => router.push('/tournaments')} testID="open-tournaments" />
+        </View>
+      </View>
       {data ? (
         data.length ? (
           data.map((f) => <VenueCard key={f.id} facility={f} />)

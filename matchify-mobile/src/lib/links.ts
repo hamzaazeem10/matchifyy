@@ -25,6 +25,12 @@ export function appPath(webPath: unknown, role: RoleName): string {
   if (venue && ownsVenues(role)) return `/venue/${venue}`;
   if (path === '/payments' && ownsVenues(role)) return '/payments';
   if (path === '/schedule' && worksFacility(role)) return '/schedule';
+  const tournament = id('tournaments');
+  if (tournament && (isPlayer(role) || ownsVenues(role))) return `/tournament/${tournament}`;
+  if (path === '/tournaments' && (isPlayer(role) || ownsVenues(role))) return '/tournaments';
+  const team = id('teams');
+  if (team && isPlayer(role)) return `/team/${team}`;
+  if (path === '/teams' && isPlayer(role)) return '/teams';
   if (path === '/dashboard') return '/';
   return '/notifications';
 }

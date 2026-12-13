@@ -20,6 +20,11 @@ describe('links in notifications', () => {
     ['/payments', 'facility_staff', '/notifications'],
     ['/schedule', 'facility_staff', '/schedule'],
     ['/schedule', 'player', '/notifications'],
+    ['/tournaments/30', 'team_captain', '/tournament/30'],
+    ['/tournaments/30', 'ground_owner', '/tournament/30'],
+    ['/tournaments/30', 'admin', '/notifications'],
+    ['/teams/70', 'player', '/team/70'],
+    ['/teams/70', 'ground_owner', '/notifications'],
   ] as const)('%s for a %s opens %s', (path, role, expected) => expect(appPath(path, role)).toBe(expected));
 
   it.each(['https://evil.example/matches/5', '//evil.example', '/matches/5/../../settings/password', '/reset-password?token=x', 'javascript:alert(1)', '', null, 42, {}])(

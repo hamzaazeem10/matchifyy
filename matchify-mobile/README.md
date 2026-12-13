@@ -85,11 +85,14 @@ With `EXPO_PUBLIC_WEB_URL` on https, the confirm-email and reset-password links 
 in the app. In short:
 
 - **Players and captains:** find venues, book and pay (wallet, cash, bank transfer), cancel with the policy's refund, join
-  matches, wallet, notifications and settings.
+  matches, wallet, notifications and settings. Matches → Teams (captains create teams and invite players; players ask
+  to join or accept invitations) and Tournaments (captains register teams; brackets, fixtures, league tables, the
+  leaderboard).
 - **Ground owners:** the Venues tab adds and edits facilities (sent for approval), their courts, prices and availability,
   and creates, blocks and deletes slots, one at a time or many at once; peak and off-peak pricing rules and each venue's
   cancellation policy. Schedule: every court's day. Bookings: confirm, decline, record payments, mark attendance.
-  Profile → Payments (revenue, money to collect, refunds) and Staff (invite, change venues, remove).
+  Profile → Payments (revenue, money to collect, refunds) and Staff (invite, change venues, remove). Venues →
+  Tournaments: host a knockout or league, draw it, move games and enter results.
 - **Front-desk staff:** the schedule and bookings of the venues they work at, without money figures or venue editing.
 - **Admins:** overview and facility approvals.
 
