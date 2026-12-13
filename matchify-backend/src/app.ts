@@ -12,6 +12,7 @@ import { staffRouter } from './staff/routes.js';
 import { authRouter } from './auth/routes.js';
 import { bookingsRouter } from './bookings/routes.js';
 import { ownerSettingsRouter } from './bookings/settings.js';
+import { IMAGE_BODY_LIMIT, IMAGE_BODY_PATHS, manualPaymentsRouter, paymentAccountRouter } from './payments/manual.js';
 import { config } from './config.js';
 import { pool } from './db.js';
 import { paymentsRouter } from './payments/routes.js';
@@ -32,7 +33,7 @@ import { discoveredRouter } from './facilities/routes.js';
 import { facilitiesRouter } from './venues/facilities.js';
 import { slotsRouter } from './venues/slots.js';
 import { walletRouter } from './wallet/routes.js';
-import { cardWalletRouter, stripeWebhookRouter } from './wallet/card.js';
+import { retiredCardRouter, retiredStripeWebhookRouter } from './wallet/retiredCard.js';
 import { assistantAdminRouter, assistantRouter, supportRouter } from './assistant/routes.js';
 import { matchInvitationsRouter } from './ai/matching.js';
 import { rivalsRouter } from './ai/rivals.js';
@@ -60,8 +61,9 @@ export function createApp() {
       exposedHeaders: ['X-Request-Id'],
     }),
   );
-  // Stripe signs the raw body, so its webhook is read before the JSON parser.
-  app.use('/api/payments/stripe/webhook', stripeWebhookRouter);
+  app.use('/api/payments/stripe/webhook', retiredStripeWebhookRouter); // card payments retired: 410
+  // Bodies that carry an image (a QR code, a transfer receipt) get a larger limit; everything else stays at 100 kB.
+  app.use(IMAGE_BODY_PATHS, express.json({ limit: IMAGE_BODY_LIMIT }));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 
@@ -84,10 +86,12 @@ export function createApp() {
   api.use('/facilities', discoveryRouter);
   api.use('/discovered-facilities', discoveredRouter); // places found on the map: read-only, never bookable
   api.use('/admin/facilities', adminFacilitiesRouter);
+  api.use('/bookings', manualPaymentsRouter); // /bookings/:id/payment: bank transfers checked by the venue
   api.use('/bookings', bookingsRouter);
   api.use('/payments', paymentsRouter);
-  api.use('/wallet', cardWalletRouter); // card top-ups through Stripe Checkout
+  api.use('/wallet', retiredCardRouter); // card top-ups retired: 410
   api.use('/wallet', walletRouter);
+  api.use('/owners', paymentAccountRouter); // /owners/me/payment-account: bank details and QR code
   api.use('/owners', ownerSettingsRouter);
   api.use('/owner', ownerDashboardRouter);
   api.use('/analytics', analyticsRouter);

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { stopListening } from '../src/notifications/live.js';
-import { app, pool, register, request, uniqueUser } from './helpers.js';
+import { app, pool, register, request, uniqueUser, addPaymentAccount } from './helpers.js';
 
 afterAll(async () => {
   await stopListening();
@@ -50,6 +50,7 @@ async function playedBooking(s: Session, hour: number) {
 beforeAll(async () => {
   owner = await register(uniqueUser({ role: 'ground_owner' }));
   otherOwner = await register(uniqueUser({ role: 'ground_owner' }));
+  await addPaymentAccount(owner.token);
   player = await register(uniqueUser({ full_name: 'Zara Khan' }));
   flaky = await register(uniqueUser({ full_name: 'Late Larry' }));
   admin = await register(uniqueUser());

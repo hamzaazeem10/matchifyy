@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { noShowSweep } from '../src/ai/jobs.js';
-import { app, pool, recordAttendance, register, request, uniqueUser } from './helpers.js';
+import { app, pool, recordAttendance, register, request, uniqueUser, addPaymentAccount } from './helpers.js';
 
 let groundId = '';
 afterAll(async () => {
@@ -65,6 +65,7 @@ const notes = async (userId: string, title: string) => (await pool.query(`SELECT
 
 beforeAll(async () => {
   [owner, otherOwner, admin] = await Promise.all([register(uniqueUser({ role: 'ground_owner' })), register(uniqueUser({ role: 'ground_owner' })), register(uniqueUser())]);
+  await addPaymentAccount(owner.token);
   await pool.query(`INSERT INTO user_roles (user_id, role_id) SELECT $1, role_id FROM roles WHERE role_name = 'Admin'`, [admin.user.id]);
   const g = await request(app).post('/api/grounds').set(as(owner)).send({ name: `No-show Arena ${tag}`, description: '', address: 'Road', city: 'F-7, Islamabad', phone: '051 1112222', email: 'n@n.pk', sportIds: ['sport_futsal'], status: 'active' });
   groundId = g.body.id;

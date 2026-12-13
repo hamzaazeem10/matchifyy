@@ -41,6 +41,7 @@ export function webPaymentStatus(db: string | null, bookingPaymentStatus: string
     case 'Cancelled':
       return 'void';
     case 'Pending':
+    case 'Submitted': // a bank transfer the venue hasn't verified yet: still pending (see payment.verification)
       return 'pending';
     default:
       // Older bookings without a payments row: fall back to the booking's own column.
@@ -106,6 +107,11 @@ export interface BookingRow {
   paid_at: Date | null;
   payment_created_at: Date | null;
   refunded_at: Date | null;
+  advance_amount: string | null;
+  approved_amount: string | null;
+  balance_received_at: Date | null;
+  hold_expires_at: Date | null;
+  review_note: string | null;
   attendance_status: string | null;
   attendance_marked_at: Date | null;
   session_ended: boolean;
@@ -122,7 +128,7 @@ export const BOOKING_FROM = `
   LEFT JOIN LATERAL (
     SELECT * FROM payments p
      WHERE p.booking_id = b.booking_id
-     ORDER BY (p.payment_status IN ('Pending', 'Paid')) DESC, p.payment_id DESC
+     ORDER BY (p.payment_status IN ('Pending', 'Submitted', 'Paid')) DESC, p.payment_id DESC
      LIMIT 1
   ) p ON true
   LEFT JOIN booking_attendance ba ON ba.booking_id = b.booking_id`;
@@ -134,6 +140,7 @@ export const BOOKING_COLUMNS = `
   g.ground_name, c.court_name, sp.sport_name,
   p.payment_id, p.payment_method, p.payment_status, p.amount AS payment_amount, p.transaction_reference,
   p.paid_at, p.created_at AS payment_created_at, p.refunded_at,
+  p.advance_amount, p.approved_amount, p.balance_received_at, p.hold_expires_at, p.review_note,
   ba.status AS attendance_status, ba.marked_at AS attendance_marked_at,
   (s.slot_date + s.end_time) <= app_now() AS session_ended`;
 
@@ -155,7 +162,9 @@ function history(r: BookingRow) {
   if (r.cancelled_at) {
     const label =
       r.cancelled_by === 'system'
-        ? 'Expired: not confirmed in time'
+        ? r.booking_status === 'Cancelled'
+          ? 'Expired: no payment submitted in time'
+          : 'Expired: not confirmed in time'
         : r.booking_status === 'Rejected'
           ? 'Request rejected by facility'
           : r.cancelled_by === 'player'
@@ -201,6 +210,7 @@ export function toBooking(r: BookingRow) {
       amount: Number(r.payment_amount ?? r.amount),
       ...(r.transaction_reference ? { transactionRef: r.transaction_reference } : {}),
       createdAt: (r.payment_created_at ?? r.booked_at).toISOString(),
+      ...(r.payment_method === 'Bank Transfer' ? { transfer: transferSummary(r) } : {}),
     },
     attendance:
       r.attendance_status === 'Present'
@@ -212,6 +222,28 @@ export function toBooking(r: BookingRow) {
             : 'not_marked',
     history: history(r),
     ...(r.cancellation_reason ? { cancellationReason: r.cancellation_reason } : {}),
+  };
+}
+
+/** Where a bank transfer stands (migration 020); the details are at GET /bookings/:id/payment. */
+function transferSummary(r: BookingRow) {
+  const total = Number(r.amount);
+  const approved = r.approved_amount === null ? null : Number(r.approved_amount);
+  const verification =
+    r.payment_status === 'Paid' || r.payment_status === 'Refunded'
+      ? 'approved'
+      : r.payment_status === 'Submitted'
+        ? 'awaiting_review'
+        : r.payment_status === 'Cancelled' || r.booking_status === 'Cancelled' || r.booking_status === 'Rejected'
+          ? 'closed'
+          : r.review_note
+            ? 'rejected'
+            : 'awaiting_submission';
+  return {
+    verification,
+    advanceDue: Number(r.advance_amount ?? total),
+    ...(r.hold_expires_at && r.payment_status === 'Pending' ? { holdExpiresAt: r.hold_expires_at.toISOString() } : {}),
+    ...(approved !== null ? { balanceDue: r.balance_received_at ? 0 : Math.max(0, total - approved) } : {}),
   };
 }
 
@@ -230,5 +262,7 @@ export async function loadBooking(id: string, db: Queryable = pool): Promise<Boo
 export async function settleDueBookings(db: Queryable = pool): Promise<number> {
   const { rows } = await db.query<{ n: number }>('SELECT settle_due_bookings() AS n');
   const { rows: matches } = await db.query<{ n: number }>('SELECT settle_due_matches() AS n');
-  return (rows[0]?.n ?? 0) + (matches[0]?.n ?? 0);
+  // Bank-transfer holds that ran out, and unverified transfers on bookings that ended (migration 020).
+  const { rows: holds } = await db.query<{ n: number }>('SELECT expire_payment_holds() AS n');
+  return (rows[0]?.n ?? 0) + (matches[0]?.n ?? 0) + (holds[0]?.n ?? 0);
 }

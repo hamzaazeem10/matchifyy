@@ -13,7 +13,7 @@ import { noShowSweep, weeklySlotSuggestions } from '../src/ai/jobs.js';
 import { locationScore, skillScore } from '../src/ai/matching.js';
 import { rivalriesFrom, type Encounter } from '../src/ai/rivals.js';
 import { config } from '../src/config.js';
-import { app, pool, recordAttendance, register, request, uniqueUser } from './helpers.js';
+import { app, pool, recordAttendance, register, request, uniqueUser, addPaymentAccount } from './helpers.js';
 
 afterAll(async () => {
   await new Promise((r) => setTimeout(r, 300)); // let after-booking checks finish
@@ -106,6 +106,7 @@ const say = (s: Session, message: string, conversationId?: string) => request(ap
 
 beforeAll(async () => {
   owner = await register(uniqueUser({ role: 'ground_owner', full_name: 'Kamran Owner' }));
+  await addPaymentAccount(owner.token);
   player = await register(uniqueUser({ full_name: 'Zara Iqbal' }));
   other = await register(uniqueUser({ full_name: 'Omar Other' }));
   admin = await register(uniqueUser({ full_name: 'Ayesha Admin' }));

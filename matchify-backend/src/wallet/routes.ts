@@ -11,7 +11,6 @@ import { limiterStore } from '../rateLimitStore.js';
 import { log } from '../logger.js';
 import { parseId } from '../venues/access.js';
 import { isSameRequest } from './money.js';
-import { cardPaymentsEnabled } from '../payments/stripe.js';
 
 /**
  * The Matchify wallet. Every change goes through the database's wallet_post(), which locks the user,
@@ -52,7 +51,7 @@ walletRouter.get('/', async (req, res) => {
     'SELECT * FROM wallet_transactions WHERE user_id = $1 ORDER BY created_at DESC, wallet_tx_id DESC LIMIT 10',
     [userId],
   );
-  res.json({ balance: await balanceOf(userId), recent: rows.map(toTx), demoMoney: config.walletDemoMoney, cardPayments: cardPaymentsEnabled() });
+  res.json({ balance: await balanceOf(userId), recent: rows.map(toTx), demoMoney: config.walletDemoMoney, cardPayments: false /* retired: see wallet/retiredCard.ts */ });
 });
 
 const TX_TYPES = ['topup', 'booking_payment', 'refund', 'payout', 'adjustment', 'earning', 'earning_reversal'] as const;

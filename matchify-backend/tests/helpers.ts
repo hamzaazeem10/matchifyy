@@ -49,6 +49,16 @@ export async function register(body = uniqueUser()) {
 
 export { pool, request };
 
+/** Bank details for an owner, so their venues can take bank-transfer bookings (payments/manual.ts). */
+export async function addPaymentAccount(token: string, over: Record<string, unknown> = {}) {
+  const res = await request(app)
+    .put('/api/owners/me/payment-account')
+    .set({ Authorization: `Bearer ${token}` })
+    .send({ accountTitle: 'Test Sports Pvt Ltd', bankName: 'Meezan Bank', accountNumber: 'PK36MEZN0001234567890123', instructions: 'Use the booking reference.', ...over });
+  if (res.status !== 200) throw new Error(`payment account failed: ${res.status} ${JSON.stringify(res.body)}`);
+  return res.body.account;
+}
+
 let pastDay = 30;
 /**
  * Real attendance history for a player: past bookings on `courtId` that the venue marked present or absent. Each gets

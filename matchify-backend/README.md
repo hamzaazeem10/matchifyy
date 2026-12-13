@@ -41,6 +41,7 @@ The files in `db/migrations/` fix problems found in the schema review and add wh
 | `012_assistant_support.sql` | Chat assistant: the conversation's current topic (`last_topic`, for follow-up questions) and `cleared_at` ("Clear conversation"); `support_tickets.escalated_at` (waiting for a person). Additive only. |
 | `018_google_signin_card_payments_email.sql` | `users.google_sub` (Sign in with Google); `card_checkouts` (Stripe card top-ups, credited once); `notifications.emailed_at` (email copies; existing rows count as sent); the 6.8 cancellation-policy columns that used to be the hand-run `docs/attendance_schema_change.sql`. Additive only. |
 | `018_push_devices.sql` | Push notifications to the Android app: `push_devices` (each phone's Firebase token, tied to its sign-in) and `push_outbox` (messages waiting to be sent, filled by a trigger on `notifications`). Additive only. |
+| `020_manual_payments.sql` | Manual owner-to-player payments: `owner_payment_accounts` (bank title, bank, account number or IBAN, instructions, QR image, advance %); on `payments` the hold, the payee copy, the player's submission (amount, reference, receipt image), the owner's review and the balance; the `Submitted` payment status; `payment_events` (audit trail); `expire_payment_holds()`. Additive only. |
 | `019_partial_refunds.sql` | `payments.refunded_amount` (what a refund actually gave back) and `payment_kept()`, so the share a venue keeps from a late cancellation counts as revenue. Additive only; fills in older wallet refunds from the ledger. |
 
 `db/tests/migrations_001_003.test.sql` checks all of the above on a **throwaway copy** of the database (it rolls everything back).
@@ -160,7 +161,14 @@ Every endpoint lives under `/api`. Errors are JSON: `{ "message": "...", "errors
 | GET | `/bookings/:id` | player, owner, admin | One booking with payment and timeline |
 | PATCH | `/bookings/:id/confirm` | owner | Pending → confirmed, until the slot starts |
 | PATCH | `/bookings/:id/cancel` | player, owner | `reason?`. Owner: rejects a request or cancels a booking. Player: inside the free-cancellation window only. Paid by wallet → refunded to the wallet |
-| POST | `/bookings/:id/mark-paid` | owner | `reference?`. Records a cash or bank-transfer payment as received |
+| POST | `/bookings/:id/mark-paid` | owner, staff | `reference?`. Records a cash payment as received (bank transfers go through the review below) |
+| GET | `/bookings/:id/payment` | the player, the venue, admin | A bank transfer: payee details shown at booking, advance due, hold end, submission, review, balance, history, `canSubmit`, `canReview` |
+| GET | `/bookings/:id/payment/qr`, `/payment/receipt` | the player, the venue, admin | The venue's QR code; the uploaded receipt (`no-store`, checked image types only) |
+| POST | `/bookings/:id/payment/submission` | the booking's player | `amount` (advance to total), `reference` (4–100, not used for another booking at this owner), `receiptImage?` (data URL, PNG/JPEG/WebP ≤ 1 MB). Payment → Submitted; the venue is told. Never confirms anything |
+| POST | `/bookings/:id/payment/review` | owner, staff | `decision: approve` (booking Confirmed, payment Paid) or `reject` with `note` (5+ chars; the player gets a new 60-minute hold to resubmit). One decision wins under concurrency |
+| POST | `/bookings/:id/payment/balance` | owner, staff | The rest of a part-paid booking, collected at the venue |
+| GET / PUT / DELETE | `/owners/me/payment-account` | owner | `accountTitle, bankName, accountNumber (digits or IBAN), instructions?, advancePercent (10–100), qrImage? (data URL ≤ 512 KB; null removes)`. Without it, bank transfer isn't offered for the owner's venues |
+| GET | `/owners/me/payment-account/qr` | owner | Their QR image |
 | GET | `/payments` | owner (admin: all) | `search, status, method, from, to, sort, page, page_size`, with `counts` |
 | GET | `/payments/summary` | owner | Revenue today / this week / this month (by session date), pending, refunded |
 | GET | `/payments/revenue?range=past7\|next7` | owner | Paid revenue per day |
@@ -203,9 +211,7 @@ Every endpoint lives under `/api`. Errors are JSON: `{ "message": "...", "errors
 | GET | `/wallet/transactions` | token | `page, page_size` |
 | POST | `/wallet/topup` | player, captain, owner | `amount (100–50,000), idempotency_key`. Simulated |
 | POST | `/wallet/payout` | owner | `amount, idempotency_key`. Simulated withdrawal |
-| POST | `/wallet/card-checkout` | player, captain, owner | `amount (500–50,000), return_path, idempotency_key` → `{ checkoutId, url }` (Stripe Checkout page). Needs `STRIPE_SECRET_KEY` |
-| POST | `/wallet/card-checkout/confirm` | token | `checkout_id`: checks with Stripe and credits the wallet once → `{ status, amount, balance, credited }` |
-| POST | `/payments/stripe/webhook` | Stripe signature | `checkout.session.completed`: credits the wallet even if the player never came back. Needs `STRIPE_WEBHOOK_SECRET` |
+| POST | `/wallet/card-checkout`, `/wallet/card-checkout/confirm`, `/payments/stripe/webhook` | — | Retired: 410 with where to pay instead. Matchify takes no card payments |
 | GET | `/owner/dashboard` | owner, staff | Today's figures, 7-day revenue, booking trend (7 days / 4 weeks / 3 months), today's sessions, recent activity. Staff get it without money |
 | GET | `/analytics?from&to[&ground_id&court_id&sport_id]` | owner, admin | Up to 366 days. KPIs, status mix, daily trend, peak hours and days, courts, sports, new / returning players, top players. Admins see every facility plus `userActivity` (sign-ups, sign-ins) |
 | GET | `/reports/:type?from&to[&ground_id…]&format=json\|csv\|pdf` | owner, admin | `bookings`, `revenue`, `tournaments`, `analytics`, and `users` (admins). CSV opens in Excel (UTF-8, formula-safe); PDF is A4 landscape. JSON (the on-screen preview) shows 200 rows per table |

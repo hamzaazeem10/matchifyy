@@ -107,17 +107,6 @@ const schema = z.object({
    * Public by design (the browser needs it too); empty = the Google button is hidden and /auth/google is refused.
    */
   GOOGLE_CLIENT_ID: z.string().default(''),
-  /**
-   * Card payments through Stripe Checkout (test keys sk_test_... work without real money). Empty = no card payments;
-   * the wallet's simulated top-ups (WALLET_DEMO_MONEY) still apply. The secret key never leaves the server.
-   */
-  STRIPE_SECRET_KEY: z.string().default(''),
-  /** Signing secret of the Stripe webhook endpoint (whsec_...) for POST /api/payments/stripe/webhook. Optional: card
-   * top-ups are also confirmed when the player returns from Stripe. */
-  STRIPE_WEBHOOK_SECRET: z.string().default(''),
-  /** The currency Stripe charges in (ISO code, lower case). Stripe supports PKR. */
-  STRIPE_CURRENCY: z.string().regex(/^[a-z]{3}$/, 'three-letter currency code').default('pkr'),
-  STRIPE_API_URL: z.string().url().default('https://api.stripe.com'),
   /** on: notifications are also emailed to users who switched email on for that category (Settings -> Notifications). */
   NOTIFICATION_EMAILS: z
     .enum(['on', 'off'])
@@ -137,7 +126,6 @@ const parsed = schema
     if (env.NODE_ENV === 'production') {
       // Sign-in cookies are Secure in production, so the site must be served over HTTPS (localhost is fine for a trial run).
       if (!/^https:\/\/|^http:\/\/localhost[:/]/.test(env.APP_URL + '/')) ctx.addIssue({ code: 'custom', path: ['APP_URL'], message: 'must be https:// in production' });
-      if (env.STRIPE_SECRET_KEY && !env.STRIPE_SECRET_KEY.startsWith('sk_')) ctx.addIssue({ code: 'custom', path: ['STRIPE_SECRET_KEY'], message: 'must be a Stripe secret key (sk_test_... or sk_live_...)' });
       if (env.AI_SERVICE_URL && env.AI_API_KEY.length < 24) ctx.addIssue({ code: 'custom', path: ['AI_API_KEY'], message: 'use a long random key (24+ characters) in production' });
     }
   })

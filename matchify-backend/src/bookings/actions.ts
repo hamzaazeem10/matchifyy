@@ -66,7 +66,15 @@ export async function cancelBooking(db: PoolClient, b: BookingRow, by: 'player' 
     [b.booking_id, newStatus, by, reason, paid],
   );
 
-  const paidAmount = Math.round(Number(b.payment_amount ?? b.amount));
+  let paidAmount = Math.round(Number(b.payment_amount ?? b.amount));
+  if (b.payment_id && paid && b.payment_method === 'Bank Transfer') {
+    // A bank transfer may have paid only the advance: refunds are worked out on what the venue actually received.
+    const { rows } = await db.query<{ received: string }>(
+      `SELECT CASE WHEN balance_received_at IS NULL THEN coalesce(approved_amount, amount) ELSE amount END AS received FROM payments WHERE payment_id = $1`,
+      [b.payment_id],
+    );
+    paidAmount = Math.round(Number(rows[0]?.received ?? paidAmount));
+  }
   const { refund } = refundSplit(paidAmount, refundAmount);
   if (b.payment_id && paid) {
     // refunded_amount: what goes back to the player; the venue keeps the rest (payment_kept() in the database).
@@ -88,8 +96,20 @@ export async function cancelBooking(db: PoolClient, b: BookingRow, by: 'player' 
         ]);
       }
     }
-  } else if (b.payment_id && b.payment_status === 'Pending') {
+  } else if (b.payment_id && (b.payment_status === 'Pending' || b.payment_status === 'Submitted')) {
     await db.query(`UPDATE payments SET payment_status = 'Cancelled', updated_at = CURRENT_TIMESTAMP WHERE payment_id = $1`, [b.payment_id]);
+  }
+  if (b.payment_id && b.payment_method === 'Bank Transfer') {
+    // The manual-payment audit trail (migration 020). A transfer the venue hadn't verified is settled between them.
+    const note = paid
+      ? `Cancelled by ${by}; the venue returns ${pkr(refund)} directly.`
+      : b.payment_status === 'Submitted'
+        ? `Cancelled by ${by} before the venue verified the transfer; any refund is settled with the venue directly.`
+        : `Cancelled by ${by}.`;
+    await db.query(
+      `INSERT INTO payment_events (payment_id, booking_id, actor_role, event, amount, note) VALUES ($1, $2, $3, 'cancelled', $4, $5)`,
+      [b.payment_id, b.booking_id, by, paid ? refund : null, note],
+    );
   }
 
   const refundNote = !paid

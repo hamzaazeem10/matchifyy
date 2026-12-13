@@ -12,6 +12,7 @@ import { rateLimit } from 'express-rate-limit';
 import { config } from '../config.js';
 import { limiterStore } from '../rateLimitStore.js';
 import { ownerSettings } from './settings.js';
+import { openTransfer } from '../payments/manual.js';
 import { applyPenalties, assertCanBook, cancellationFacts, recordLateCancellation, snapshotPolicy } from '../attendance/penalties.js';
 import { ATTENDANCE_WINDOW_DAYS, cancellationRefusal, computeCancellation } from '../attendance/rules.js';
 import { LOW_RELIABILITY, refreshReliability, reliabilityOf } from '../people/reliability.js';
@@ -179,10 +180,12 @@ bookingsRouter.post('/', requireRole('player', 'team_captain'), requireVerifiedE
         );
         await db.query(`UPDATE bookings SET payment_status = 'Paid' WHERE booking_id = $1`, [bookingId]);
       } else {
-        await db.query(
-          `INSERT INTO payments (booking_id, user_id, amount, payment_method, payment_status) VALUES ($1, $2, $3, $4, 'Pending')`,
+        const { rows: pay } = await db.query<{ payment_id: string }>(
+          `INSERT INTO payments (booking_id, user_id, amount, payment_method, payment_status) VALUES ($1, $2, $3, $4, 'Pending') RETURNING payment_id`,
           [bookingId, auth.userId, amount, methodToDb[body.payment_method]],
         );
+        // Bank transfer: the venue's details, the advance due and how long the slot is held (payments/manual.ts).
+        if (body.payment_method === 'bank_transfer') await openTransfer(db, await loadBooking(bookingId, db), pay[0]!.payment_id, auth.userId);
       }
 
       // Bank transfers wait for the money to arrive; otherwise the owner's auto-confirm rule decides.
@@ -198,7 +201,7 @@ bookingsRouter.post('/', requireRole('player', 'team_captain'), requireVerifiedE
         db,
         auth.userId,
         outcome === 'confirmed' ? 'Booking confirmed' : 'Booking requested',
-        `${row.ground_name}: ${describe(row)} ${outcome === 'confirmed' ? 'is confirmed.' : outcome === 'awaiting_payment' ? `is held until your transfer arrives. Use ${reference(bookingId)} as the reference.` : 'is awaiting confirmation.'}`,
+        `${row.ground_name}: ${describe(row)} ${outcome === 'confirmed' ? 'is confirmed.' : outcome === 'awaiting_payment' ? `is held for you. Send the payment to the venue’s bank account, then enter the amount and transaction reference in the booking.` : 'is awaiting confirmation.'}`,
         bookingId,
       );
       return { booking: toBooking(row), outcome };
@@ -380,6 +383,9 @@ bookingsRouter.patch('/:id/confirm', requireRole('ground_owner', 'facility_staff
     const b = await ownedForUpdate(req, db, id);
     if (b.booking_status !== 'Pending') throw conflict('Only pending requests can be confirmed.');
     if (b.payment_status === 'Failed') throw conflict('The payment for this booking failed, so it can’t be confirmed. Reject it, or ask the player to pay again.');
+    if (b.payment_method === 'Bank Transfer' && b.payment_status !== 'Paid') {
+      throw conflict('This booking is paid by bank transfer. It is confirmed when you approve the player’s transfer under Payment.');
+    }
     const { rows } = await db.query<{ started: boolean }>('SELECT ($1::date + $2::time) <= app_now() AS started', [b.slot_date, b.start_time]);
     if (rows[0]!.started) throw conflict('This slot has already started, so the request can no longer be confirmed.');
     await db.query(`UPDATE bookings SET booking_status = 'Confirmed', confirmed_at = now() WHERE booking_id = $1`, [id]);
@@ -429,7 +435,8 @@ bookingsRouter.post('/:id/mark-paid', requireRole('ground_owner', 'facility_staf
     const b = await ownedForUpdate(req, db, id);
     if (b.booking_status === 'Cancelled' || b.booking_status === 'Rejected') throw conflict('This booking was cancelled, so there is no payment to collect.');
     if (!b.payment_id || b.payment_status !== 'Pending') throw conflict('This booking has no payment waiting to be collected.');
-    if (b.payment_method !== 'Cash' && b.payment_method !== 'Bank Transfer') throw conflict('Only cash and bank-transfer payments are marked as received by the facility.');
+    if (b.payment_method === 'Bank Transfer') throw conflict('Bank transfers are checked under Payment: approve or reject what the player submitted.');
+    if (b.payment_method !== 'Cash') throw conflict('Only cash payments are marked as received by the facility.');
     await db.query(
       `UPDATE payments SET payment_status = 'Paid', paid_at = CURRENT_TIMESTAMP, transaction_reference = coalesce($2, transaction_reference),
               updated_at = CURRENT_TIMESTAMP WHERE payment_id = $1`,

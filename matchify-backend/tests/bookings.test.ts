@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { app, pool, register, request, uniqueUser } from './helpers.js';
+import { app, pool, register, request, uniqueUser, addPaymentAccount } from './helpers.js';
 
 afterAll(() => pool.end());
 
@@ -47,6 +47,7 @@ async function moveToPast(slotId: string, startedHoursAgo: number, lengthHours =
 beforeAll(async () => {
   owner = await register(uniqueUser({ role: 'ground_owner' }));
   otherOwner = await register(uniqueUser({ role: 'ground_owner' }));
+  await addPaymentAccount(owner.token);
   player = await register(uniqueUser({ full_name: 'Sara Ahmed' }));
   player2 = await register(uniqueUser());
   admin = await register(uniqueUser());
