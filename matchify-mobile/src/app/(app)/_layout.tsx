@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { auth } from '@/auth/actions';
 import { useUser } from '@/auth/session';
+import { ownsVenues } from '@/lib/roles';
 import { PushProvider } from '@/push/PushProvider';
 import { useTheme } from '@/theme/ThemeProvider';
 import { font } from '@/theme/tokens';
@@ -11,7 +12,7 @@ export const unstable_settings = { anchor: '(tabs)' };
 
 export default function AppLayout() {
   const { colors } = useTheme();
-  const { email_verified } = useUser();
+  const { email_verified, role } = useUser();
 
   // People confirm their email in the browser and come back: notice it without a restart.
   useEffect(() => {
@@ -44,6 +45,13 @@ export default function AppLayout() {
         <Stack.Screen name="settings/password" options={{ title: 'Change password' }} />
         <Stack.Screen name="settings/devices" options={{ title: 'Signed-in devices' }} />
         <Stack.Screen name="settings/notifications" options={{ title: 'Notification settings' }} />
+        {/* Owners' venue tools: other roles can't open them, even from a link (the API refuses them too). */}
+        <Stack.Protected guard={ownsVenues(role)}>
+          <Stack.Screen name="venue/[id]" options={{ title: '' }} />
+          <Stack.Screen name="venue/form" options={{ title: 'Facility' }} />
+          <Stack.Screen name="court/form" options={{ title: 'Court' }} />
+          <Stack.Screen name="slots" options={{ title: 'Slots' }} />
+        </Stack.Protected>
       </Stack>
     </PushProvider>
   );

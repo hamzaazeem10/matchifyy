@@ -17,13 +17,17 @@ export const roleDescriptions: Record<RoleName, string> = {
 };
 
 export const isPlayer = (role: RoleName) => role === 'player' || role === 'team_captain';
+/** Only owners add and edit facilities, courts, slots and prices. */
+export const ownsVenues = (role: RoleName) => role === 'ground_owner';
 export const worksFacility = (role: RoleName) => role === 'ground_owner' || role === 'facility_staff';
 
 /** The bottom tabs each role sees, matching the website's navigation. */
-export type TabName = 'index' | 'discover' | 'matches' | 'bookings' | 'approvals' | 'profile';
+export type TabName = 'index' | 'discover' | 'matches' | 'venues' | 'bookings' | 'approvals' | 'profile';
 export function tabsFor(role: RoleName): TabName[] {
   if (isPlayer(role)) return ['index', 'discover', 'matches', 'bookings', 'profile'];
-  if (worksFacility(role)) return ['index', 'bookings', 'profile'];
+  // Staff work the front desk only: no venue editing, no money (6.11.6).
+  if (role === 'ground_owner') return ['index', 'venues', 'bookings', 'profile'];
+  if (role === 'facility_staff') return ['index', 'bookings', 'profile'];
   if (role === 'admin') return ['index', 'approvals', 'profile'];
   return ['index', 'profile'];
 }
