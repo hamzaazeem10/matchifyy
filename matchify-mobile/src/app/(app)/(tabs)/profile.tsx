@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { Bell, Globe, KeyRound, LogOut, Moon, PiggyBank, Smartphone, Sun, SunMoon, UserRound } from 'lucide-react-native';
+import { Bell, Globe, KeyRound, LogOut, Moon, PiggyBank, Receipt, Smartphone, Sun, SunMoon, UserRound, UsersRound } from 'lucide-react-native';
 import { Alert, View } from 'react-native';
 import { auth } from '@/auth/actions';
 import { useUser } from '@/auth/session';
@@ -10,7 +10,7 @@ import { Badge, Card, Chip, Group, Row } from '@/components/ui/Surface';
 import { Text } from '@/components/ui/Text';
 import { APP_VERSION, WEB_URL } from '@/lib/config';
 import { initials } from '@/lib/format';
-import { isPlayer, roleLabels } from '@/lib/roles';
+import { isPlayer, ownsVenues, roleLabels } from '@/lib/roles';
 import { useTheme, type ThemeChoice } from '@/theme/ThemeProvider';
 
 const THEMES: { key: ThemeChoice; label: string }[] = [
@@ -54,6 +54,12 @@ export default function Profile() {
         {(isPlayer(user.role) || user.role === 'ground_owner') && <Row icon={PiggyBank} label="Wallet" onPress={() => router.push('/wallet')} />}
         <Row icon={Bell} label="Notification settings" onPress={() => router.push('/settings/notifications')} last />
       </Group>
+      {ownsVenues(user.role) && (
+        <Group title="Business">
+          <Row icon={Receipt} label="Payments" detail="Revenue, money to collect, refunds" onPress={() => router.push('/payments')} />
+          <Row icon={UsersRound} label="Staff" detail="Front-desk accounts" onPress={() => router.push('/staff')} last />
+        </Group>
+      )}
       <Group title="Security">
         <Row icon={KeyRound} label="Change password" onPress={() => router.push('/settings/password')} />
         <Row icon={Smartphone} label="Signed-in devices" onPress={() => router.push('/settings/devices')} last />

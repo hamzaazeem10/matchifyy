@@ -45,11 +45,11 @@ real Google account.
 
 | # | Role | What to check | Web | Android |
 |---|---|---|---|---|
-| 2.1 | Owner | Add a facility (name, address, city/area, phone, email, sports, opening hours, map pin); it waits for approval | Done | Not built |
-| 2.2 | Owner | Edit a facility; a rejected one can be fixed and sent again | Done | Not built |
-| 2.3 | Owner | Add courts with sport, surface, indoor/outdoor, capacity and hourly price; deactivate a court | Done | Not built |
-| 2.4 | Owner | Facility details: lighting, parking, equipment and other amenities | Partial (an amenities list; structured fields are proposed in `docs/facility_schema_change.sql`) | n/a |
-| 2.5 | Owner | Only their own facilities and courts are listed and editable | Done | Done (bookings only) |
+| 2.1 | Owner | Add a facility (name, address, city/area, phone, email, sports, opening hours, map pin); it waits for approval | Done | Done |
+| 2.2 | Owner | Edit a facility; a rejected one can be fixed and sent again | Done | Done |
+| 2.3 | Owner | Add courts with sport, surface, indoor/outdoor, capacity and hourly price; deactivate a court | Done | Done |
+| 2.4 | Owner | Facility details: lighting, parking, equipment and other amenities | Partial (an amenities list; structured fields are proposed in `docs/facility_schema_change.sql`) | Partial (the same amenities list) |
+| 2.5 | Owner | Only their own facilities and courts are listed and editable | Done | Done |
 | 2.6 | Admin | Approve a facility, or reject it with a reason the owner is sent | Done | Done |
 | 2.7 | Admin | Hide or close a facility; it disappears from players' search | Done | Not built |
 
@@ -74,8 +74,8 @@ of Google Maps (proposal names Google Maps).
 
 | # | Role | What to check | Web | Android |
 |---|---|---|---|---|
-| 4.1 | Owner | Create one slot, or many at once (days, hours, slot length); overlapping slots are refused | Done | Not built |
-| 4.2 | Owner | Edit or block a free slot; a booked slot can't be changed | Done | Not built |
+| 4.1 | Owner | Create one slot, or many at once (days, hours, slot length); overlapping slots are refused | Done | Done |
+| 4.2 | Owner | Edit or block a free slot; a booked slot can't be changed | Done | Done (block, unblock, delete; times are changed by deleting and re-adding) |
 | 4.3 | Player | See free times per court and day, within the venue's booking window | Done | Done |
 | 4.4 | Player | Book a slot paying by wallet, cash at the venue or bank transfer | Done | Done |
 | 4.5 | Player | Two players booking the same slot at once: exactly one gets it, the other is told | Done | Done |
@@ -84,7 +84,7 @@ of Google Maps (proposal names Google Maps).
 | 4.8 | Owner, Staff | Confirm or decline a request; auto-confirm when the venue has it on | Done | Done |
 | 4.9 | Owner | A request never confirmed before it starts is declined and refunded automatically | Done | Done (server) |
 | 4.10 | Player | Booking history: upcoming and past, with status and payment | Done | Done |
-| 4.11 | Owner, Staff | Day schedule of every court | Done | Not built |
+| 4.11 | Owner, Staff | Day schedule of every court | Done | Done |
 | 4.12 | Staff | Sees and acts on bookings of the venues they work at only | Done | Done |
 
 ## 6.5 Smart player matching
@@ -127,8 +127,8 @@ of Google Maps (proposal names Google Maps).
 | 7.5 | Player | Cancelling refunds the wallet by the venue's policy; the rest goes to the owner | Done | Done |
 | 7.6 | Owner | Earns paid bookings into their wallet when the session ends | Done | Done (balance) |
 | 7.7 | Owner, Staff | Record cash and bank-transfer payments as received | Done | Done |
-| 7.8 | Owner | Refund a finished booking's payment | Done | Not built |
-| 7.9 | Owner | Payments page: revenue today/week/month, pending and refunded amounts | Done | Not built |
+| 7.8 | Owner | Refund a finished booking's payment | Done | Done |
+| 7.9 | Owner | Payments page: revenue today/week/month, pending and refunded amounts | Done | Done |
 | 7.10 | Owner | Withdraw earnings (payout) | Partial (simulated; no real payouts) | Not built |
 | 7.11 | Admin | Reconciliation: every wallet equals its ledger | Done | n/a |
 | 7.12 | Supervisor decision | Platform commission on bookings | Open | Open |
@@ -145,11 +145,11 @@ Sign-off: one test card payment against real Stripe test servers. For real money
 | 8.3 | System | A session left unmarked 15 minutes after it ends is flagged as a no-show | Done | n/a |
 | 8.4 | Player | Penalties: warning at the first no-show, booking paused 7/14/30 days at 3 in 30 days | Done | Done (the pause message shows when booking) |
 | 8.5 | Player | Reliability score with its breakdown and tips; low scores can't pay at the venue | Done | Not built |
-| 8.6 | Owner | Set the venue's cancellation policy (free window and refund tiers); bookings keep the policy they were made under | Done | Not built |
+| 8.6 | Owner | Set the venue's cancellation policy (free window and refund tiers); bookings keep the policy they were made under | Done | Done |
 | 8.7 | Player | Before cancelling, see the refund the policy gives | Done | Done |
 | 8.8 | Supervisor decision | Penalty values and automatic no-show flagging on the live site | Open | Open |
 
-Sign-off: run migration 018 and 019 on Supabase after a backup.
+Sign-off: migrations 018 and 019 are applied on Supabase (Dec 2026).
 
 ## 6.9 Notifications and communication
 
@@ -180,11 +180,11 @@ Sign-off: run migration 018 and 019 on Supabase after a backup.
 
 | # | Role | What to check | Web | Android |
 |---|---|---|---|---|
-| 11.1 | Owner | Set and change court hourly prices | Done | Not built |
-| 11.2 | Owner | Peak/off-peak rules by weekday and hours, for a court or a whole venue (percent or fixed) | Done | Not built |
-| 11.3 | Owner | New slots in a rule's window get its price; "apply" re-prices open future slots, never booked ones | Done | Not built |
-| 11.4 | Owner | Open, close or pause a court or a venue (availability) | Done | Not built |
-| 11.5 | Owner | Add and remove front-desk staff per venue | Done | Not built |
+| 11.1 | Owner | Set and change court hourly prices | Done | Done |
+| 11.2 | Owner | Peak/off-peak rules by weekday and hours, for a court or a whole venue (percent or fixed) | Done | Done |
+| 11.3 | Owner | New slots in a rule's window get its price; "apply" re-prices open future slots, never booked ones | Done | Done |
+| 11.4 | Owner | Open, close or pause a court or a venue (availability) | Done | Done |
+| 11.5 | Owner | Add and remove front-desk staff per venue | Done | Done |
 | 11.6 | Staff | Sees only schedule and bookings of their venues; no money figures | Done | Done |
 
 ## 6.12 Ratings and reviews
@@ -245,7 +245,7 @@ Sign-off: a native speaker reviews the Urdu and Roman Urdu replies.
 | # | What to check | Status |
 |---|---|---|
 | D.1 | `render.yaml` holds every setting the API reads; secrets are `sync: false` (filled in on Render, never committed) | Done |
-| D.2 | Migrations 017, 018 and 019 applied to Supabase after a backup | Not done |
+| D.2 | Migrations 001 to 019 applied to Supabase after a backup | Done |
 | D.3 | The website and API deployed on Render; the AI service running privately | Not done |
 | D.4 | The whole flow on the live site: owner signs up, admin approves, player books and pays, owner confirms, cancellation refunds | Not done |
 | D.5 | Android release build pointed at the live API, with push notifications | Not done |

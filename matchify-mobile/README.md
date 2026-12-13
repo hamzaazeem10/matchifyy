@@ -79,6 +79,18 @@ With `EXPO_PUBLIC_WEB_URL` on https, the confirm-email and reset-password links 
 2. Raise `version` and `android.versionCode` in `app.config.ts`.
 3. `npm run prebuild -- --clean`, open `android/` in Android Studio, then Build → Generate Signed App Bundle. Keep the signing key safe and out of git.
 
-## Not in the app yet
+## What each role can do in the app
 
-Booking and paying, creating matches, teams, tournaments and the assistant. The app links to the website for booking.
+`docs/MODULE_CHECKLISTS.md` at the root of the repository lists every feature per role, with its status on the website and
+in the app. In short:
+
+- **Players and captains:** find venues, book and pay (wallet, cash, bank transfer), cancel with the policy's refund, join
+  matches, wallet, notifications and settings.
+- **Ground owners:** the Venues tab adds and edits facilities (sent for approval), their courts, prices and availability,
+  and creates, blocks and deletes slots, one at a time or many at once; peak and off-peak pricing rules and each venue's
+  cancellation policy. Schedule: every court's day. Bookings: confirm, decline, record payments, mark attendance.
+  Profile → Payments (revenue, money to collect, refunds) and Staff (invite, change venues, remove).
+- **Front-desk staff:** the schedule and bookings of the venues they work at, without money figures or venue editing.
+- **Admins:** overview and facility approvals.
+
+Each role sees only its own tabs and screens; the API refuses everything else whatever the app shows.

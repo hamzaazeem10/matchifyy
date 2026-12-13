@@ -1,5 +1,5 @@
 import type { RoleName } from '@/api/types';
-import { isPlayer, worksFacility } from './roles';
+import { isPlayer, ownsVenues, worksFacility } from './roles';
 
 /**
  * Where a link in a notification leads in the app. Notifications carry the website's paths; pages the app doesn't have
@@ -20,6 +20,11 @@ export function appPath(webPath: unknown, role: RoleName): string {
   if (facility) return `/facility/${facility}`;
   if (path === '/discover' && isPlayer(role)) return '/discover';
   if (path === '/wallet' && (isPlayer(role) || role === 'ground_owner')) return '/wallet';
+  if ((path === '/facilities' || path === '/courts') && ownsVenues(role)) return '/venues';
+  const venue = id('facilities');
+  if (venue && ownsVenues(role)) return `/venue/${venue}`;
+  if (path === '/payments' && ownsVenues(role)) return '/payments';
+  if (path === '/schedule' && worksFacility(role)) return '/schedule';
   if (path === '/dashboard') return '/';
   return '/notifications';
 }

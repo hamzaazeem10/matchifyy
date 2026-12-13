@@ -5,7 +5,7 @@ import { renderApp, signInAs } from '@/test/renderApp';
 import { matchService } from '@/services/matchService';
 import { profileService } from '@/services/profileService';
 import { DEMO_ACCOUNTS } from '@/data/demoAccounts';
-import { playerIdFor } from '@/data/bookingsData';
+import { PLAYER_POOL, playerIdFor } from '@/data/bookingsData';
 import type { AuthUser, MatchDetail } from '@/types';
 
 const WAIT = { timeout: 8000 };
@@ -21,12 +21,20 @@ async function openProfile(id: string, role: 'player' | 'ground_owner' = 'player
   await screen.findByRole('link', { name: /Back/ }, WAIT);
 }
 
-/** An unmarked played match (so there is something to mark), in full, with the organizer who can mark it. */
+/**
+ * An unmarked played match (so there is something to mark), in full, with the organizer who can mark it. The seed is
+ * built from today's date and earlier tests mark matches, so how many are unmarked changes: look through every seeded
+ * player's matches (Bilal's first), not one player's.
+ */
 async function unmarkedMatch(): Promise<MatchDetail> {
-  const recent = await matchService.listPlayerMatches(bilal, player, 80); // search deeply: how many are still unmarked depends on the hour
-  for (const r of recent) {
-    const m = await matchService.getById(r.match.id, player);
-    if (m.players.length > 2 && m.players.every((p) => p.attendance === 'not_marked')) return m;
+  const seen = new Set<string>();
+  for (const name of ['Bilal Ahmed', ...PLAYER_POOL]) {
+    for (const r of await matchService.listPlayerMatches(playerIdFor(name), player, 80)) {
+      if (seen.has(r.match.id)) continue;
+      seen.add(r.match.id);
+      const m = await matchService.getById(r.match.id, player);
+      if (m.players.length > 2 && m.players.every((p) => p.attendance === 'not_marked')) return m;
+    }
   }
   throw new Error('expected an unmarked played match in the seed');
 }
