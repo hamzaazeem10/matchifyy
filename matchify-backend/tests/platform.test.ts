@@ -198,3 +198,19 @@ describe('AI service address', () => {
     }
   });
 });
+
+describe('database readiness', () => {
+  it('health answers 503 with the missing migration until the database has everything this version needs', async () => {
+    expect((await request(app).get('/api/health')).status).toBe(200);
+    await pool.query('ALTER FUNCTION public.expire_payment_holds() RENAME TO expire_payment_holds_hidden');
+    try {
+      const res = await request(app).get('/api/health');
+      expect(res.status).toBe(503);
+      expect(res.body).toMatchObject({ status: 'migration_needed', missing: ['020_manual_payments.sql'] });
+      expect(res.body.message).toMatch(/MIGRATE_CONFIRM=020_manual_payments\.sql/);
+    } finally {
+      await pool.query('ALTER FUNCTION public.expire_payment_holds_hidden() RENAME TO expire_payment_holds');
+    }
+    expect((await request(app).get('/api/health')).status).toBe(200);
+  });
+});

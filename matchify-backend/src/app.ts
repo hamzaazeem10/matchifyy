@@ -42,6 +42,7 @@ import { aiRouter } from './ai/routes.js';
 import { serveWeb } from './web.js';
 import { requestLogger } from './logger.js';
 import { geoRouter } from './geo/routes.js';
+import { migrationAdvice, missingMigrations } from './schemaCheck.js';
 import { attendanceRouter } from './attendance/routes.js';
 import { recommendedMatchesRouter } from './ai/openMatches.js';
 
@@ -69,7 +70,12 @@ export function createApp() {
 
   const api = express.Router();
   api.get('/health', async (_req, res) => {
-    await pool.query('SELECT 1');
+    // Not ready until the database has every migration this version needs: Render then keeps the previous version.
+    const missing = await missingMigrations();
+    if (missing.length) {
+      res.status(503).json({ status: 'migration_needed', missing, message: migrationAdvice(missing) });
+      return;
+    }
     res.json({ status: 'ok' });
   });
   api.use('/auth', authRouter);

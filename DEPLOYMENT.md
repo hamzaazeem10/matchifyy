@@ -189,6 +189,12 @@ The pre-deploy step (`node dist/cli/migrate.js`) applies new files in `db/migrat
 until you confirm a backup, so a deploy can never change the live database by surprise. When it refuses, the deploy
 stops and the running version stays up.
 
+**Free Render instances skip the pre-deploy step.** The server therefore runs the same migration runner itself when it
+starts, under the same rule: only when `MIGRATE_CONFIRM` names the newest pending file. Without that, it changes
+nothing, logs which migration is missing, and `/api/health` answers `503 {"status":"migration_needed"}`, so Render
+keeps the previous version live instead of switching to one the database can't serve. After a successful start the log
+says `[migrate] Applied ...`; then remove `MIGRATE_CONFIRM`.
+
 1. See what's pending, from your machine with the live `DATABASE_URL`: `npm run migrate -- --status` (changes nothing).
 2. Take a backup: Supabase → Database → Backups (or `pg_dump`). Ideally apply the migrations to a staging copy first.
 3. On Render set `MIGRATE_CONFIRM` to the **newest pending file name**, e.g. `016_auth_hardening.sql`, and deploy.

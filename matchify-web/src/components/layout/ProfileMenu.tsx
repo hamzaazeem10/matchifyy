@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Check, ChevronDown, LogOut, Settings, User } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
+import { authService } from '@/services/authService';
 import { getInitials } from '@/utils/formatters';
 import { demoRoleOrder, roleLabels } from '@/utils/roles';
 import type { RoleName } from '@/types';
@@ -89,6 +90,9 @@ export function ProfileMenu() {
             <Settings size={15} /> Settings
           </Link>
 
+          {/* Demo accounts only: with real sign-in, a role comes from the account and can't be switched here. */}
+          {authService.isDemoMode() && (
+            <>
           <div className="my-1 h-px bg-border" />
           <p className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-text-faint">
             Demo mode · switch role
@@ -106,6 +110,8 @@ export function ProfileMenu() {
             </button>
           ))}
 
+            </>
+          )}
           <div className="my-1 h-px bg-border" />
           <button
             role="menuitem"
