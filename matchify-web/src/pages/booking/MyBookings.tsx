@@ -21,6 +21,8 @@ import { hasTimePassed } from '@/utils/slotTime';
 import type { BookingWithDetails } from '@/types';
 import { downloadBookingIcs } from '@/utils/calendar';
 import { ReliabilityStatus } from '@/components/bookings/ReliabilityStatus';
+import { TransferPanel } from '@/components/bookings/TransferPanel';
+import { transferService } from '@/services/transferService';
 import { attendanceService, previewSentence, type CancellationPreview } from '@/services/attendanceService';
 
 type TabKey = 'upcoming' | 'past' | 'cancelled';
@@ -40,7 +42,7 @@ function tabOf(b: BookingWithDetails): TabKey {
 
 function statusNote(b: BookingWithDetails): string | null {
   if (tabOf(b) !== 'upcoming') return null;
-  if (b.status === 'pending' && b.payment.method === 'bank_transfer' && b.payment.status === 'pending') return `Awaiting your bank transfer. Use ${b.reference} as the reference.`;
+  if (b.status === 'pending' && b.payment.method === 'bank_transfer' && b.payment.status === 'pending') return 'Pay the venue by bank transfer, then send your payment details below. The venue confirms once it sees the money.';
   if (b.status === 'pending') return 'Waiting for the facility to confirm.';
   if (b.payment.status === 'pending') return b.payment.method === 'cash' ? 'Pay in cash at the venue.' : 'Payment still to be received.';
   return null;
@@ -179,6 +181,14 @@ export function MyBookings() {
                       </div>
                       {note && <p className="mt-3 text-xs text-text-muted">{note}</p>}
                       {b.status === 'cancelled' && b.cancellationReason && <p className="mt-3 text-xs text-text-muted">Reason: {b.cancellationReason}</p>}
+                      {b.payment.method === 'bank_transfer' && transferService.available() && (
+                        <details className="mt-4 border-t border-border pt-4" open={b.status === 'pending'}>
+                          <summary className="cursor-pointer text-sm font-medium text-text">Payment</summary>
+                          <div className="mt-3">
+                            <TransferPanel bookingId={b.id} viewer="player" onChanged={() => setAttempt((a) => a + 1)} />
+                          </div>
+                        </details>
+                      )}
                       {tabOf(b) === 'upcoming' && (
                         <div className="mt-4 border-t border-border pt-4">
                           <div className="flex flex-wrap gap-2">

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import { renderApp, signInAs } from '@/test/renderApp';
 import { authService } from '@/services/authService';
+import { postMockWallet } from '@/services/walletService';
 import { bookingService } from '@/services/bookingService';
 import { discoveryService } from '@/services/discoveryService';
 import { matchService } from '@/services/matchService';
@@ -71,7 +72,8 @@ describe('player dashboard data — recomputed from the raw records', () => {
     const before = await playerService.getDashboard(player);
     const date = addDaysISO(todayISO(), 4);
     const slot = (await discoveryService.getAvailability('grd_001', date)).flatMap((c) => c.slots)[0];
-    const { booking } = await bookingService.createBooking(player, { slotId: slot.id, method: 'card', card: { number: '4242 4242 4242 4242', name: 'Ahmed Khan', expiry: '12/99', cvc: '123' }, idempotencyKey: 'dash-live-1' });
+    postMockWallet(player.id, slot.price, 'topup', 'dash-live-fund', 'Test top-up'); // demo bookings are paid from the wallet
+    const { booking } = await bookingService.createBooking(player, { slotId: slot.id, method: 'wallet', idempotencyKey: 'dash-live-1' });
 
     const booked = await playerService.getDashboard(player);
     expect(booked.stats.totalBookings).toBe(before.stats.totalBookings + 1);

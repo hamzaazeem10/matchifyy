@@ -3,7 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentType } from 'react';
 
-/** Sign in with Google and card payments (Stripe Checkout) against a mocked backend, with the modules live. */
+/** Sign in with Google and bank-transfer booking against a mocked backend, with the modules live. */
 const respond = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const WAIT = { timeout: 4000 };
 
@@ -34,7 +34,6 @@ const fakeGoogle = {
 };
 
 let mods: {
-  walletService: typeof import('@/services/walletService').walletService;
   authService: typeof import('@/services/authService').authService;
   MemoryRouter: typeof import('react-router-dom').MemoryRouter;
   AppRoutes: ComponentType;
@@ -49,7 +48,6 @@ beforeAll(async () => {
   vi.stubGlobal('fetch', fetchMock);
   window.google = fakeGoogle as unknown as Window['google'];
   mods = {
-    walletService: (await import('@/services/walletService')).walletService,
     authService: (await import('@/services/authService')).authService,
     MemoryRouter: (await import('react-router-dom')).MemoryRouter,
     AppRoutes: (await import('@/routes/AppRoutes')).AppRoutes,
@@ -71,17 +69,6 @@ afterAll(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   vi.resetModules();
-});
-
-describe('card payment service calls', () => {
-  it('starts a Stripe checkout and confirms it', async () => {
-    routes = [(url) => (url === '/api/wallet/card-checkout' ? respond({ checkoutId: 'cs_test_1', url: 'https://checkout.stripe.com/x' }, 201) : undefined)];
-    const started = await mods.walletService.startCardCheckout(2500, '/wallet', 'k-1');
-    expect(started.url).toBe('https://checkout.stripe.com/x');
-    expect(calls.at(-1)).toEqual({ url: '/api/wallet/card-checkout', method: 'POST', body: { amount: 2500, return_path: '/wallet', idempotency_key: 'k-1' } });
-    await mods.walletService.confirmCardCheckout('cs_test_1');
-    expect(calls.at(-1)).toEqual({ url: '/api/wallet/card-checkout/confirm', method: 'POST', body: { checkout_id: 'cs_test_1' } });
-  });
 });
 
 describe('Sign in with Google', () => {
@@ -158,64 +145,33 @@ describe('Sign in with Google', () => {
   });
 });
 
-describe('paying for a booking by card (Stripe)', () => {
+describe('paying for a booking by bank transfer', () => {
   const facility = { id: '12', name: 'Arena', rules: { requireAdvancePayment: false } } as never;
   const chosen = { court: { id: '3' }, date: '2026-12-20', slot: { id: '44', price: 3000 } } as never;
 
-  it('offers a card when the server takes cards, and sends the player to Stripe with the way back', async () => {
+  it('offers no card, explains the transfer, and books with bank_transfer', async () => {
     localStorage.setItem('matchify_session', JSON.stringify({ user: { id: '7', full_name: 'P', email: 'p@x.pk', role: 'player' }, token: 't' }));
+    const booked = vi.fn();
     routes = [
-      (url) => (url === '/api/wallet' ? respond({ balance: 0, recent: [], demoMoney: false, cardPayments: true }) : undefined),
-      (url) => (url === '/api/wallet/card-checkout' ? respond({ checkoutId: 'cs_test_2', url: 'https://checkout.stripe.com/pay' }, 201) : undefined),
+      (url) => (url === '/api/wallet' ? respond({ balance: 0, recent: [], demoMoney: false }) : undefined),
+      (url) => (url === '/api/bookings' ? respond({ booking: { id: '88', reference: 'MF-88' }, outcome: 'pending' }, 201) : undefined),
     ];
-    const assign = vi.fn();
-    vi.stubGlobal('location', { ...window.location, assign });
     const { MemoryRouter, AuthProvider, ToastProvider, PaymentStep } = mods;
     const user = userEvent.setup();
     render(
       <MemoryRouter>
         <AuthProvider>
           <ToastProvider>
-            <PaymentStep facility={facility} chosen={chosen} onBack={() => undefined} onBooked={() => undefined} onSlotTaken={() => undefined} />
+            <PaymentStep facility={facility} chosen={chosen} onBack={() => undefined} onBooked={booked} onSlotTaken={() => undefined} />
           </ToastProvider>
         </AuthProvider>
       </MemoryRouter>,
     );
-    await user.click(await screen.findByLabelText(/debit or credit card/i, {}, WAIT));
-    expect(screen.getByText(/4242 4242 4242 4242/)).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: /continue to card payment/i }));
-    await waitFor(() => expect(assign).toHaveBeenCalledWith('https://checkout.stripe.com/pay'), WAIT);
-    const start = calls.find((c) => c.url === '/api/wallet/card-checkout')!;
-    expect(start.body!.amount).toBe(3000);
-    expect(String(start.body!.return_path)).toMatch(/^\/book\/12\?court=3&date=2026-12-20&slot=44&pay=card&key=/);
-  });
-
-  it('back from Stripe: confirms the payment, then books from the wallet with the same key', async () => {
-    localStorage.setItem('matchify_session', JSON.stringify({ user: { id: '7', full_name: 'P', email: 'p@x.pk', role: 'player' }, token: 't' }));
-    const booked = vi.fn();
-    routes = [
-      (url) => (url === '/api/wallet' ? respond({ balance: 3000, recent: [], demoMoney: false, cardPayments: true }) : undefined),
-      (url) => (url === '/api/wallet/card-checkout/confirm' ? respond({ status: 'paid', amount: 3000, balance: 3000, credited: true }) : undefined),
-      (url) => (url === '/api/bookings' ? respond({ booking: { id: '88', reference: 'MF-88' }, outcome: 'confirmed' }, 201) : undefined),
-    ];
-    const { MemoryRouter, AuthProvider, ToastProvider, PaymentStep } = mods;
-    render(
-      <MemoryRouter>
-        <AuthProvider>
-          <ToastProvider>
-            <PaymentStep
-              facility={facility}
-              chosen={chosen}
-              onBack={() => undefined}
-              onBooked={booked}
-              onSlotTaken={() => undefined}
-              cardReturn={{ checkoutId: 'cs_test_2', key: '6f1c1e2a-0000-4000-8000-000000000001' }}
-            />
-          </ToastProvider>
-        </AuthProvider>
-      </MemoryRouter>,
-    );
+    await user.click(await screen.findByLabelText(/bank transfer or qr/i, {}, WAIT));
+    expect(screen.queryByText(/card/i)).toBeNull();
+    expect(screen.getByText(/the venue confirms your booking once it sees the money/i)).toBeTruthy();
+    await user.click(screen.getByRole('button', { name: /confirm booking/i }));
     await waitFor(() => expect(booked).toHaveBeenCalled(), WAIT);
-    expect(calls.find((c) => c.url === '/api/bookings')!.body).toEqual({ slot_id: '44', payment_method: 'wallet', idempotency_key: '6f1c1e2a-0000-4000-8000-000000000001' });
+    expect(calls.find((c) => c.url === '/api/bookings')!.body).toMatchObject({ slot_id: '44', payment_method: 'bank_transfer' });
   });
 });

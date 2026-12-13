@@ -345,6 +345,10 @@ export function Bookings() {
           onCancel={(booking) => setPending({ type: 'cancel', booking })}
           onMarkPaid={(booking) => setPending({ type: 'mark_paid', booking })}
           onMarkAttendance={(booking, status) => (status === 'absent' ? setPending({ type: 'no_show', booking }) : void markPresent(booking))}
+          onPaymentChanged={() => {
+            setDetailAttempt((a) => a + 1);
+            setAttempt((a) => a + 1);
+          }}
         />
       )}
 

@@ -3,6 +3,7 @@ import { Navigate, useMatch, useNavigate } from 'react-router-dom';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { AccountSection } from '@/components/settings/AccountSection';
 import { BookingSection } from '@/components/settings/BookingSection';
+import { PaymentDetailsSection } from '@/components/settings/PaymentDetailsSection';
 import { NotificationsSection } from '@/components/settings/NotificationsSection';
 import { ProfileSection } from '@/components/settings/ProfileSection';
 import { SecuritySection } from '@/components/settings/SecuritySection';
@@ -83,6 +84,7 @@ export function Settings() {
           {section === 'security' && <SecuritySection onDirtyChange={onDirtyChange} />}
           {section === 'notifications' && <NotificationsSection onDirtyChange={onDirtyChange} />}
           {section === 'booking' && <BookingSection onDirtyChange={onDirtyChange} />}
+          {section === 'payments' && <PaymentDetailsSection onDirtyChange={onDirtyChange} />}
         </div>
       </div>
 

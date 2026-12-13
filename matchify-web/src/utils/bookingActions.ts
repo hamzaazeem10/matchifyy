@@ -17,9 +17,10 @@ export interface BookingActions {
 }
 
 function markPaidState(booking: BookingWithDetails): BookingActionState {
-  const collectable = booking.payment.status === 'pending' && (booking.payment.method === 'cash' || booking.payment.method === 'bank_transfer');
+  // Bank transfers are verified in the booking's Payment section (approve or reject what the player sent).
+  const collectable = booking.payment.status === 'pending' && booking.payment.method === 'cash';
   if (!collectable || booking.status === 'cancelled') return { visible: false, label: '' };
-  return { visible: true, label: booking.payment.method === 'cash' ? 'Mark cash as received' : 'Mark transfer as received' };
+  return { visible: true, label: 'Mark cash as received' };
 }
 
 /**
@@ -32,6 +33,7 @@ export function getBookingActions(booking: BookingWithDetails, now: Date = new D
   if (booking.status === 'pending') {
     let disabledReason: string | undefined;
     if (booking.payment.status === 'failed') disabledReason = 'The payment failed, so this request can only be rejected.';
+    else if (booking.payment.method === 'bank_transfer' && booking.payment.status !== 'paid') disabledReason = 'Paid by bank transfer: it is confirmed when you approve the transfer under Payment.';
     else if (hasTimePassed(booking.booking_date, booking.start_time, now)) disabledReason = 'This slot has already started.';
     return {
       confirm: { visible: true, label: 'Confirm booking', disabledReason },

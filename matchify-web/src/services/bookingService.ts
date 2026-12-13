@@ -8,7 +8,6 @@ import { settingsService } from './settingsService';
 import { slotService } from './slotService';
 import { postMockWallet } from './walletService';
 import { mockCredentials } from '@/data/mockCredentials';
-import { isValidCardNumber, isValidCvc, isValidExpiry } from '@/utils/card';
 import { createSeedBookings } from '@/data/bookingsData';
 import { addDaysISO, hasTimePassed, todayISO } from '@/utils/slotTime';
 import { formatDateLabel, formatTimeRange } from '@/utils/formatters';
@@ -63,17 +62,6 @@ const randomId = () => Math.random().toString(36).slice(2, 10);
 function nextReference(): string {
   const highest = bookings().reduce((max, b) => Math.max(max, Number(b.reference.replace(/\D/g, '')) || 0), 10000);
   return `BK-${highest + 1}`;
-}
-
-/** Stand-in for the payment provider. Demo test cards follow the usual convention: 4242… succeeds, 4000…0002 is declined. */
-function chargeCard(card: CreateBookingRequest['card']): void {
-  if (!card) throw new ApiRequestError('Enter your card details to pay by card.', 422);
-  if (!card.name.trim() || !isValidCardNumber(card.number) || !isValidExpiry(card.expiry) || !isValidCvc(card.cvc)) {
-    throw new ApiRequestError('Those card details don’t look right. Please check them and try again.', 422);
-  }
-  const digits = card.number.replace(/\D/g, '');
-  if (digits === '4000000000000002') throw new ApiRequestError('Your card was declined. Please try a different card.', 402);
-  if (digits === '4000000000009995') throw new ApiRequestError('Your card has insufficient funds. Please try a different card.', 402);
 }
 
 /** Mock-only: a refunded wallet payment goes back to the player's wallet. */
@@ -156,7 +144,8 @@ export const bookingService = {
         throw new ApiRequestError('This facility needs payment up front. Please pay from your wallet or by bank transfer.', 422);
       }
 
-      if (req.method === 'card') chargeCard(req.card);
+      // Matchify takes no card payments (the backend refuses them too); old card payments still show in history.
+      if (req.method === 'card') throw new ApiRequestError('Card payments aren’t available. Pay from your wallet, by bank transfer, or at the venue.', 422);
       const reference = nextReference();
       const id = `bkg_new_${randomId()}`;
       // The wallet is charged first; if the balance is short nothing is booked and the slot stays on offer.
@@ -164,7 +153,7 @@ export const bookingService = {
         req.method === 'wallet'
           ? postMockWallet(player.id, -slot.price, 'booking_payment', `pay:${req.idempotencyKey}`, `Payment for booking ${reference}`, { id, reference })
           : null;
-      const paymentStatus: PaymentStatus = req.method === 'card' || req.method === 'wallet' ? 'paid' : 'pending';
+      const paymentStatus: PaymentStatus = req.method === 'wallet' ? 'paid' : 'pending';
 
       // Bank transfers wait for the money to arrive; otherwise the owner's rule decides.
       const outcome: BookingOutcome = req.method === 'bank_transfer' ? 'awaiting_payment' : rules.autoConfirm ? 'confirmed' : 'awaiting_owner';
@@ -226,12 +215,11 @@ export const bookingService = {
 
       const result: CreateBookingResult = { booking, outcome };
       attempts.set(req.idempotencyKey, result);
-      return mockDelay({ ...result, booking: clone(booking) }, req.method === 'card' ? 900 : 500);
+      return mockDelay({ ...result, booking: clone(booking) }, 500);
     }
     return api.post<CreateBookingResult>('/bookings', {
       slot_id: req.slotId,
       payment_method: req.method,
-      card: req.card,
       idempotency_key: req.idempotencyKey,
     });
   },

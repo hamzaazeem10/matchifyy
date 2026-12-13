@@ -6,13 +6,14 @@ export const sectionLabels: Record<SettingsSection, string> = {
   security: 'Security',
   notifications: 'Notifications',
   booking: 'Booking rules',
+  payments: 'Payment details',
   sports: 'Sports',
 };
 
 /** Which settings sections a role can see. Booking rules only make sense for people who run facilities. */
 export function sectionsForRole(role: RoleName): SettingsSection[] {
   const common: SettingsSection[] = ['profile', 'account', 'security', 'notifications'];
-  if (role === 'ground_owner') return [...common, 'booking'];
+  if (role === 'ground_owner') return [...common, 'booking', 'payments'];
   if (role === 'player' || role === 'team_captain') return [...common, 'sports'];
   return common;
 }

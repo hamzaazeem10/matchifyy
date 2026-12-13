@@ -88,9 +88,11 @@ describe('mark as paid action', () => {
     payment: { id: 'p', method: 'cash', status: 'pending', amount: 1000, createdAt: '' },
   } as unknown as BookingWithDetails;
 
-  it('is offered for unpaid cash and transfer bookings only', () => {
+  it('is offered for unpaid cash bookings only: a bank transfer is verified under Payment instead', () => {
     expect(getBookingActions(base).markPaid).toMatchObject({ visible: true, label: 'Mark cash as received' });
-    expect(getBookingActions({ ...base, payment: { ...base.payment, method: 'bank_transfer' } }).markPaid.label).toBe('Mark transfer as received');
+    const transfer = getBookingActions({ ...base, status: 'pending', payment: { ...base.payment, method: 'bank_transfer' } });
+    expect(transfer.markPaid.visible).toBe(false);
+    expect(transfer.confirm.disabledReason).toMatch(/approve the transfer under Payment/);
     expect(getBookingActions({ ...base, payment: { ...base.payment, method: 'wallet' } }).markPaid.visible).toBe(false);
     expect(getBookingActions({ ...base, payment: { ...base.payment, status: 'paid' } }).markPaid.visible).toBe(false);
     expect(getBookingActions({ ...base, status: 'cancelled', payment: { ...base.payment, status: 'void' } }).markPaid.visible).toBe(false);

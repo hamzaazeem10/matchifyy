@@ -71,18 +71,9 @@ export interface BookingFilterState {
   sort: BookingSort;
 }
 
-/** Card details are typed by the player and passed straight to the payment provider. They are never stored. */
-export interface CardDetails {
-  number: string;
-  name: string;
-  expiry: string; // MM/YY
-  cvc: string;
-}
-
 export interface CreateBookingRequest {
   slotId: string;
   method: PaymentMethod;
-  card?: CardDetails;
   /** One per payment attempt, so a double-click or a retried request can never book twice. */
   idempotencyKey: string;
 }

@@ -24,7 +24,7 @@ export function playerIdFor(name: string): string {
   return `usr_player_${PLAYER_POOL.indexOf(name)}`;
 }
 
-const METHODS: PaymentMethod[] = ['card', 'wallet', 'bank_transfer', 'cash'];
+const METHODS: PaymentMethod[] = ['wallet', 'bank_transfer', 'cash'];
 
 function hash(value: string): number {
   let h = 0;

@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { UserEvent } from '@testing-library/user-event';
 import { renderApp, signInAs } from '@/test/renderApp';
 import { bookingService } from '@/services/bookingService';
+import { postMockWallet } from '@/services/walletService';
 import { discoveryService } from '@/services/discoveryService';
 import { notificationService } from '@/services/notificationService';
 import { settingsService } from '@/services/settingsService';
@@ -41,16 +42,10 @@ async function toPayment(user: UserEvent) {
   await user.click(screen.getByRole('button', { name: 'Continue to payment' }));
   expect(await screen.findByRole('heading', { name: 'Payment method' })).toBeTruthy();
 }
-/** The demo flow defaults to the wallet; card tests pick the (demo-only) card first. */
-async function toCardPayment(user: UserEvent) {
+/** Pay at the venue: books without moving money, so these tests don't depend on the wallet balance. */
+async function toVenuePayment(user: UserEvent) {
   await toPayment(user);
-  await user.click(screen.getByRole('radio', { name: /^Card/ }));
-}
-async function fillCard(user: UserEvent, number = '4242424242424242') {
-  await user.type(screen.getByLabelText('Name on card'), 'Ahmed Khan');
-  await user.type(screen.getByLabelText('Card number'), number);
-  await user.type(screen.getByLabelText('Expiry (MM/YY)'), '1299');
-  await user.type(screen.getByLabelText('Security code (CVC)'), '123');
+  await user.click(screen.getByRole('radio', { name: /Pay at the venue/ }));
 }
 
 async function withRules<T>(patch: Partial<BookingSettings>, run: () => Promise<T>): Promise<T> {
@@ -140,41 +135,15 @@ describe('Review and payment steps', () => {
     expect(within(slots).getAllByRole('button').some((b) => b.getAttribute('aria-pressed') === 'true')).toBe(true);
   });
 
-  it('validates the card before sending anything', async () => {
-    const user = userEvent.setup();
-    const { url } = await openSlot();
-    await openFlow(url);
-    await toCardPayment(user);
-    await user.click(screen.getByRole('button', { name: /^Pay PKR/ }));
-    expect(await screen.findByText('Enter the name on the card.')).toBeTruthy();
-    expect(screen.getByText('Enter your card number.')).toBeTruthy();
-    expect(screen.getByText('Enter the expiry date.')).toBeTruthy();
-    expect(screen.getByText('Enter the security code.')).toBeTruthy();
-
-    await user.type(screen.getByLabelText('Card number'), '4242424242424241');
-    await user.click(screen.getByRole('button', { name: /^Pay PKR/ }));
-    expect(await screen.findByText(/doesn’t look right/)).toBeTruthy();
-  });
-
-  it('formats the card number and expiry as the player types', async () => {
-    const user = userEvent.setup();
-    const { url } = await openSlot();
-    await openFlow(url);
-    await toCardPayment(user);
-    await user.type(screen.getByLabelText('Card number'), '4242424242424242');
-    await user.type(screen.getByLabelText('Expiry (MM/YY)'), '1228');
-    expect((screen.getByLabelText('Card number') as HTMLInputElement).value).toBe('4242 4242 4242 4242');
-    expect((screen.getByLabelText('Expiry (MM/YY)') as HTMLInputElement).value).toBe('12/28');
-  });
-
   it('offers "pay at the venue" when the owner doesn’t require payment up front', async () => {
     const user = userEvent.setup();
     const { url } = await openSlot();
     await openFlow(url);
     await toPayment(user);
     expect(screen.getByRole('radio', { name: /Pay at the venue/ })).toBeTruthy();
-    expect(screen.getByRole('radio', { name: /Card/ })).toBeTruthy();
     expect(screen.getByRole('radio', { name: /Bank transfer/ })).toBeTruthy();
+    // Matchify takes no card payments.
+    expect(screen.queryByRole('radio', { name: /card/i })).toBeNull();
   });
 
   it('hides "pay at the venue" when the owner requires payment up front', async () => {
@@ -189,26 +158,24 @@ describe('Review and payment steps', () => {
       await user.click(screen.getByRole('button', { name: 'Continue to payment' }));
       await screen.findByRole('heading', { name: 'Payment method' });
       expect(screen.queryByRole('radio', { name: /Pay at the venue/ })).toBeNull();
-      expect(screen.getByRole('radio', { name: /Card/ })).toBeTruthy();
+      expect(screen.getByRole('radio', { name: /Bank transfer/ })).toBeTruthy();
     });
   });
 });
 
 describe('Paying and booking', () => {
-  it('books with a card: shows a confirmation with separate booking and payment status, and the owner sees it', async () => {
+  it('books to pay at the venue: shows a confirmation with separate booking and payment status, and the owner sees it', async () => {
     const user = userEvent.setup();
     const { url, slotId } = await openSlot();
     await openFlow(url);
-    await toCardPayment(user);
-    await fillCard(user);
-    await user.click(screen.getByRole('button', { name: /^Pay PKR/ }));
+    await toVenuePayment(user);
+    await user.click(screen.getByRole('button', { name: 'Confirm booking' }));
 
     expect(await screen.findByRole('status', {}, WAIT)).toBeTruthy();
     expect(screen.getByText('Booking requested')).toBeTruthy();
     expect(screen.getByText(/BK-\d+/)).toBeTruthy();
-    expect(screen.getByText('Pending')).toBeTruthy(); // booking status: waiting for the owner
-    expect(screen.getByText('Paid')).toBeTruthy(); // payment status: separate, and already paid
-    expect(screen.queryByLabelText('Card number')).toBeNull();
+    expect(screen.getAllByText(/Pending/).length).toBeGreaterThan(0); // waiting for the owner, and nothing paid yet
+    expect(screen.queryByText('Paid')).toBeNull();
 
     const booking = (await bookingService.list({ pageSize: 500 })).data.find((b) => b.slot_id === slotId && b.status !== 'cancelled');
     expect(booking?.player_name).toBe(DEMO_ACCOUNTS.player.full_name);
@@ -219,9 +186,8 @@ describe('Paying and booking', () => {
       const user = userEvent.setup();
       const { url } = await openSlot();
       await openFlow(url);
-      await toCardPayment(user);
-      await fillCard(user);
-      await user.click(screen.getByRole('button', { name: /^Pay PKR/ }));
+      await toVenuePayment(user);
+      await user.click(screen.getByRole('button', { name: 'Confirm booking' }));
       expect(await screen.findByText('Booking confirmed', {}, WAIT)).toBeTruthy();
       expect(screen.getByText('Confirmed')).toBeTruthy();
     });
@@ -240,29 +206,16 @@ describe('Paying and booking', () => {
     expect(screen.queryByText('Paid')).toBeNull();
   });
 
-  it('keeps the player on the payment step when the card is declined, and nothing is booked', async () => {
-    const user = userEvent.setup();
-    const { url, slotId } = await openSlot();
-    await openFlow(url);
-    await toCardPayment(user);
-    await fillCard(user, '4000000000000002');
-    await user.click(screen.getByRole('button', { name: /^Pay PKR/ }));
-    expect((await screen.findByRole('alert', {}, WAIT)).textContent).toMatch(/declined/i);
-    expect(screen.getByRole('heading', { name: 'Card details' })).toBeTruthy();
-    expect(slotService.getSnapshot().find((s) => s.id === slotId)?.status).toBe('available');
-  });
-
   it('sends the player back to choose again, with a clear reason, if someone else took the slot meanwhile', async () => {
     const user = userEvent.setup();
     const { url, slotId } = await openSlot();
     await openFlow(url);
-    await toCardPayment(user);
-    await fillCard(user);
+    await toVenuePayment(user);
 
     // Meanwhile another player books the same slot.
     await bookingService.createBooking(captain, { slotId, method: 'cash', idempotencyKey: 'rival-booking' });
 
-    await user.click(screen.getByRole('button', { name: /^Pay PKR/ }));
+    await user.click(screen.getByRole('button', { name: 'Confirm booking' }));
     expect((await screen.findByRole('alert', {}, WAIT)).textContent).toMatch(/just booked by someone else/);
     expect(await screen.findByRole('button', { name: 'Choose a time to continue' }, WAIT)).toBeTruthy();
     const taken = screen.queryAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true' && /AM|PM/.test(b.textContent ?? ''));
@@ -273,9 +226,8 @@ describe('Paying and booking', () => {
     const user = userEvent.setup();
     const { url, slotId } = await openSlot();
     await openFlow(url);
-    await toCardPayment(user);
-    await fillCard(user);
-    await user.dblClick(screen.getByRole('button', { name: /^Pay PKR/ }));
+    await toVenuePayment(user);
+    await user.dblClick(screen.getByRole('button', { name: 'Confirm booking' }));
     await screen.findByText('Booking requested', {}, WAIT);
     const live = (await bookingService.list({ pageSize: 500 })).data.filter((b) => b.slot_id === slotId && b.status !== 'cancelled');
     expect(live).toHaveLength(1);
@@ -333,7 +285,8 @@ describe('My bookings', () => {
   it('cancels with a confirmation, refunds a paid booking, and moves it to Cancelled', async () => {
     const user = userEvent.setup();
     const { slotId } = await openSlot(4);
-    const { booking } = await bookingService.createBooking(DEMO_ACCOUNTS.player, { slotId, method: 'card', card: { number: '4242 4242 4242 4242', name: 'Ahmed Khan', expiry: '12/99', cvc: '123' }, idempotencyKey: 'mybookings-cancel' });
+    postMockWallet(DEMO_ACCOUNTS.player.id, 50_000, 'topup', 'mybookings-cancel-fund', 'Test top-up');
+    const { booking } = await bookingService.createBooking(DEMO_ACCOUNTS.player, { slotId, method: 'wallet', idempotencyKey: 'mybookings-cancel' });
     signInAs('player');
     renderApp('/my-bookings');
     const card = await screen.findByLabelText(`Booking ${booking.reference}`, {}, WAIT);

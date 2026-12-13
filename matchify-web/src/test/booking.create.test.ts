@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { bookingService } from '@/services/bookingService';
 import { discoveryService } from '@/services/discoveryService';
 import { paymentService } from '@/services/paymentService';
@@ -8,16 +8,21 @@ import { settingsService } from '@/services/settingsService';
 import { slotService } from '@/services/slotService';
 import { analyticsService } from '@/services/analyticsService';
 import { DEMO_ACCOUNTS } from '@/data/demoAccounts';
-import { formatCardNumber, formatExpiry, isValidCardNumber, isValidCvc, isValidExpiry } from '@/utils/card';
+import { postMockWallet } from '@/services/walletService';
 import { addDaysISO, hasTimePassed, todayISO } from '@/utils/slotTime';
-import type { BookingSettings, CardDetails, PaymentMethod } from '@/types';
+import type { BookingSettings, PaymentMethod } from '@/types';
 
 const player = DEMO_ACCOUNTS.player;
 const captain = DEMO_ACCOUNTS.team_captain;
 const owner = DEMO_ACCOUNTS.ground_owner;
 
-const GOOD_CARD: CardDetails = { number: '4242 4242 4242 4242', name: 'Ahmed Khan', expiry: '12/99', cvc: '123' };
 let counter = 0;
+let funding = 0;
+
+// Demo bookings are paid from the wallet (Matchify takes no cards), so each player starts every test with money in it.
+beforeEach(() => {
+  for (const who of [player, captain]) postMockWallet(who.id, 50_000, 'topup', `test-fund-${++funding}`, 'Test top-up');
+});
 const key = () => `test-attempt-${++counter}`;
 
 /** The next open slot at Green Valley Arena two days from now (one more is taken each time it's used). */
@@ -28,8 +33,7 @@ async function openSlot(daysAhead = 2) {
   return { id: slot.id, date };
 }
 
-const book = (slotId: string, method: PaymentMethod = 'card', who = player, card: CardDetails | undefined = method === 'card' ? GOOD_CARD : undefined) =>
-  bookingService.createBooking(who, { slotId, method, card, idempotencyKey: key() });
+const book = (slotId: string, method: PaymentMethod = 'wallet', who = player) => bookingService.createBooking(who, { slotId, method, idempotencyKey: key() });
 
 async function withRules<T>(patch: Partial<BookingSettings>, run: () => Promise<T>): Promise<T> {
   const original = await settingsService.getBookingSettings(owner);
@@ -41,38 +45,15 @@ async function withRules<T>(patch: Partial<BookingSettings>, run: () => Promise<
   }
 }
 
-describe('card helpers', () => {
-  it('validates card numbers (Luhn), expiry and CVC', () => {
-    expect(isValidCardNumber('4242 4242 4242 4242')).toBe(true);
-    expect(isValidCardNumber('4242 4242 4242 4241')).toBe(false);
-    expect(isValidCardNumber('1234')).toBe(false);
-    expect(isValidExpiry('12/99')).toBe(true);
-    expect(isValidExpiry('01/20')).toBe(false);
-    expect(isValidExpiry('13/30')).toBe(false);
-    expect(isValidExpiry('1/30')).toBe(false);
-    expect(isValidExpiry('03/26', new Date(2026, 2, 15))).toBe(true); // valid through the end of the month
-    expect(isValidExpiry('02/26', new Date(2026, 2, 15))).toBe(false);
-    expect(isValidCvc('123')).toBe(true);
-    expect(isValidCvc('12')).toBe(false);
-  });
-
-  it('formats input as the player types', () => {
-    expect(formatCardNumber('4242424242424242')).toBe('4242 4242 4242 4242');
-    expect(formatExpiry('1228')).toBe('12/28');
-    expect(formatExpiry('1')).toBe('1');
-  });
-});
-
 describe('creating a booking', () => {
-  it('books the slot, charges the card, and shows up everywhere the owner looks', async () => {
+  it('books the slot, pays from the wallet, and shows up everywhere the owner looks', async () => {
     const slot = await openSlot();
     const { booking, outcome } = await book(slot.id);
 
     expect(outcome).toBe('awaiting_owner'); // owner confirms manually by default
     expect(booking).toMatchObject({ status: 'pending', player_id: player.id, player_name: player.full_name, slot_id: slot.id });
-    expect(booking.payment).toMatchObject({ status: 'paid', method: 'card', amount: booking.total_amount });
-    expect(booking.payment.transactionRef).toMatch(/^TXN-\d{6}$/);
-    expect(JSON.stringify(booking)).not.toContain('4242'); // card details are never kept
+    expect(booking.payment).toMatchObject({ status: 'paid', method: 'wallet', amount: booking.total_amount });
+    expect(booking.payment.transactionRef).toMatch(/^WAL-/);
 
     // Slots: taken. Discover: no longer offered. Bookings/Payments: visible to the owner.
     expect(slotService.getSnapshot().find((s) => s.id === slot.id)?.status).toBe('booked');
@@ -121,29 +102,18 @@ describe('creating a booking', () => {
 });
 
 describe('when something goes wrong, nothing is booked', () => {
-  it('a declined card leaves the slot untouched and the player free to try again', async () => {
+  it('refuses card payments: Matchify takes none, and the slot stays open', async () => {
     const slot = await openSlot();
     const before = (await bookingService.list({ pageSize: 1 })).counts.all;
-
-    await expect(book(slot.id, 'card', player, { ...GOOD_CARD, number: '4000 0000 0000 0002' })).rejects.toMatchObject({ statusCode: 402, message: expect.stringMatching(/declined/i) });
-    await expect(book(slot.id, 'card', player, { ...GOOD_CARD, number: '4000 0000 0000 9995' })).rejects.toMatchObject({ statusCode: 402, message: expect.stringMatching(/insufficient funds/i) });
-
+    await expect(book(slot.id, 'card')).rejects.toMatchObject({ statusCode: 422, message: expect.stringMatching(/card payments aren’t available/i) });
     expect(slotService.getSnapshot().find((s) => s.id === slot.id)?.status).toBe('available');
     expect((await bookingService.list({ pageSize: 1 })).counts.all).toBe(before);
-    expect((await book(slot.id)).booking.slot_id).toBe(slot.id); // a good card then works
-  });
-
-  it('rejects card details that are missing or malformed', async () => {
-    const slot = await openSlot();
-    await expect(bookingService.createBooking(player, { slotId: slot.id, method: 'card', idempotencyKey: key() })).rejects.toMatchObject({ statusCode: 422 });
-    await expect(book(slot.id, 'card', player, { ...GOOD_CARD, number: '4242 4242 4242 4241' })).rejects.toMatchObject({ statusCode: 422 });
-    await expect(book(slot.id, 'card', player, { ...GOOD_CARD, expiry: '01/20' })).rejects.toMatchObject({ statusCode: 422 });
-    expect(slotService.getSnapshot().find((s) => s.id === slot.id)?.status).toBe('available');
+    expect((await book(slot.id)).booking.slot_id).toBe(slot.id);
   });
 
   it('two players racing for the same slot: exactly one wins, the other is told clearly', async () => {
     const slot = await openSlot();
-    const results = await Promise.allSettled([book(slot.id, 'card', player), book(slot.id, 'card', captain)]);
+    const results = await Promise.allSettled([book(slot.id, 'wallet', player), book(slot.id, 'wallet', captain)]);
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     const loser = results.find((r) => r.status === 'rejected') as PromiseRejectedResult;
     expect(loser.reason).toMatchObject({ statusCode: 409, message: expect.stringMatching(/just booked by someone else/) });
@@ -153,8 +123,8 @@ describe('when something goes wrong, nothing is booked', () => {
   it('a repeated request (double-click, retry) returns the same booking instead of booking twice', async () => {
     const slot = await openSlot();
     const idempotencyKey = key();
-    const first = await bookingService.createBooking(player, { slotId: slot.id, method: 'card', card: GOOD_CARD, idempotencyKey });
-    const again = await bookingService.createBooking(player, { slotId: slot.id, method: 'card', card: GOOD_CARD, idempotencyKey });
+    const first = await bookingService.createBooking(player, { slotId: slot.id, method: 'wallet', idempotencyKey });
+    const again = await bookingService.createBooking(player, { slotId: slot.id, method: 'wallet', idempotencyKey });
     expect(again.booking.id).toBe(first.booking.id);
     expect((await bookingService.list({ pageSize: 500 })).data.filter((b) => b.slot_id === slot.id && b.status !== 'cancelled')).toHaveLength(1);
   });
@@ -197,7 +167,7 @@ describe('cancelling as the player', () => {
   });
 
   it('only lets players cancel their own bookings', async () => {
-    const { booking } = await book((await openSlot(4)).id, 'card', player);
+    const { booking } = await book((await openSlot(4)).id, 'wallet', player);
     await expect(bookingService.cancelByPlayer(captain, booking.id)).rejects.toMatchObject({ statusCode: 403 });
   });
 

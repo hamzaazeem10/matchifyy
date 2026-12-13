@@ -1,7 +1,7 @@
 import type { NotificationCategory } from './notification';
 import type { RoleName } from './entities';
 
-export type SettingsSection = 'profile' | 'account' | 'security' | 'notifications' | 'booking' | 'sports';
+export type SettingsSection = 'profile' | 'account' | 'security' | 'notifications' | 'booking' | 'payments' | 'sports';
 
 export interface UserProfile {
   id: string;

@@ -14,6 +14,8 @@ import { AttendanceBadge } from '@/components/bookings/AttendanceBadge';
 import { getAttendanceAction, getBookingActions } from '@/utils/bookingActions';
 import { formatDateLabel, formatPKR, formatRelativeTime, formatTimeRange } from '@/utils/formatters';
 import { paymentMethodLabels } from '@/utils/paymentLabels';
+import { transferService } from '@/services/transferService';
+import { TransferPanel } from './TransferPanel';
 import type { BookingWithDetails } from '@/types';
 
 export type DrawerContent =
@@ -31,10 +33,12 @@ interface BookingDrawerProps {
   onRetry: () => void;
   onConfirm: (booking: BookingWithDetails) => void;
   onCancel: (booking: BookingWithDetails) => void;
-  /** Records a cash or bank-transfer payment as received. Hidden when not given. */
+  /** Records a cash payment as received. Hidden when not given. */
   onMarkPaid?: (booking: BookingWithDetails) => void;
   /** Records whether the player turned up. Hidden when not given. */
   onMarkAttendance?: (booking: BookingWithDetails, status: 'present' | 'absent') => void;
+  /** A bank transfer was approved, rejected or its balance recorded: reload the booking and the list. */
+  onPaymentChanged?: () => void;
 }
 
 const toneDot = { neutral: 'bg-text-faint', success: 'bg-brand', warning: 'bg-warning', danger: 'bg-danger' } as const;
@@ -57,7 +61,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-export function BookingDrawer({ content, reliability, acting, onClose, onRetry, onConfirm, onCancel, onMarkPaid, onMarkAttendance }: BookingDrawerProps) {
+export function BookingDrawer({ content, reliability, acting, onClose, onRetry, onConfirm, onCancel, onMarkPaid, onMarkAttendance, onPaymentChanged }: BookingDrawerProps) {
   const booking = content.status === 'ready' ? content.booking : null;
   const actions = booking ? getBookingActions(booking) : null;
   const showMarkPaid = !!(actions?.markPaid.visible && onMarkPaid);
@@ -163,6 +167,11 @@ export function BookingDrawer({ content, reliability, acting, onClose, onRetry, 
               <Row label="Method">{paymentMethodLabels[booking.payment.method]}</Row>
               {booking.payment.transactionRef && <Row label="Transaction">{booking.payment.transactionRef}</Row>}
             </dl>
+            {booking.payment.method === 'bank_transfer' && transferService.available() && (
+              <div className="mt-3">
+                <TransferPanel bookingId={booking.id} viewer="venue" onChanged={onPaymentChanged} />
+              </div>
+            )}
           </Section>
 
           {(booking.status === 'confirmed' || booking.status === 'completed') && (
