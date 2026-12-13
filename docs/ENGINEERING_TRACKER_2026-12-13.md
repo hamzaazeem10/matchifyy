@@ -23,7 +23,7 @@ Render setting was touched.
 | Web | lint, `tsc -b`, build OK; 767 tests; `npm audit` 0 |
 | Android | typecheck, lint OK; 182 tests (7 skipped); `expo export` OK |
 | AI service | 53 passed, 8 skipped (unchanged code) |
-| CI on GitHub | backend, web, mobile, ai and Supabase Preview green on da66e34, 99db815 and bf0f81e. cacc3af and 09f22ed were still running when this was written |
+| CI on GitHub | backend, web, mobile, ai and Supabase Preview green on every commit above and on 053a261 (this tracker) |
 
 ## Modules
 
