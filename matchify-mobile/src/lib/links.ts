@@ -31,6 +31,8 @@ export function appPath(webPath: unknown, role: RoleName): string {
   const team = id('teams');
   if (team && isPlayer(role)) return `/team/${team}`;
   if (path === '/teams' && isPlayer(role)) return '/teams';
+  const playerProfile = id('players');
+  if (playerProfile && isPlayer(role)) return `/player/${playerProfile}`;
   if (path === '/dashboard') return '/';
   return '/notifications';
 }

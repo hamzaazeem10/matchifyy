@@ -3,15 +3,18 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Clock, MapPin, Phone } from 'lucide-react-native';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, View } from 'react-native';
+import { useReviewVenue } from '@/api/people';
 import { useAvailability, useFacility } from '@/api/queries';
 import type { FacilityDetail } from '@/api/types';
 import { useUser } from '@/auth/session';
 import { Meta, Rating } from '@/components/cards/cards';
+import { ReviewForm } from '@/components/people/ReviewForm';
 import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
 import { ErrorState, LoadingCards, Skeleton } from '@/components/ui/States';
 import { Badge, Card } from '@/components/ui/Surface';
 import { Text } from '@/components/ui/Text';
+import { useToast } from '@/components/ui/Toast';
 import { dayParts, formatDay, formatPKR, formatTime, pkDate } from '@/lib/format';
 import { isPlayer } from '@/lib/roles';
 import { sportImage } from '@/lib/sportImages';
@@ -113,6 +116,28 @@ function Availability({ facility, canBook }: { facility: FacilityDetail; canBook
   );
 }
 
+/** Players who finished a booking here review it once (the server checks both). */
+function VenueReview({ facility: f }: { facility: FacilityDetail }) {
+  const toast = useToast();
+  const review = useReviewVenue();
+  const [writing, setWriting] = useState(false);
+  if (!f.canReview) return null;
+  if (writing)
+    return (
+      <ReviewForm
+        title={`Review ${f.name}`}
+        onSubmit={(rating, comment) => review.mutateAsync({ facilityId: f.id, rating, comment }).then(() => toast('Thanks, your review is posted.'))}
+        onDone={() => setWriting(false)}
+      />
+    );
+  if (f.canReview.allowed) return <Button label="Write a review" variant="secondary" onPress={() => setWriting(true)} testID="write-review" />;
+  return f.canReview.reason ? (
+    <Text variant="small" color="textFaint">
+      {f.canReview.reason}
+    </Text>
+  ) : null;
+}
+
 export default function FacilityScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { role } = useUser();
@@ -155,6 +180,7 @@ export default function FacilityScreen() {
       </View>
       {isPlayer(role) && <Text color="textMuted">Tap a free time to book it.</Text>}
       <Availability facility={f} canBook={isPlayer(role)} />
+      <VenueReview facility={f} />
       {f.reviews.length > 0 && (
         <View style={{ gap: 10 }}>
           <Text variant="heading">Reviews</Text>

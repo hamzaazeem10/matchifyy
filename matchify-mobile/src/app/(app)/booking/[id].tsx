@@ -1,4 +1,4 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, View } from 'react-native';
 import { messageOf } from '@/api/http';
 import { useBooking, useCancelBooking, useCancellationPreview, useConfirmBooking, useMarkAttendance, useMarkPaid } from '@/api/queries';
@@ -148,6 +148,9 @@ export default function BookingScreen() {
       </Group>
       {isPlayer(role) && b.payment.method === 'bank_transfer' && b.payment.status === 'pending' && open(b) && (
         <Notice tone="info">Send {formatPKR(b.payment.amount)} to the venue with {b.reference} as the reference. They confirm the booking when it arrives.</Notice>
+      )}
+      {isPlayer(role) && open(b) && (
+        <Button label="Find players for this booking" variant="secondary" onPress={() => router.push(`/match/new?bookingId=${b.id}`)} testID="open-match" />
       )}
       {isPlayer(role) ? <PlayerActions booking={b} /> : worksFacility(role) ? <VenueActions booking={b} /> : null}
     </Screen>

@@ -87,7 +87,8 @@ in the app. In short:
 - **Players and captains:** find venues, book and pay (wallet, cash, bank transfer), cancel with the policy's refund, join
   matches, wallet, notifications and settings. Matches → Teams (captains create teams and invite players; players ask
   to join or accept invitations) and Tournaments (captains register teams; brackets, fixtures, league tables, the
-  leaderboard).
+  leaderboard). Organizers open a match from a booking, accept or decline requests, invite suggested players and mark
+  who turned up; players review venues they played at and players they played with, and see their reliability score.
 - **Ground owners:** the Venues tab adds and edits facilities (sent for approval), their courts, prices and availability,
   and creates, blocks and deletes slots, one at a time or many at once; peak and off-peak pricing rules and each venue's
   cancellation policy. Schedule: every court's day. Bookings: confirm, decline, record payments, mark attendance.

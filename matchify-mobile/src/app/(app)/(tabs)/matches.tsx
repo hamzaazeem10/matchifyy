@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Shield, Trophy, Users } from 'lucide-react-native';
+import { Plus, Shield, Trophy, Users } from 'lucide-react-native';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useMatches } from '@/api/queries';
@@ -20,6 +20,7 @@ export default function Matches() {
       header={
         <View style={{ gap: 14 }}>
           <PageTitle title="Matches" subtitle="Join a game that needs players" />
+          <Button label="Organize a match" icon={Plus} size="md" onPress={() => router.push('/match/new')} testID="new-match" />
           <View style={{ flexDirection: 'row', gap: 10 }}>
             <View style={{ flex: 1 }}>
               <Button label="Teams" icon={Shield} variant="secondary" size="md" onPress={() => router.push('/teams')} testID="open-teams" />

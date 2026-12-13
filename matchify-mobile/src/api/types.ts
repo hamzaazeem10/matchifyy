@@ -73,6 +73,8 @@ export interface FacilityDetail extends Facility {
   rules: { autoConfirm: boolean; requireAdvancePayment: boolean; freeCancellationHours: number; advanceBookingDays: number };
   courts: FacilityCourt[];
   reviews: { id: string; playerName: string; rating: number; comment: string; createdAt: string }[];
+  /** Players who finished a booking here and haven't reviewed it yet may write a review. */
+  canReview?: { allowed: boolean; reason?: string };
 }
 
 export interface CourtAvailability {
@@ -156,10 +158,22 @@ export interface MatchSummary {
   relation: 'organizer' | 'player' | 'requested' | 'none';
 }
 
+export type PlayerAttendance = 'present' | 'absent' | 'not_marked';
+
 export interface MatchDetail extends MatchSummary {
   description?: string;
-  players: { playerId: string; name: string; isOrganizer: boolean }[];
+  organizerId?: string;
+  bookingId?: string;
+  players: { playerId: string; name: string; isOrganizer: boolean; attendance?: PlayerAttendance }[];
+  /** The organizer sees every request; everyone else gets an empty list. */
+  requests?: { id: string; playerId: string; playerName: string; status: 'pending' | 'accepted' | 'rejected'; createdAt: string }[];
+  /** The organizer sees who they invited. */
+  invitations?: { id: string; playerId: string; playerName: string; status: 'pending' | 'accepted' | 'declined'; createdAt: string }[];
   myRequestId?: string;
+  /** An invitation from the organizer waiting for the signed-in player's answer. */
+  myInvitationId?: string;
+  /** The organizer can mark who turned up, once the match has been played. */
+  canMarkAttendance?: boolean;
   statusNote?: string;
 }
 

@@ -91,13 +91,13 @@ of Google Maps (proposal names Google Maps).
 
 | # | Role | What to check | Web | Android |
 |---|---|---|---|---|
-| 5.1 | Player | Open a match from their booking (players needed, skill level) | Done | Not built |
+| 5.1 | Player | Open a match from their booking (players needed, skill level) | Done | Done |
 | 5.2 | Player | Find open matches that need players, nearest and best fitting first | Done | Done (list) |
 | 5.3 | Player | Ask to join; withdraw the request | Done | Done |
-| 5.4 | Player (organizer) | Accept or decline requests; a full match takes no more | Done | Not built |
-| 5.5 | Player | Suggested players for a match, scored by skill, availability, distance and reliability | Done | Not built |
+| 5.4 | Player (organizer) | Accept or decline requests; a full match takes no more | Done | Done |
+| 5.5 | Player | Suggested players for a match, scored by skill, availability, distance and reliability | Done | Done |
 | 5.6 | Player | Notified of matching open games and of answers to their requests | Done | Done (push) |
-| 5.7 | Player (organizer) | Mark who turned up after the game | Done | Not built |
+| 5.7 | Player (organizer) | Mark who turned up after the game | Done | Done |
 | 5.8 | Supervisor decision | Whether a skill level outside the match's blocks joining; final scoring weights | Open | Open |
 
 ## 6.6 Tournaments and leagues
@@ -144,7 +144,7 @@ Sign-off: one test card payment against real Stripe test servers. For real money
 | 8.2 | Admin | Change attendance after the 7 days; the change is recorded | Done | Not built |
 | 8.3 | System | A session left unmarked 15 minutes after it ends is flagged as a no-show | Done | n/a |
 | 8.4 | Player | Penalties: warning at the first no-show, booking paused 7/14/30 days at 3 in 30 days | Done | Done (the pause message shows when booking) |
-| 8.5 | Player | Reliability score with its breakdown and tips; low scores can't pay at the venue | Done | Not built |
+| 8.5 | Player | Reliability score with its breakdown and tips; low scores can't pay at the venue | Done | Done |
 | 8.6 | Owner | Set the venue's cancellation policy (free window and refund tiers); bookings keep the policy they were made under | Done | Done |
 | 8.7 | Player | Before cancelling, see the refund the policy gives | Done | Done |
 | 8.8 | Supervisor decision | Penalty values and automatic no-show flagging on the live site | Open | Open |
@@ -191,10 +191,10 @@ Sign-off: migrations 018 and 019 are applied on Supabase (Dec 2026).
 
 | # | Role | What to check | Web | Android |
 |---|---|---|---|---|
-| 12.1 | Player | Rate and review a venue only after a completed booking there, once | Done | Not built (reviews are shown) |
-| 12.2 | Player | Review another player only after playing a match with them, once | Done | Not built |
+| 12.1 | Player | Rate and review a venue only after a completed booking there, once | Done | Done |
+| 12.2 | Player | Review another player only after playing a match with them, once | Done | Done |
 | 12.3 | Anyone signed in | Venue rating and reviews on the venue page | Done | Done |
-| 12.4 | Player | Reputation: player rating feeds the reliability score | Done | Not built |
+| 12.4 | Player | Reputation: player rating feeds the reliability score | Done | Done |
 | 12.5 | Owner | Told about each new review of their venue | Done | Done (push) |
 | 12.6 | Admin | Moderate (remove) venue and player reviews; ratings are recalculated | Done | Not built |
 

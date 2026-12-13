@@ -54,6 +54,9 @@ export default function AppLayout() {
         <Stack.Protected guard={isPlayer(role)}>
           <Stack.Screen name="teams" options={{ title: 'Teams' }} />
           <Stack.Screen name="team/[id]" options={{ title: '' }} />
+          <Stack.Screen name="match/new" options={{ title: 'Organize a match' }} />
+          <Stack.Screen name="player/[id]" options={{ title: '' }} />
+          <Stack.Screen name="reliability" options={{ title: 'Reliability score' }} />
         </Stack.Protected>
         {/* Owners' venue tools: other roles can't open them, even from a link (the API refuses them too). */}
         <Stack.Protected guard={ownsVenues(role)}>
