@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { CalendarClock, Mail, MapPin, Pencil, Phone, Plus } from 'lucide-react-native';
+import { CalendarClock, Mail, MapPin, Pencil, Phone, Plus, ShieldCheck, Tags } from 'lucide-react-native';
 import { Alert, View } from 'react-native';
 import { messageOf } from '@/api/http';
 import {
@@ -129,6 +129,10 @@ export default function VenueScreen() {
       <Availability facility={f} />
       <Courts facility={f} />
       <Button label="Manage slots" icon={CalendarClock} onPress={() => router.push(`/slots?facilityId=${f.id}`)} disabled={f.courtsCount === 0} testID="manage-slots" />
+      <Group title="Rules">
+        <Row icon={Tags} label="Peak and off-peak pricing" detail="Prices by weekday and hours" onPress={() => router.push(`/pricing?facilityId=${f.id}`)} />
+        <Row icon={ShieldCheck} label="Cancellation policy" detail="Free window and partial refunds" onPress={() => router.push(`/venue/policy?id=${f.id}`)} last />
+      </Group>
     </Screen>
   );
 }

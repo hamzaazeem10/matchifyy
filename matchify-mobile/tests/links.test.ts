@@ -16,6 +16,10 @@ describe('links in notifications', () => {
     ['/facilities/9', 'ground_owner', '/venue/9'],
     ['/facilities', 'facility_staff', '/notifications'],
     ['/facilities/9', 'player', '/notifications'],
+    ['/payments', 'ground_owner', '/payments'],
+    ['/payments', 'facility_staff', '/notifications'],
+    ['/schedule', 'facility_staff', '/schedule'],
+    ['/schedule', 'player', '/notifications'],
   ] as const)('%s for a %s opens %s', (path, role, expected) => expect(appPath(path, role)).toBe(expected));
 
   it.each(['https://evil.example/matches/5', '//evil.example', '/matches/5/../../settings/password', '/reset-password?token=x', 'javascript:alert(1)', '', null, 42, {}])(
@@ -37,7 +41,7 @@ it('facility accounts don’t get player tabs', () => {
 });
 
 it('only owners get the Venues tab: staff work the front desk, players and admins never see it', () => {
-  expect(tabsFor('ground_owner')).toEqual(['index', 'venues', 'bookings', 'profile']);
-  expect(tabsFor('facility_staff')).toEqual(['index', 'bookings', 'profile']);
+  expect(tabsFor('ground_owner')).toEqual(['index', 'venues', 'schedule', 'bookings', 'profile']);
+  expect(tabsFor('facility_staff')).toEqual(['index', 'schedule', 'bookings', 'profile']);
   for (const role of ['player', 'team_captain', 'admin'] as const) expect(tabsFor(role)).not.toContain('venues');
 });

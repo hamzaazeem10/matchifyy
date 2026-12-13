@@ -84,7 +84,7 @@ of Google Maps (proposal names Google Maps).
 | 4.8 | Owner, Staff | Confirm or decline a request; auto-confirm when the venue has it on | Done | Done |
 | 4.9 | Owner | A request never confirmed before it starts is declined and refunded automatically | Done | Done (server) |
 | 4.10 | Player | Booking history: upcoming and past, with status and payment | Done | Done |
-| 4.11 | Owner, Staff | Day schedule of every court | Done | Not built |
+| 4.11 | Owner, Staff | Day schedule of every court | Done | Done |
 | 4.12 | Staff | Sees and acts on bookings of the venues they work at only | Done | Done |
 
 ## 6.5 Smart player matching
@@ -127,8 +127,8 @@ of Google Maps (proposal names Google Maps).
 | 7.5 | Player | Cancelling refunds the wallet by the venue's policy; the rest goes to the owner | Done | Done |
 | 7.6 | Owner | Earns paid bookings into their wallet when the session ends | Done | Done (balance) |
 | 7.7 | Owner, Staff | Record cash and bank-transfer payments as received | Done | Done |
-| 7.8 | Owner | Refund a finished booking's payment | Done | Not built |
-| 7.9 | Owner | Payments page: revenue today/week/month, pending and refunded amounts | Done | Not built |
+| 7.8 | Owner | Refund a finished booking's payment | Done | Done |
+| 7.9 | Owner | Payments page: revenue today/week/month, pending and refunded amounts | Done | Done |
 | 7.10 | Owner | Withdraw earnings (payout) | Partial (simulated; no real payouts) | Not built |
 | 7.11 | Admin | Reconciliation: every wallet equals its ledger | Done | n/a |
 | 7.12 | Supervisor decision | Platform commission on bookings | Open | Open |
@@ -145,7 +145,7 @@ Sign-off: one test card payment against real Stripe test servers. For real money
 | 8.3 | System | A session left unmarked 15 minutes after it ends is flagged as a no-show | Done | n/a |
 | 8.4 | Player | Penalties: warning at the first no-show, booking paused 7/14/30 days at 3 in 30 days | Done | Done (the pause message shows when booking) |
 | 8.5 | Player | Reliability score with its breakdown and tips; low scores can't pay at the venue | Done | Not built |
-| 8.6 | Owner | Set the venue's cancellation policy (free window and refund tiers); bookings keep the policy they were made under | Done | Not built |
+| 8.6 | Owner | Set the venue's cancellation policy (free window and refund tiers); bookings keep the policy they were made under | Done | Done |
 | 8.7 | Player | Before cancelling, see the refund the policy gives | Done | Done |
 | 8.8 | Supervisor decision | Penalty values and automatic no-show flagging on the live site | Open | Open |
 
@@ -181,10 +181,10 @@ Sign-off: migrations 018 and 019 are applied on Supabase (Dec 2026).
 | # | Role | What to check | Web | Android |
 |---|---|---|---|---|
 | 11.1 | Owner | Set and change court hourly prices | Done | Done |
-| 11.2 | Owner | Peak/off-peak rules by weekday and hours, for a court or a whole venue (percent or fixed) | Done | Not built |
-| 11.3 | Owner | New slots in a rule's window get its price; "apply" re-prices open future slots, never booked ones | Done | Not built |
+| 11.2 | Owner | Peak/off-peak rules by weekday and hours, for a court or a whole venue (percent or fixed) | Done | Done |
+| 11.3 | Owner | New slots in a rule's window get its price; "apply" re-prices open future slots, never booked ones | Done | Done |
 | 11.4 | Owner | Open, close or pause a court or a venue (availability) | Done | Done |
-| 11.5 | Owner | Add and remove front-desk staff per venue | Done | Not built |
+| 11.5 | Owner | Add and remove front-desk staff per venue | Done | Done |
 | 11.6 | Staff | Sees only schedule and bookings of their venues; no money figures | Done | Done |
 
 ## 6.12 Ratings and reviews

@@ -51,6 +51,10 @@ export default function AppLayout() {
           <Stack.Screen name="venue/form" options={{ title: 'Facility' }} />
           <Stack.Screen name="court/form" options={{ title: 'Court' }} />
           <Stack.Screen name="slots" options={{ title: 'Slots' }} />
+          <Stack.Screen name="venue/policy" options={{ title: 'Cancellation policy' }} />
+          <Stack.Screen name="pricing" options={{ title: 'Pricing' }} />
+          <Stack.Screen name="payments" options={{ title: 'Payments' }} />
+          <Stack.Screen name="staff" options={{ title: 'Staff' }} />
         </Stack.Protected>
       </Stack>
     </PushProvider>

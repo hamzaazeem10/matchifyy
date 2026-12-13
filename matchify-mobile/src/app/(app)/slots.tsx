@@ -1,7 +1,7 @@
 import { useLocalSearchParams } from 'expo-router';
 import { CalendarX } from 'lucide-react-native';
 import { useState } from 'react';
-import { Alert, Pressable, ScrollView, View } from 'react-native';
+import { Alert, ScrollView, View } from 'react-native';
 import { messageOf } from '@/api/http';
 import { useBulkSlots, useCreateSlot, useDeleteSlot, useOwnCourts, useOwnSlots, useSetSlotStatus, type OwnCourt, type OwnSlot } from '@/api/owner';
 import { Button } from '@/components/ui/Button';
@@ -11,43 +11,14 @@ import { EmptyState, ErrorState, LoadingCards } from '@/components/ui/States';
 import { Badge, Card, Chip, Group, Notice } from '@/components/ui/Surface';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
-import { dayParts, formatDay, formatPKR, formatTimeRange, pkDate } from '@/lib/format';
+import { formatDay, formatPKR, formatTimeRange } from '@/lib/format';
+import { DayStrip, nextDays } from '@/components/venue/DayStrip';
 import { useForm } from '@/lib/useForm';
 import { addDays, bulkCount, bulkSchema, normaliseTime, SLOT_LENGTHS, slotSchema } from '@/lib/venueValidation';
 import { useTheme } from '@/theme/ThemeProvider';
-import { radius } from '@/theme/tokens';
 
-const DAYS = Array.from({ length: 21 }, (_, i) => pkDate(i));
+const DAYS = nextDays(21);
 const RANGES = [1, 7, 14, 30];
-
-function DayStrip({ date, onChange }: { date: string; onChange: (d: string) => void }) {
-  const { colors } = useTheme();
-  return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }} style={{ marginHorizontal: -18, paddingHorizontal: 18 }}>
-      {DAYS.map((d) => {
-        const selected = d === date;
-        const { weekday, day } = dayParts(d);
-        return (
-          <Pressable
-            key={d}
-            accessibilityRole="button"
-            accessibilityLabel={formatDay(d)}
-            accessibilityState={{ selected }}
-            onPress={() => onChange(d)}
-            style={{ width: 56, paddingVertical: 9, alignItems: 'center', borderRadius: radius.xl, borderWidth: 1, borderColor: selected ? colors.brand : colors.border, backgroundColor: selected ? colors.brand : colors.surface }}
-          >
-            <Text variant="small" maxFontSizeMultiplier={1.2} color={selected ? 'onBrand' : 'textFaint'}>
-              {weekday}
-            </Text>
-            <Text variant="heading" accessibilityRole="text" maxFontSizeMultiplier={1.2} color={selected ? 'onBrand' : 'text'}>
-              {day}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </ScrollView>
-  );
-}
 
 const statusTone = { available: 'success', booked: 'brand', blocked: 'neutral' } as const;
 const statusLabel = { available: 'Free', booked: 'Booked', blocked: 'Blocked' } as const;
@@ -247,7 +218,7 @@ export default function SlotsScreen() {
           <Chip key={c.id} label={c.name} selected={c.id === court.id} onPress={() => setCourtId(c.id)} />
         ))}
       </ScrollView>
-      <DayStrip date={date} onChange={setDate} />
+      <DayStrip days={DAYS} date={date} onChange={setDate} />
       <AddSlots key={`${court.id}-${date}`} court={court} date={date} />
       {list ? (
         list.length ? (

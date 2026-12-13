@@ -23,6 +23,8 @@ export function appPath(webPath: unknown, role: RoleName): string {
   if ((path === '/facilities' || path === '/courts') && ownsVenues(role)) return '/venues';
   const venue = id('facilities');
   if (venue && ownsVenues(role)) return `/venue/${venue}`;
+  if (path === '/payments' && ownsVenues(role)) return '/payments';
+  if (path === '/schedule' && worksFacility(role)) return '/schedule';
   if (path === '/dashboard') return '/';
   return '/notifications';
 }
