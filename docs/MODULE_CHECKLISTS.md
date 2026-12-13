@@ -232,11 +232,11 @@ Sign-off: retrain on real bookings once there are users, and record the evaluati
 
 | # | Role | What to check | Web | Android |
 |---|---|---|---|---|
-| C.1 | Anyone | Ask about Matchify (how to book, cancel, refunds, penalties) and get correct answers | Done | Not built |
-| C.2 | Player | Live answers: my bookings, free slots at a venue, open matches | Done | Not built |
-| C.3 | Owner | Live answers about their own venues (today's bookings, revenue) | Done | Not built |
-| C.4 | Anyone | English, Urdu and Roman Urdu | Done | Not built |
-| C.5 | Anyone | Raise a complaint or support ticket from the chat; admins answer it under Support | Done | Not built |
+| C.1 | Anyone | Ask about Matchify (how to book, cancel, refunds, penalties) and get correct answers | Done | Done (signed in) |
+| C.2 | Player | Live answers: my bookings, free slots at a venue, open matches | Done | Done (signed in) |
+| C.3 | Owner | Live answers about their own venues (today's bookings, revenue) | Done | Done (signed in) |
+| C.4 | Anyone | English, Urdu and Roman Urdu | Done | Done (signed in) |
+| C.5 | Anyone | Raise a complaint or support ticket from the chat; admins answer it under Support | Done | Done (ticket from the chat; answers arrive in notifications) |
 | C.6 | Admin | Knowledge file status and reload | Done | n/a |
 | C.7 | Anyone | Works without a language model (scripted answers) and with Groq or Gemini | Manual (needs `GROQ_API_KEY`) | n/a |
 

@@ -36,6 +36,7 @@ export default function AppLayout() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+        <Stack.Screen name="assistant" options={{ title: 'Ask Matchify' }} />
         <Stack.Screen name="wallet" options={{ title: 'Wallet' }} />
         <Stack.Screen name="facility/[id]" options={{ title: '' }} />
         <Stack.Screen name="match/[id]" options={{ title: 'Match' }} />
