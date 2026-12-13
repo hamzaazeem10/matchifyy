@@ -1,5 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, View } from 'react-native';
+import { useNoShowRisk } from '@/api/ai';
 import { messageOf } from '@/api/http';
 import { useBooking, useCancelBooking, useCancellationPreview, useConfirmBooking, useMarkAttendance, useMarkPaid } from '@/api/queries';
 import type { Booking, PaymentStatus } from '@/api/types';
@@ -152,6 +153,16 @@ function AdminActions({ booking: b }: { booking: Booking }) {
   );
 }
 
+/** The venue: how likely the player is not to turn up, for upcoming sessions (14.3). Advice only; nothing changes on its own. */
+function NoShowRisk({ booking: b }: { booking: Booking }) {
+  const upcoming = open(b) && b.attendance === 'upcoming';
+  const { data } = useNoShowRisk(b.id, upcoming);
+  if (!upcoming || !data || data.level === 'Unknown') return null;
+  const pct = data.probability !== null ? ` (${Math.round(data.probability * 100)}%)` : '';
+  const text = `No-show risk: ${data.level}${pct}.${data.confirmed ? ' The player confirmed they’re coming.' : ''}${data.reasons.length ? ` ${data.reasons.join(' · ')}` : ''}`;
+  return <Notice tone={data.level === 'High' ? 'warning' : 'info'}>{text}</Notice>;
+}
+
 export default function BookingScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { role } = useUser();
@@ -177,6 +188,7 @@ export default function BookingScreen() {
           {b.attendance && <Row label="Attendance" detail={ATTENDANCE[b.attendance]} last />}
         </Group>
       )}
+      {worksFacility(role) && <NoShowRisk booking={b} />}
       <Group title="Payment">
         <Row label={formatPKR(b.total_amount)} detail={`${PAYMENT[b.payment.status] ?? b.payment.status} · ${b.payment.method.replace(/_/g, ' ')}`} last />
       </Group>

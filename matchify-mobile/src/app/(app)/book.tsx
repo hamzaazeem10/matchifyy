@@ -2,10 +2,12 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { CalendarDays, MapPin } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
+import { useAlternatives, useInjuryRisk } from '@/api/ai';
 import { ApiError, messageOf } from '@/api/http';
 import { newBookingKey, useCreateBooking, useWallet } from '@/api/queries';
 import type { PaymentMethod } from '@/api/types';
 import { useUser } from '@/auth/session';
+import { SuggestionCard } from '@/components/ai/SuggestionCard';
 import { Meta } from '@/components/cards/cards';
 import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
@@ -35,6 +37,11 @@ export default function BookScreen() {
   const prepay = p.prepay === '1';
   const [method, setMethod] = useState<PaymentMethod>('wallet');
   const [problem, setProblem] = useState<string | null>(null);
+  // Someone else took the slot: offer similar free times (14.2).
+  const [taken, setTaken] = useState(false);
+  const alternatives = useAlternatives(p.slotId, taken);
+  // The player's own training load with this session added; shown only when it's worth a word (14.5).
+  const injury = useInjuryRisk(p.slotId, isPlayer(role) && !!p.slotId);
   // One key per screen: tapping again after a lost answer is the same booking, never a second one.
   const key = useMemo(() => newBookingKey(), []);
 
@@ -60,7 +67,10 @@ export default function BookScreen() {
           toast(outcome === 'confirmed' ? 'Booked. See you on the court!' : outcome === 'awaiting_payment' ? 'Held for you. Send the transfer, then tell the venue what you sent.' : 'Requested. The venue will confirm it.');
           router.replace(`/booking/${booking.id}`);
         },
-        onError: (e) => setProblem(e instanceof ApiError && e.status === 402 ? `${messageOf(e)} Top up your wallet, or choose another way to pay.` : messageOf(e)),
+        onError: (e) => {
+          if (e instanceof ApiError && (e.status === 409 || e.status === 404)) setTaken(true);
+          setProblem(e instanceof ApiError && e.status === 402 ? `${messageOf(e)} Top up your wallet, or choose another way to pay.` : messageOf(e));
+        },
       },
     );
   };
@@ -100,7 +110,20 @@ export default function BookScreen() {
       </Group>
 
       {email_verified === false && <Notice tone="warning">Confirm your email address first: we sent you a link when you signed up.</Notice>}
+      {injury.data && injury.data.level !== 'Low' && injury.data.advice && (
+        <Notice tone={injury.data.level === 'Moderate' ? 'info' : 'warning'}>
+          {injury.data.advice} This week: {injury.data.week.sessions} sessions, {injury.data.week.hours} hours.
+        </Notice>
+      )}
       {problem && <Notice>{problem}</Notice>}
+      {taken && alternatives.data && alternatives.data.length > 0 && (
+        <View style={{ gap: 10 }} testID="alternatives">
+          <Text variant="heading">Similar free times</Text>
+          {alternatives.data.map((s) => (
+            <SuggestionCard key={s.slotId} s={s} />
+          ))}
+        </View>
+      )}
       <Button label={`Book for ${formatPKR(price)}`} loading={book.isPending} disabled={short || email_verified === false} onPress={confirm} testID="confirm-booking" />
     </Screen>
   );

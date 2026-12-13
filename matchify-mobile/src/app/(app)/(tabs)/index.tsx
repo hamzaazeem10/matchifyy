@@ -44,6 +44,14 @@ function PlayerHome() {
               </Card>
             )}
           </View>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <View style={{ flex: 1 }}>
+              <Button label="For you" variant="secondary" size="md" onPress={() => router.push('/for-you')} testID="open-for-you" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Button label="Rivals" variant="secondary" size="md" onPress={() => router.push('/rivals')} />
+            </View>
+          </View>
           <View style={{ gap: 10 }}>
             <Text variant="heading">Your season</Text>
             <Stats

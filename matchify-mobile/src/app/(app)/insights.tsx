@@ -1,6 +1,7 @@
 import { BarChart3 } from 'lucide-react-native';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
+import { useDemandInsights, useRevenueForecast } from '@/api/ai';
 import { PERIODS, useAnalytics, type AnalyticsReport, type Period } from '@/api/admin';
 import { useOwnFacilities } from '@/api/owner';
 import { useUser } from '@/auth/session';
@@ -9,7 +10,7 @@ import { Screen } from '@/components/ui/Screen';
 import { EmptyState, ErrorState, LoadingCards } from '@/components/ui/States';
 import { Card, Chip } from '@/components/ui/Surface';
 import { Text } from '@/components/ui/Text';
-import { formatPKR, pkDate } from '@/lib/format';
+import { formatDay, formatPKR, pkDate } from '@/lib/format';
 import { roleLabels } from '@/lib/roles';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -122,6 +123,56 @@ function Report({ report: r, admin }: { report: AnalyticsReport; admin: boolean 
   );
 }
 
+/** Owners: the week ahead for one venue (14.4): expected revenue with its range, and the busiest and emptiest hours. */
+function Forecast({ facilityId, name }: { facilityId: string; name: string }) {
+  const revenue = useRevenueForecast(facilityId);
+  const demand = useDemandInsights(facilityId);
+  const r = revenue.data;
+  const d = demand.data;
+  // Forecasts add to the report; when the AI service can't answer, the report still stands on its own.
+  if (!r && !d) return null;
+  return (
+    <>
+      {r && (
+        <Section title={`Next 7 days · ${name}`}>
+          <Stats
+            items={[
+              { label: 'Booked so far', value: formatPKR(r.total.confirmed) },
+              { label: 'Expected', value: formatPKR(r.total.expected) },
+            ]}
+          />
+          <Text variant="small" color="textMuted">
+            Likely between {formatPKR(r.total.low)} and {formatPKR(r.total.high)}.
+          </Text>
+          <Bars testID="forecast-bars" rows={r.days.map((x) => ({ label: formatDay(x.date), value: x.expected, detail: formatPKR(x.expected) }))} />
+          {r.limitations.length > 0 && (
+            <Text variant="small" color="textFaint">
+              {r.limitations.join(' ')}
+            </Text>
+          )}
+        </Section>
+      )}
+      {d && (
+        <Section title="When courts fill up">
+          {d.busiest.length > 0 && (
+            <Text variant="small">
+              Busiest: {d.busiest.slice(0, 3).map((w) => `${w.label} (${Math.round(w.fillRate * 100)}%)`).join(', ')}
+            </Text>
+          )}
+          {d.underused.length > 0 && (
+            <Text variant="small">
+              Emptiest: {d.underused.slice(0, 3).map((w) => `${w.label} (${Math.round(w.fillRate * 100)}%)`).join(', ')}
+            </Text>
+          )}
+          <Text variant="small" color="textFaint">
+            {d.sufficiency.note}
+          </Text>
+        </Section>
+      )}
+    </>
+  );
+}
+
 /** Owners: how their own venues are doing. Admins: the whole platform, plus who signed up and signed in (10.2 to 10.6). */
 export default function Insights() {
   const { role } = useUser();
@@ -130,6 +181,8 @@ export default function Insights() {
   const [facilityId, setFacilityId] = useState<string | null>(null);
   const facilities = useOwnFacilities();
   const { data, error, refetch, isFetching } = useAnalytics(pkDate(-(period - 1)), pkDate(), facilityId);
+  // Forecasts are per venue: the one picked, or the first when there's only one (or "All venues" is picked).
+  const forecastFor = facilities.data?.find((f) => f.id === facilityId) ?? facilities.data?.[0];
   return (
     <Screen onRefresh={refetch}>
       <Text variant="small" color="textMuted">
@@ -148,6 +201,7 @@ export default function Insights() {
           ))}
         </ScrollView>
       )}
+      {!admin && forecastFor && <Forecast key={forecastFor.id} facilityId={forecastFor.id} name={forecastFor.name} />}
       {data ? <View style={{ gap: 14, opacity: isFetching ? 0.6 : 1 }}><Report report={data} admin={admin} /></View> : error ? <ErrorState error={error} onRetry={() => void refetch()} /> : <LoadingCards />}
     </Screen>
   );

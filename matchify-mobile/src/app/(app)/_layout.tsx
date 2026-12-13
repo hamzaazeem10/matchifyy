@@ -58,6 +58,8 @@ export default function AppLayout() {
           <Stack.Screen name="match/new" options={{ title: 'Organize a match' }} />
           <Stack.Screen name="player/[id]" options={{ title: '' }} />
           <Stack.Screen name="reliability" options={{ title: 'Reliability score' }} />
+          <Stack.Screen name="for-you" options={{ title: 'For you' }} />
+          <Stack.Screen name="rivals" options={{ title: 'Rivals' }} />
         </Stack.Protected>
         <Stack.Protected guard={seesAnalytics(role)}>
           <Stack.Screen name="insights" options={{ title: 'Analytics' }} />

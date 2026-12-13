@@ -217,13 +217,13 @@ Sign-off: migrations 018 and 019 are applied on Supabase (Dec 2026).
 
 | # | Role | What to check | Web | Android |
 |---|---|---|---|---|
-| 14.1 | Player | Venue recommendations (collaborative plus content-based) on "For you" | Done | Not built |
-| 14.2 | Player | Suggested slots and alternatives when a time is taken | Done | Not built |
-| 14.3 | Owner, Staff | No-show risk per upcoming booking | Done | Not built |
-| 14.4 | Owner | Demand forecast (peak hours ahead) and revenue forecast | Done | Not built |
-| 14.5 | Player | Injury-risk advisory from recent activity | Done | Not built |
-| 14.6 | Player | Rival teams and rematch suggestions | Done | Not built |
-| 14.7 | Player | Balanced teams for a match | Done | Not built |
+| 14.1 | Player | Venue recommendations (collaborative plus content-based) on "For you" | Done | Done |
+| 14.2 | Player | Suggested slots and alternatives when a time is taken | Done | Done |
+| 14.3 | Owner, Staff | No-show risk per upcoming booking | Done | Done (on the booking screen) |
+| 14.4 | Owner | Demand forecast (peak hours ahead) and revenue forecast | Done | Done (Analytics, per venue) |
+| 14.5 | Player | Injury-risk advisory from recent activity | Done | Done (when booking) |
+| 14.6 | Player | Rival teams and rematch suggestions | Done | Partial (rivals and challenges shown; sending and answering challenges on the website) |
+| 14.7 | Player | Balanced teams for a match | Done | Partial (the suggested split; saving named teams on the website) |
 | 14.8 | Admin | Model status and retraining | Done | n/a |
 
 Sign-off: retrain on real bookings once there are users, and record the evaluation figures for the report.
