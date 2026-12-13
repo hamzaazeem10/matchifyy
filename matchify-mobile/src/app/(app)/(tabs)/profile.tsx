@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { BarChart3, Bell, Gauge, Globe, KeyRound, LogOut, MessageSquareWarning, Moon, PiggyBank, Receipt, Smartphone, Sun, SunMoon, UserRound, UsersRound } from 'lucide-react-native';
+import { BarChart3, Bell, Gauge, Globe, KeyRound, Landmark, LogOut, MessageSquareWarning, Moon, PiggyBank, Receipt, Smartphone, Sun, SunMoon, UserRound, UsersRound } from 'lucide-react-native';
 import { Alert, View } from 'react-native';
 import { auth } from '@/auth/actions';
 import { useUser } from '@/auth/session';
@@ -60,6 +60,7 @@ export default function Profile() {
         <Group title="Business">
           <Row icon={BarChart3} label="Analytics" detail="Peak times, court usage, revenue" onPress={() => router.push('/insights')} />
           <Row icon={Receipt} label="Payments" detail="Revenue, money to collect, refunds" onPress={() => router.push('/payments')} />
+          <Row icon={Landmark} label="Payment details" detail="Bank account players pay into" onPress={() => router.push('/settings/payment-details')} />
           <Row icon={UsersRound} label="Staff" detail="Front-desk accounts" onPress={() => router.push('/staff')} last />
         </Group>
       )}

@@ -45,6 +45,7 @@ export default function AppLayout() {
         <Stack.Screen name="settings/password" options={{ title: 'Change password' }} />
         <Stack.Screen name="settings/devices" options={{ title: 'Signed-in devices' }} />
         <Stack.Screen name="settings/notifications" options={{ title: 'Notification settings' }} />
+        <Stack.Screen name="settings/payment-details" options={{ title: 'Payment details' }} />
         {/* Tournaments: players follow and enter them, owners host them. */}
         <Stack.Protected guard={isPlayer(role) || ownsVenues(role)}>
           <Stack.Screen name="tournaments" options={{ title: 'Tournaments' }} />

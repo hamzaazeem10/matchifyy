@@ -4,6 +4,7 @@ import { messageOf } from '@/api/http';
 import { useBooking, useCancelBooking, useCancellationPreview, useConfirmBooking, useMarkAttendance, useMarkPaid } from '@/api/queries';
 import type { Booking, PaymentStatus } from '@/api/types';
 import { useUser } from '@/auth/session';
+import { TransferSection } from '@/components/bookings/TransferSection';
 import { BookingBadge } from '@/components/cards/cards';
 import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
@@ -67,17 +68,19 @@ function VenueActions({ booking: b }: { booking: Booking }) {
   const attendance = useMarkAttendance();
   const cancel = useCancelBooking();
   const fail = (e: unknown) => toast(messageOf(e), 'error');
-  const canCollect = open(b) && b.payment.status === 'pending' && (b.payment.method === 'cash' || b.payment.method === 'bank_transfer');
+  // Cash only: a bank transfer is approved under Bank transfer, which also confirms the booking.
+  const canCollect = open(b) && b.payment.status === 'pending' && b.payment.method === 'cash';
+  const unpaidTransfer = b.payment.method === 'bank_transfer' && b.payment.status !== 'paid';
   const started = b.attendance === 'not_marked' || b.attendance === 'present' || b.attendance === 'absent';
   const canMark = (b.status === 'confirmed' || b.status === 'completed') && started;
   return (
     <View style={{ gap: 10 }}>
-      {b.status === 'pending' && (
+      {b.status === 'pending' && !unpaidTransfer && (
         <Button label="Confirm booking" loading={confirm.isPending} onPress={() => confirm.mutate(b.id, { onSuccess: () => toast('Confirmed. The player has been told.'), onError: fail })} />
       )}
       {canCollect && (
         <Button
-          label={b.payment.method === 'cash' ? 'Cash received' : 'Transfer received'}
+          label="Cash received"
           variant="secondary"
           loading={markPaid.isPending}
           onPress={() => markPaid.mutate(b.id, { onSuccess: () => toast('Payment recorded.'), onError: fail })}
@@ -177,9 +180,7 @@ export default function BookingScreen() {
       <Group title="Payment">
         <Row label={formatPKR(b.total_amount)} detail={`${PAYMENT[b.payment.status] ?? b.payment.status} · ${b.payment.method.replace(/_/g, ' ')}`} last />
       </Group>
-      {isPlayer(role) && b.payment.method === 'bank_transfer' && b.payment.status === 'pending' && open(b) && (
-        <Notice tone="info">Send {formatPKR(b.payment.amount)} to the venue with {b.reference} as the reference. They confirm the booking when it arrives.</Notice>
-      )}
+      {b.payment.method === 'bank_transfer' && (isPlayer(role) || worksFacility(role)) && <TransferSection bookingId={b.id} viewer={isPlayer(role) ? 'player' : 'venue'} />}
       {isPlayer(role) && open(b) && (
         <Button label="Find players for this booking" variant="secondary" onPress={() => router.push(`/match/new?bookingId=${b.id}`)} testID="open-match" />
       )}

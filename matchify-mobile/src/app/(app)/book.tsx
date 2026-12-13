@@ -18,7 +18,7 @@ import { isPlayer } from '@/lib/roles';
 const METHODS: { key: PaymentMethod; label: string; detail: string }[] = [
   { key: 'wallet', label: 'Wallet', detail: 'Paid now from your Matchify wallet.' },
   { key: 'cash', label: 'At the venue', detail: 'Pay in cash when you arrive.' },
-  { key: 'bank_transfer', label: 'Bank transfer', detail: 'The slot is held until the venue sees your transfer.' },
+  { key: 'bank_transfer', label: 'Bank transfer or QR', detail: 'Pay the venue from your bank app. The slot is held for up to 60 minutes while you send the details.' },
 ];
 
 /** A player confirms a free slot they tapped on a venue's page, and chooses how to pay. */
@@ -57,7 +57,7 @@ export default function BookScreen() {
       { slotId: p.slotId, method, key },
       {
         onSuccess: ({ booking, outcome }) => {
-          toast(outcome === 'confirmed' ? 'Booked. See you on the court!' : outcome === 'awaiting_payment' ? `Held for you. Use ${booking.reference} as the transfer reference.` : 'Requested. The venue will confirm it.');
+          toast(outcome === 'confirmed' ? 'Booked. See you on the court!' : outcome === 'awaiting_payment' ? 'Held for you. Send the transfer, then tell the venue what you sent.' : 'Requested. The venue will confirm it.');
           router.replace(`/booking/${booking.id}`);
         },
         onError: (e) => setProblem(e instanceof ApiError && e.status === 402 ? `${messageOf(e)} Top up your wallet, or choose another way to pay.` : messageOf(e)),
@@ -95,7 +95,7 @@ export default function BookScreen() {
 
       <Group title="Summary">
         <Row label="Total" detail={formatPKR(price)} />
-        <Row label="Confirmation" detail={method === 'bank_transfer' ? 'After your transfer arrives' : p.autoConfirm === '1' ? 'Instant' : 'The venue confirms it'} />
+        <Row label="Confirmation" detail={method === 'bank_transfer' ? 'When the venue verifies your transfer' : p.autoConfirm === '1' ? 'Instant' : 'The venue confirms it'} />
         <Row label="Cancellation" detail={freeHours > 0 ? `Free up to ${freeHours} hours before` : 'Ask the venue'} last />
       </Group>
 
