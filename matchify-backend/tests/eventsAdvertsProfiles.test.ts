@@ -199,7 +199,10 @@ describe('upcoming events and history', () => {
     expect(when).toEqual([...when].sort());
     // A tournament further ahead isn't pushed out by nearer matches.
     expect(((await get(member, '/events/upcoming', { limit: 3 })).body as { path: string }[]).some((e) => e.path === `/tournaments/${tid}`)).toBe(true);
-    expect(((await get(member, '/events/upcoming', { sportId: 'sport_cricket' })).body as unknown[]).length).toBe(0);
+    // Other test files can leave cricket events in the shared database, so only check that ours are filtered out.
+    const cricket = ((await get(member, '/events/upcoming', { sportId: 'sport_cricket' })).body as { path: string }[]).map((e) => e.path);
+    expect(cricket).not.toContain(`/tournaments/${tid}`);
+    expect(cricket).not.toContain(`/matches/${match.body.id}`);
     expect((await get(owner, '/events/upcoming')).status).toBe(403);
   });
 
