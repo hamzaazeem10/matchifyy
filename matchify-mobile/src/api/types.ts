@@ -9,6 +9,8 @@ export interface AuthUser {
   role: RoleName;
   email_verified?: boolean;
   avatar_url?: string;
+  /** Signs in with Google and has never set a password. */
+  google_only?: boolean;
 }
 
 /** What sign-in, sign-up and refresh answer to the app. */
@@ -29,6 +31,15 @@ export interface Paginated<T> {
 export interface Sport {
   id: string;
   name: string;
+}
+
+export type Lighting = 'none' | 'partial' | 'full';
+/** Lighting, parking and equipment (6.2). Optional: an older server doesn't send them. */
+export interface VenueDetails {
+  lighting?: Lighting;
+  parkingAvailable?: boolean;
+  parkingSpaces?: number | null;
+  equipment?: { name: string; quantity: number }[];
 }
 
 export interface NextSlot {
@@ -58,6 +69,22 @@ export interface Facility {
   distanceKm?: number;
 }
 
+/** A venue on the map. */
+export interface MapPin {
+  id: string;
+  name: string;
+  area: string;
+  region: string;
+  lat: number;
+  lng: number;
+  sports: string[];
+  startingPricePerHour: number;
+  rating: number;
+  reviewsCount: number;
+  distanceKm?: number;
+  nextSlot?: NextSlot;
+}
+
 export interface FacilityCourt {
   id: string;
   name: string;
@@ -68,7 +95,7 @@ export interface FacilityCourt {
   pricePerHour: number;
 }
 
-export interface FacilityDetail extends Facility {
+export interface FacilityDetail extends Facility, VenueDetails {
   description?: string;
   phone: string;
   openingHours: string;
@@ -105,6 +132,39 @@ export interface Booking {
   cancellationReason?: string;
   /** Whether the player turned up: recorded by the venue once the session has started. */
   attendance?: 'present' | 'absent' | 'upcoming' | 'not_marked';
+  /** The tracker and the check-in, worked out by the API (docs/BOOKING_TRACKING_API.md). */
+  lifecycle?: BookingLifecycle;
+  checkIn?: BookingCheckIn;
+}
+
+export interface LifecycleStep {
+  key: 'placed' | 'confirmed' | 'awaiting_check_in' | 'checked_in' | 'completed';
+  label: string;
+  state: 'done' | 'current' | 'upcoming' | 'skipped';
+  at: string | null;
+}
+export interface BookingLifecycle {
+  stage: LifecycleStep['key'] | 'rejected' | 'cancelled' | 'expired' | 'no_show';
+  label: string;
+  /** One sentence for whoever asked: what to do, or what it waits for. */
+  detail: string;
+  /** Nothing can change any more. */
+  final: boolean;
+  steps: LifecycleStep[];
+  /** How the booking left the usual path, if it did. */
+  exception: { key: string; label: string; at: string | null; by: string | null; reason: string | null } | null;
+}
+export interface BookingCheckIn {
+  state: 'awaiting_confirmation' | 'not_open' | 'open' | 'verified' | 'closed';
+  opensAt: string;
+  closesAt: string;
+  verifiedAt: string | null;
+  verifiedBy: string | null;
+  /** Only the player who booked ever receives it. */
+  code?: string;
+  /** For the venue: wrong codes left before a short lock. */
+  attemptsLeft?: number;
+  lockedUntil?: string | null;
 }
 
 /** How a player books: from the wallet, cash at the venue, or a bank transfer the venue confirms. */

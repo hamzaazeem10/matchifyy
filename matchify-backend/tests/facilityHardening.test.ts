@@ -54,6 +54,54 @@ describe('court capacity rules (pure)', () => {
   });
 });
 
+describe('lighting, parking and equipment', () => {
+  const save = (id: string, body: Record<string, unknown>) => request(app).put(`/api/grounds/${id}`).set(as(owner)).send(body);
+
+  it('stores the fields and keeps the amenities players filter on in step', async () => {
+    const body = facility({ amenities: ['Showers'], lighting: 'partial', parkingAvailable: true, parkingSpaces: '25', equipment: [{ name: 'Footballs', quantity: 6 }, { name: 'Bibs', quantity: 20 }] });
+    const made = await request(app).post('/api/grounds').set(as(owner)).send(body);
+    expect(made.status, JSON.stringify(made.body)).toBe(201);
+    grounds.push(made.body.id);
+    expect(made.body).toMatchObject({ lighting: 'partial', parkingAvailable: true, parkingSpaces: 25, equipment: [{ name: 'Footballs', quantity: 6 }, { name: 'Bibs', quantity: 20 }] });
+    expect(made.body.amenities).toEqual(['Floodlights', 'Parking', 'Showers', 'Equipment rental']);
+
+    const changed = await save(made.body.id, { ...body, amenities: ['Showers', 'Parking'], lighting: 'none', parkingAvailable: false, parkingSpaces: '', equipment: [] });
+    expect(changed.body).toMatchObject({ lighting: 'none', parkingAvailable: false, parkingSpaces: null, equipment: [], amenities: ['Showers'] });
+  });
+
+  it('still understands a client that only sends the amenities list', async () => {
+    const body = facility({ amenities: ['Floodlights', 'Parking', 'Equipment rental'] });
+    const made = await request(app).post('/api/grounds').set(as(owner)).send(body);
+    grounds.push(made.body.id);
+    expect(made.body).toMatchObject({ lighting: 'full', parkingAvailable: true, parkingSpaces: null, equipment: [] });
+    await save(made.body.id, { ...body, lighting: 'partial', parkingSpaces: 12, equipment: [{ name: 'Bats', quantity: 4 }] });
+    // The old client saves again: details it doesn't know about survive; what it unticks goes.
+    expect((await save(made.body.id, body)).body).toMatchObject({ lighting: 'partial', parkingSpaces: 12, equipment: [{ name: 'Bats', quantity: 4 }] });
+    expect((await save(made.body.id, { ...body, amenities: ['Parking'] })).body).toMatchObject({ lighting: 'none', parkingSpaces: 12, equipment: [], amenities: ['Parking'] });
+  });
+
+  it('refuses bad values on the right field', async () => {
+    for (const [field, value] of [
+      ['lighting', 'bright'], ['parkingSpaces', 0], ['parkingSpaces', 2.5], ['equipment', [{ name: ' ', quantity: 1 }]], ['equipment', [{ name: 'Ball', quantity: 0 }]],
+      ['equipment', [{ name: 'Ball', quantity: 1 }, { name: 'BALL', quantity: 2 }]],
+    ] as const) {
+      const r = await request(app).post('/api/grounds').set(as(owner)).send(facility({ parkingAvailable: true, [field]: value }));
+      expect(r.status, `${field} ${JSON.stringify(value)}`).toBe(400);
+      expect(Object.keys(r.body.errors).some((k) => k.startsWith(field)), JSON.stringify(r.body.errors)).toBe(true);
+    }
+  });
+
+  it('shows them to players on the venue page', async () => {
+    const body = facility({ lighting: 'full', parkingAvailable: true, parkingSpaces: 8, equipment: [{ name: 'Rackets', quantity: 10 }] });
+    const made = await request(app).post('/api/grounds').set(as(owner)).send(body);
+    grounds.push(made.body.id);
+    await request(app).post('/api/courts').set(as(owner)).send(court(made.body.id));
+    await pool.query(`UPDATE grounds SET approval_status = 'approved' WHERE ground_id = $1`, [made.body.id]);
+    const seen = await request(app).get(`/api/facilities/${made.body.id}`);
+    expect(seen.body).toMatchObject({ lighting: 'full', parkingAvailable: true, parkingSpaces: 8, equipment: [{ name: 'Rackets', quantity: 10 }] });
+  });
+});
+
 describe('facility validation, auth and ownership', () => {
   it('needs a signed-in owner', async () => {
     expect((await request(app).post('/api/grounds').send(facility())).status).toBe(401);

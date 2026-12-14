@@ -1,5 +1,5 @@
 // Payment history for manual payments (cash received, refunds), check-in instructions in "confirmed" notifications,
-// and retries of notification emails (migration 022). Email goes to a fake mailer; local test database only.
+// and retries of notification emails (migration 023). Email goes to a fake mailer; local test database only.
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { config } from '../src/config.js';

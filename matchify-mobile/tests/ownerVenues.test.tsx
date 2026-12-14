@@ -160,7 +160,15 @@ describe('facility form', () => {
     await fireEvent.changeText(screen.getByLabelText('Phone'), '0300 1234567');
     await fireEvent.changeText(screen.getByLabelText('Email'), 'Arena@Gmail.com');
     await fireEvent.press(screen.getByText('Futsal'));
-    await fireEvent.press(screen.getByText('Floodlights'));
+    await fireEvent.press(screen.getByText('Some courts'));
+    await fireEvent.press(screen.getByText('Parking available'));
+    await fireEvent.changeText(screen.getByLabelText('Parking spaces (optional)'), '25');
+    await fireEvent.press(screen.getByTestId('add-equipment'));
+    await fireEvent.changeText(screen.getByLabelText('Item 1'), 'Footballs');
+    await fireEvent.press(screen.getByTestId('save-facility'));
+    expect(await screen.findByText('Quantities are whole numbers from 1 to 1,000.')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('How many of item 1'), '6');
+    await fireEvent.press(screen.getByText('Showers'));
     await fireEvent.press(screen.getByTestId('save-facility'));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/venue/9'));
     expect(callsTo('POST /grounds')[0]!.body).toEqual({
@@ -173,7 +181,11 @@ describe('facility form', () => {
       latitude: null,
       longitude: null,
       sportIds: ['sport_futsal'],
-      amenities: ['Floodlights'],
+      amenities: ['Showers'],
+      lighting: 'partial',
+      parkingAvailable: true,
+      parkingSpaces: 25,
+      equipment: [{ name: 'Footballs', quantity: 6 }],
       status: 'active',
     });
   });
@@ -198,7 +210,7 @@ describe('facility form', () => {
     expect(await screen.findByText(/sends this facility to the admins for review again/)).toBeTruthy();
     await fireEvent.press(screen.getByTestId('save-facility'));
     await waitFor(() => expect(router.back).toHaveBeenCalled());
-    expect(callsTo('PUT /grounds/5')[0]!.body).toMatchObject({ name: 'Arena One', amenities: ['Parking'], status: 'active' });
+    expect(callsTo('PUT /grounds/5')[0]!.body).toMatchObject({ name: 'Arena One', parkingAvailable: true, lighting: 'none', status: 'active' });
   });
 });
 

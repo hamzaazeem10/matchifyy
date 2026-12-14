@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
 import type { Facility } from './types';
 
@@ -83,7 +83,7 @@ export interface RevenueForecast {
   limitations: string[];
 }
 
-export type RivalTier = string;
+export type RivalTier = 'casual' | 'regular' | 'top';
 export interface Rival {
   myTeam: { id: string; name: string; isCaptain: boolean };
   rival: { id: string; name: string; captainName: string; members: number };
@@ -92,7 +92,11 @@ export interface Rival {
   active: boolean;
   record: { wins: number; losses: number; draws: number; played: number; close: number };
   lastPlayed: string;
+  openChallengeId?: string;
+  /** For the captain: a venue between both teams with times that suit; null when nothing is free. */
+  suggestion?: { facilityId: string; facilityName: string; area: string; slots: SlotSuggestion[] } | null;
 }
+export type ChallengeStage = 'pending' | 'declined' | 'cancelled' | 'expired' | 'played' | 'awaiting_booking' | 'booked' | 'awaiting_result' | 'result_pending';
 export interface Challenge {
   id: string;
   direction: 'outgoing' | 'incoming';
@@ -101,13 +105,30 @@ export interface Challenge {
   sport: { id: string; name: string } | null;
   message: string | null;
   status: 'pending' | 'accepted' | 'declined' | 'cancelled' | 'expired' | 'played';
+  stage: ChallengeStage;
+  proposedSlots: SlotSuggestion[];
+  chosenSlot?: SlotSuggestion;
+  result?: { myScore: number; rivalScore: number; recordedByMe: boolean };
   createdAt: string;
+}
+export type ChallengeAction =
+  | { action: 'accept'; slotId: string }
+  | { action: 'decline' | 'cancel' | 'confirm' | 'dispute' }
+  | { action: 'result'; myScore: number; rivalScore: number };
+export interface SavedTeams {
+  savedAt: string | null;
+  teams: { name: string; players: { userId: string; name: string }[] }[] | null;
+  /** Players who joined after the teams were saved. */
+  unassigned: { userId: string; name: string }[];
+  outOfDate: boolean;
 }
 export interface RivalsView {
   optedIn: boolean;
   teams: { id: string; name: string; isCaptain: boolean }[];
   rivals: Rival[];
   challenges: Challenge[];
+  /** Teams that my teams blocked. */
+  blocked?: { teamId: string; rival: { id: string; name: string } }[];
 }
 
 export interface BalancedPlayer {
@@ -152,4 +173,50 @@ export const useRevenueForecast = (facilityId: string | null) =>
   useQuery({ queryKey: ['ai', 'revenue', facilityId], queryFn: ({ signal }) => api.get<RevenueForecast>('/ai/revenue/forecast', { signal, params: { ground_id: facilityId!, days: 7 } }), enabled: !!facilityId });
 export const useRivals = () => useQuery({ queryKey: ['ai', 'rivals'], queryFn: ({ signal }) => api.get<RivalsView>('/rivals', { signal }) });
 export const useTeamSuggestion = (matchId: string, enabled: boolean) =>
-  useQuery({ queryKey: ['ai', 'teams', matchId], queryFn: ({ signal }) => api.get<{ players: number; balance: TeamBalance }>(`/matches/${q(matchId)}/teams/suggestion`, { signal }).then((r) => r.balance), enabled, retry: false });
+  useQuery({
+    queryKey: ['ai', 'teams', matchId],
+    queryFn: ({ signal }) => api.get<{ players: number; balance: TeamBalance }>(`/matches/${q(matchId)}/teams/suggestion`, { signal }).then((r) => r.balance),
+    enabled,
+    retry: false,
+    // Only asked for again by the button: a refetch must never undo the organizer's own swaps.
+    staleTime: Infinity,
+  });
+
+// ------------------------------------------------------------------ rivals and rematches (14.6)
+function useRivalChange<Args>(change: (args: Args) => Promise<unknown>) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: change,
+    // Also after a refusal: "that time is no longer available" means the screen is out of date.
+    onSettled: () => client.invalidateQueries({ queryKey: ['ai', 'rivals'] }),
+  });
+}
+export const useChallenge = () => useRivalChange((input: { teamId: string; rivalTeamId: string; slotIds: string[]; message?: string }) => api.post('/rivals/challenges', input));
+export const useActOnChallenge = () => useRivalChange(({ id, ...action }: { id: string } & ChallengeAction) => api.patch(`/rivals/challenges/${q(id)}`, action));
+export const useBlockRival = () => useRivalChange((input: { teamId: string; rivalTeamId: string }) => api.post('/rivals/blocks', input));
+export const useUnblockRival = () => useRivalChange(({ teamId, rivalTeamId }: { teamId: string; rivalTeamId: string }) => api.delete(`/rivals/blocks/${q(teamId)}/${q(rivalTeamId)}`));
+export const useRivalOptIn = () => useRivalChange((optIn: boolean) => api.put('/rivals/opt-in', { optIn }));
+
+// ------------------------------------------------------------------ balanced teams (14.7)
+interface Split {
+  matchId: string;
+  teamA: string[];
+  teamB: string[];
+}
+export const useSavedTeams = (matchId: string, enabled: boolean) =>
+  useQuery({ queryKey: ['match', matchId, 'teams'], queryFn: ({ signal }) => api.get<SavedTeams>(`/matches/${q(matchId)}/teams`, { signal }), enabled, retry: false });
+/** How even a split arranged by hand is. Nothing is saved. */
+export function useEvaluateTeams() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ matchId, teamA, teamB }: Split) => api.post<{ balance: TeamBalance }>(`/matches/${q(matchId)}/teams/evaluate`, { teamA, teamB }),
+    onSuccess: ({ balance }, { matchId }) => client.setQueryData(['ai', 'teams', matchId], balance),
+  });
+}
+export function useSaveTeams() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ matchId, teamA, teamB }: Split) => api.put<SavedTeams>(`/matches/${q(matchId)}/teams`, { teamA, teamB }),
+    onSettled: (_saved, _error, { matchId }) => client.invalidateQueries({ queryKey: ['match', matchId, 'teams'] }),
+  });
+}

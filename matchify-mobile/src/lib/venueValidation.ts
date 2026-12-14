@@ -23,6 +23,10 @@ export const AMENITIES = [
   'Lockers',
 ] as const;
 
+/** What the owner still ticks by name; lighting and parking have fields of their own. */
+export const LISTED_AMENITIES = AMENITIES.filter((a) => a !== 'Floodlights' && a !== 'Parking');
+export const LIGHTING = { none: 'None', partial: 'Some courts', full: 'All courts' } as const;
+
 /** Slot lengths the server accepts by default (SLOT_DURATIONS). */
 export const SLOT_LENGTHS = [30, 45, 60, 90, 120] as const;
 export const MAX_BULK_DAYS = 62;
@@ -50,6 +54,17 @@ const coordinate = (min: number, max: number, label: string) =>
     .refine((v) => v === '' || (Number.isFinite(Number(v)) && Number(v) >= min && Number(v) <= max), `${label} must be between ${min} and ${max}.`)
     .transform((v) => (v === '' ? null : Number(v)));
 
+const wholeNumber = (v: string, max: number) => /^\d+$/.test(v) && Number(v) >= 1 && Number(v) <= max;
+
+/** Rows left completely blank are dropped. */
+const equipmentRows = z
+  .array(z.object({ name: z.string(), quantity: z.string() }))
+  .transform((rows) => rows.map((r) => ({ name: r.name.trim(), quantity: r.quantity.trim() })).filter((r) => r.name || r.quantity))
+  .refine((rows) => rows.every((r) => r.name), 'Name each item, or remove the row.')
+  .refine((rows) => rows.every((r) => wholeNumber(r.quantity, 1000)), 'Quantities are whole numbers from 1 to 1,000.')
+  .refine((rows) => new Set(rows.map((r) => r.name.toLowerCase())).size === rows.length, 'Each item can be listed once.')
+  .transform((rows) => rows.map((r) => ({ name: r.name, quantity: Number(r.quantity) })));
+
 export const facilitySchema = z
   .object({
     name: z.string().trim().min(3, 'Name must be at least 3 characters.').max(150, 'Name is too long.'),
@@ -62,8 +77,14 @@ export const facilitySchema = z
     longitude: coordinate(-180, 180, 'Longitude'),
     sportIds: z.array(z.string()).min(1, 'Select at least one sport offered.').max(20),
     amenities: z.array(z.enum(AMENITIES)),
+    lighting: z.enum(['none', 'partial', 'full']),
+    parkingAvailable: z.boolean(),
+    parkingSpaces: z.string().trim(),
+    equipment: equipmentRows,
   })
-  .refine((v) => (v.latitude === null) === (v.longitude === null), { message: 'Enter both latitude and longitude, or neither.', path: ['longitude'] });
+  .refine((v) => !v.parkingAvailable || v.parkingSpaces === '' || wholeNumber(v.parkingSpaces, 5000), { message: 'Enter a whole number from 1 to 5,000, or leave it blank.', path: ['parkingSpaces'] })
+  .refine((v) => (v.latitude === null) === (v.longitude === null), { message: 'Enter both latitude and longitude, or neither.', path: ['longitude'] })
+  .transform((v) => ({ ...v, parkingSpaces: v.parkingAvailable && v.parkingSpaces ? Number(v.parkingSpaces) : null }));
 
 const positive = (message: string, max: number, maxMessage: string) =>
   z

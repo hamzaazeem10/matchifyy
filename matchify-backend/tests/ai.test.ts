@@ -416,6 +416,47 @@ describe('rivals', () => {
     const lb = await request(app).get('/api/rivals/leaderboard').set(as(capA));
     expect(lb.body.some((r: { teamA: { id: string } }) => [a, b].includes(r.teamA.id))).toBe(false);
   });
+
+  it('a captain can block one rival: no rivalry, no challenges either way, until it is lifted', async () => {
+    const capA = await register(uniqueUser({ role: 'team_captain', full_name: 'Adil Captain' }));
+    const capB = await register(uniqueUser({ role: 'team_captain', full_name: 'Basit Captain' }));
+    const team = async (s: Session, name: string) =>
+      (await request(app).post('/api/teams').set(as(s)).send({ name, sportId: 'sport_futsal', description: '' })).body.id as string;
+    const a = await team(capA, 'Kites');
+    const b = await team(capB, 'Crows');
+    const { rows } = await pool.query<{ slot_id: string }>(
+      `INSERT INTO slots (court_id, slot_date, start_time, end_time, price, status) VALUES ($1, app_now()::date - 6, '18:00', '19:00', 3000, 'Booked') RETURNING slot_id`,
+      [courtId],
+    );
+    await pool.query(
+      `INSERT INTO team_challenges (challenger_team_id, challenged_team_id, proposed_by, proposed_slot_ids, chosen_slot_id, status, challenger_score, challenged_score, result_by_team_id, result_confirmed_at)
+       VALUES ($1, $2, $3, ARRAY[$4]::bigint[], $4, 'played', 3, 2, $1, now())`,
+      [a, b, capA.user.id, rows[0]!.slot_id],
+    );
+    const challenge = (s: Session, from: string, to: string) => request(app).post('/api/rivals/challenges').set(as(s)).send({ teamId: from, rivalTeamId: to, slotIds: [slots[20]] });
+    const view = async (s: Session) => (await request(app).get('/api/rivals').set(as(s))).body;
+    const pending = await challenge(capA, a, b);
+    expect(pending.status).toBe(201);
+
+    const block = (s: Session) => request(app).post('/api/rivals/blocks').set(as(s)).send({ teamId: b, rivalTeamId: a });
+    expect((await block(capA)).status).toBe(403); // not that team's captain
+    expect((await block(capB)).status).toBe(201);
+    expect((await block(capB)).status).toBe(201); // again changes nothing
+
+    const mine = await view(capB);
+    expect(mine).toMatchObject({ rivals: [], blocked: [{ teamId: b, rival: { id: a, name: 'Kites' } }] });
+    expect(mine.challenges.find((c: { id: string }) => c.id === pending.body.id).status).toBe('declined');
+    expect(await view(capA)).toMatchObject({ rivals: [], blocked: [] }); // the other side isn't told
+    const refused = await challenge(capA, a, b);
+    expect(refused.status).toBe(409);
+    expect(refused.body.message).toMatch(/isn’t taking challenges/);
+    expect((await challenge(capB, b, a)).body.message).toMatch(/Unblock/);
+
+    expect((await request(app).delete(`/api/rivals/blocks/${b}/${a}`).set(as(capA))).status).toBe(403);
+    expect((await request(app).delete(`/api/rivals/blocks/${b}/${a}`).set(as(capB))).status).toBe(200);
+    expect((await view(capB)).rivals).toHaveLength(1);
+    expect((await challenge(capA, a, b)).status).toBe(201);
+  });
 });
 
 // ------------------------------------------------------------------ with a (fake) AI service

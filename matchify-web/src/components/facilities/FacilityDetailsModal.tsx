@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { FacilityStatusBadge } from './FacilityStatusBadge';
 import { formatPKR } from '@/utils/formatters';
 import type { FacilityWithDetails } from '@/types';
+import { describeDetails } from '@/utils/facilityDetails';
 import { FacilityMap } from '@/components/map/LazyMaps';
 
 interface FacilityDetailsModalProps {
@@ -88,6 +89,17 @@ export function FacilityDetailsModal({ facility, onClose, onEdit }: FacilityDeta
             ))}
           </div>
         </div>
+
+        {describeDetails(facility).length > 0 && (
+          <dl className="flex flex-col gap-2 text-sm">
+            {describeDetails(facility).map((d) => (
+              <div key={d.label} className="flex gap-3">
+                <dt className="w-20 shrink-0 text-text-faint">{d.label}</dt>
+                <dd className="min-w-0 text-text">{d.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
 
         <div className="grid grid-cols-3 gap-3 rounded-xl border border-border bg-surface-raised p-4">
           <div className="flex flex-col items-center gap-1 text-center">

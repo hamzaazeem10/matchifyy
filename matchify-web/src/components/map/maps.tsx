@@ -76,7 +76,7 @@ function AreaWatcher({ onChange }: { onChange: (b: GeoBounds) => void }) {
     const touched = () => {
       touchedAt = Date.now();
     };
-    const events = ['pointerdown', 'wheel', 'keydown', 'touchstart'] as const;
+    const events = ['pointerdown', 'pointerup', 'wheel', 'keydown', 'touchstart', 'touchend'] as const; // lifting counts too: a slow drag
     events.forEach((e) => el.addEventListener(e, touched, { passive: true }));
     const onMoveEnd = () => {
       if (Date.now() - touchedAt > 2500) return;

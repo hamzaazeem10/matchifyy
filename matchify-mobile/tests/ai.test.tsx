@@ -121,6 +121,19 @@ describe('booking with AI help', () => {
     expect(callsTo('GET /ai/alternatives?slot_id=77')).toHaveLength(1);
   });
 
+  it('asks the player to accept a critical load before booking', async () => {
+    await session.start(sessionFor(1, player));
+    mockParams = bookParams;
+    answer('GET /wallet', { json: { balance: 5000, recent: [] } });
+    answer('GET /ai/injury-risk?slot_id=77', { json: { score: 0.95, level: 'Critical', signals: [{ key: 'streak', text: '6 days in a row', weight: 1 }], week: { sessions: 9, hours: 12, sports: ['Futsal'] }, advice: 'Rest for two days.' } });
+    await show(<Book />);
+    expect(await screen.findByText(/Critical training load/)).toBeTruthy();
+    expect(screen.getByText(/6 days in a row\. General guidance, not medical advice/)).toBeTruthy();
+    expect(screen.getByTestId('confirm-booking').props.accessibilityState.disabled).toBe(true);
+    await fireEvent.press(screen.getByTestId('accept-risk'));
+    expect(screen.getByTestId('confirm-booking').props.accessibilityState.disabled).toBe(false);
+  });
+
   it('says nothing when the week is light', async () => {
     await session.start(sessionFor(1, player));
     mockParams = bookParams;

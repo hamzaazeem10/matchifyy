@@ -10,6 +10,8 @@ import { useUser } from '@/auth/session';
 import { Meta, Rating } from '@/components/cards/cards';
 import { ReviewForm } from '@/components/people/ReviewForm';
 import { Button } from '@/components/ui/Button';
+import { VenueMap } from '@/components/map/VenueMap';
+import { VenueDetails } from '@/components/venue/VenueDetails';
 import { Screen } from '@/components/ui/Screen';
 import { ErrorState, LoadingCards, Skeleton } from '@/components/ui/States';
 import { Badge, Card } from '@/components/ui/Surface';
@@ -178,8 +180,20 @@ export default function FacilityScreen() {
         {directions && <Button label="Directions" icon={MapPin} variant="secondary" size="md" onPress={() => void Linking.openURL(directions).catch(() => undefined)} />}
         {!!f.phone && <Button label="Call" icon={Phone} variant="secondary" size="md" onPress={() => void Linking.openURL(`tel:${f.phone.replace(/[^\d+]/g, '')}`).catch(() => undefined)} />}
       </View>
+      {f.latitude !== undefined && f.longitude !== undefined && (
+        <VenueMap
+          label={`Map showing ${f.name}`}
+          still
+          center={{ lat: f.latitude, lng: f.longitude }}
+          pins={[{ id: f.id, name: f.name, lat: f.latitude, lng: f.longitude }]}
+          selectedId={f.id}
+          fit
+          style={{ height: 180, borderRadius: radius['2xl'] }}
+        />
+      )}
       {isPlayer(role) && <Text color="textMuted">Tap a free time to book it.</Text>}
       <Availability facility={f} canBook={isPlayer(role)} />
+      <VenueDetails venue={f} />
       <VenueReview facility={f} />
       {f.reviews.length > 0 && (
         <View style={{ gap: 10 }}>

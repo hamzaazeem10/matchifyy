@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { amenityIcon } from '@/utils/amenities';
+import { describeDetails } from '@/utils/facilityDetails';
 import { Link } from 'react-router-dom';
 import { Clock, ExternalLink, MapPin, Phone } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
@@ -181,6 +182,7 @@ export function ReviewsSection({ facility, onWrite }: { facility: FacilityDetail
 }
 
 export function FacilityInfo({ facility }: { facility: FacilityDetail }) {
+  const details = describeDetails(facility);
   const mapsUrl =
     facility.latitude !== undefined && facility.longitude !== undefined
       ? `https://www.google.com/maps/search/?api=1&query=${facility.latitude},${facility.longitude}`
@@ -229,6 +231,16 @@ export function FacilityInfo({ facility }: { facility: FacilityDetail }) {
               );
             })}
           </ul>
+          {details.length > 0 && (
+            <dl className="mt-4 flex flex-col gap-2 border-t border-border pt-4 text-sm">
+              {details.map((d) => (
+                <div key={d.label} className="flex gap-3">
+                  <dt className="w-20 shrink-0 text-text-faint">{d.label}</dt>
+                  <dd className="min-w-0 text-text">{d.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
         </Card>
       )}
     </div>

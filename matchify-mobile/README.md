@@ -60,6 +60,19 @@ Without these steps everything works except push.
 
 Use an emulator with Google Play, or a phone. Sign in, turn notifications on when the app asks, and make a booking.
 
+## Google sign-in
+
+The button shows up by itself when the API has a `GOOGLE_CLIENT_ID` (see `matchify-backend/README.md`); nothing is set in this folder. Google also has to know the app:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/apis/credentials), in the **same project** as that client ID, create an OAuth client ID of type **Android** with the package name `com.matchify.app`.
+2. Give it the SHA-1 of the key the app is signed with. For builds from this computer: `keytool -list -v -keystore android/app/debug.keystore -alias androiddebugkey -storepass android`. For the Play Store, also add the one under Play Console → App integrity.
+
+Without step 1 and 2 the app says Google sign-in isn't set up for this version; email and password keep working.
+
+## The map
+
+Venues are shown on OpenStreetMap with Leaflet, like on the website, in a web view: free and without a key. `src/components/map/page.ts` is the page. After changing the leaflet version run `npm run build:map`.
+
 ## Links in emails
 
 With `EXPO_PUBLIC_WEB_URL` on https, the confirm-email and reset-password links open in the app. Android checks that the website agrees: it must serve `/.well-known/assetlinks.json` with the fingerprint of the key the released app is signed with (Play Console → App integrity). Until then the links open the website, which works too.
@@ -84,15 +97,16 @@ With `EXPO_PUBLIC_WEB_URL` on https, the confirm-email and reset-password links 
 `docs/MODULE_CHECKLISTS.md` at the root of the repository lists every feature per role, with its status on the website and
 in the app. In short:
 
-- **Players and captains:** find venues (by name, sport, or within 5 or 10 km, with a "Near you" row; location is
+- **Players and captains:** find venues (by name, sport, on the map, or within 5 or 10 km, with a "Near you" row; location is
   asked for only then, and only approximately), book and pay (wallet, cash, bank transfer), cancel with the policy's refund, join
   matches, wallet, notifications and settings. Matches → Teams (captains create teams and invite players; players ask
   to join or accept invitations) and Tournaments (captains register teams; brackets, fixtures, league tables, the
   leaderboard). Organizers open a match from a booking, accept or decline requests, invite suggested players and mark
-  who turned up; players review venues they played at and players they played with, and see their reliability score.
+  who turned up, and split the players into even teams; captains challenge, answer and block rival teams. Players show a
+  check-in code at the venue; players review venues they played at and players they played with, and see their reliability score.
 - **Ground owners:** the Venues tab adds and edits facilities (sent for approval), their courts, prices and availability,
   and creates, blocks and deletes slots, one at a time or many at once; peak and off-peak pricing rules and each venue's
-  cancellation policy. Schedule: every court's day. Bookings: confirm, decline, record payments, mark attendance.
+  cancellation policy. Schedule: every court's day. Bookings: confirm, decline, check players in by code, record payments, mark attendance. Wallet: withdrawals (demo money).
   Profile → Analytics (peak times, court usage, revenue), Payments (revenue, money to collect, refunds) and Staff (invite, change venues, remove). Venues →
   Tournaments: host a knockout or league, draw it, move games and enter results.
 - **Front-desk staff:** the schedule and bookings of the venues they work at, without money figures or venue editing.

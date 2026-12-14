@@ -17,6 +17,7 @@ import type {
   DeviceSession,
   Facility,
   FacilityDetail,
+  MapPin,
   MatchDetail,
   MatchSummary,
   NotificationPreferences,
@@ -58,6 +59,23 @@ export const useFacilities = (search: string, sportId: string, near?: { lat: num
     placeholderData: keepPreviousData,
   });
 
+/** Venues on the map. An area the person searched takes the place of the distance around them. */
+export const useMapPins = ({ search, sport, origin, radiusKm, area }: { search: string; sport: string; origin: { lat: number; lng: number } | null; radiusKm: number | null; area: { minLat: number; maxLat: number; minLng: number; maxLng: number } | null }) =>
+  useQuery({
+    queryKey: ['facilities', 'map', search, sport, origin, radiusKm, area],
+    queryFn: ({ signal }) =>
+      api.get<{ pins: MapPin[]; withoutLocation: number }>('/facilities/map', {
+        params: {
+          search,
+          sport_id: sport,
+          ...(origin ? { lat: origin.lat, lng: origin.lng } : {}),
+          ...(area ? { min_lat: area.minLat, max_lat: area.maxLat, min_lng: area.minLng, max_lng: area.maxLng } : origin && radiusKm ? { max_distance_km: radiusKm } : {}),
+        },
+        signal,
+      }),
+    placeholderData: keepPreviousData,
+  });
+
 /** "Near you": bookable venues around the player, ranked for them when the AI service answers, otherwise by rating and distance (3.5). */
 export const useNearby = (coords: { lat: number; lng: number } | null) =>
   useQuery({
@@ -88,7 +106,13 @@ export const useVenueBookings = (status: BookingStatus | 'all', enabled: boolean
     enabled,
   });
 
-export const useBooking = (id: string) => useQuery({ queryKey: ['booking', id], queryFn: ({ signal }) => api.get<Booking>(`/bookings/${encodeURIComponent(id)}`, { signal }) });
+/** Looked up again every half minute while it can still change, so a check-in at the desk shows on the player's phone. */
+export const useBooking = (id: string) =>
+  useQuery({
+    queryKey: ['booking', id],
+    queryFn: ({ signal }) => api.get<Booking>(`/bookings/${encodeURIComponent(id)}`, { signal }),
+    refetchInterval: (query) => (query.state.data?.lifecycle && !query.state.data.lifecycle.final ? 30_000 : false),
+  });
 
 /** Everything a booking change can affect: lists, the booking itself, the home screens, the wallet and the free times. */
 function useBookingChange<Args, Result>(change: (args: Args) => Promise<Result>) {
@@ -115,6 +139,8 @@ export const useCancellationPreview = (id: string, enabled: boolean) =>
 export const useCancelBooking = () => useBookingChange(({ id, reason }: { id: string; reason?: string }) => api.patch<Booking>(`/bookings/${encodeURIComponent(id)}/cancel`, reason ? { reason } : {}));
 export const useConfirmBooking = () => useBookingChange((id: string) => api.patch<Booking>(`/bookings/${encodeURIComponent(id)}/confirm`));
 export const useMarkPaid = () => useBookingChange((id: string) => api.post<Booking>(`/bookings/${encodeURIComponent(id)}/mark-paid`));
+/** The venue enters the code the player shows. */
+export const useCheckIn = () => useBookingChange(({ id, token }: { id: string; token: string }) => api.post<Booking>(`/bookings/${encodeURIComponent(id)}/check-in`, { token }));
 export const useMarkAttendance = () =>
   useBookingChange(({ id, status }: { id: string; status: 'present' | 'absent' }) => api.put<Booking>(`/bookings/${encodeURIComponent(id)}/attendance`, { status }));
 
@@ -196,6 +222,14 @@ export function useTopUp() {
   const client = useQueryClient();
   return useMutation({
     mutationFn: ({ amount, key }: { amount: number; key: string }) => api.post<{ balance: number }>('/wallet/topup', { amount, idempotency_key: key }),
+    onSettled: () => client.invalidateQueries({ queryKey: ['wallet'] }),
+  });
+}
+/** An owner takes money out (demo money, so no bank is contacted). The same key is the same withdrawal. */
+export function usePayout() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ amount, key }: { amount: number; key: string }) => api.post<{ balance: number }>('/wallet/payout', { amount, idempotency_key: key }),
     onSettled: () => client.invalidateQueries({ queryKey: ['wallet'] }),
   });
 }

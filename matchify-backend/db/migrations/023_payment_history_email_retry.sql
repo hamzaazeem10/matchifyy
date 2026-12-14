@@ -1,4 +1,4 @@
--- 022: a fuller payment history, and retries for notification emails.
+-- 023: a fuller payment history, and retries for notification emails.
 --
 --   payment_events   may now also record 'received' (the venue marked a cash payment as received) and 'refunded' (the
 --                    venue recorded a refund), so every change of a payment's status has who, when and how much.

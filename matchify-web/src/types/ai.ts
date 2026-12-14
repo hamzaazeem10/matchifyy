@@ -293,6 +293,8 @@ export interface RivalsView {
   teams: { id: string; name: string; isCaptain: boolean }[];
   rivals: Rival[];
   challenges: Challenge[];
+  /** Teams that my teams blocked. */
+  blocked?: { teamId: string; rival: { id: string; name: string } }[];
 }
 
 export interface RivalryLeaderboardRow {

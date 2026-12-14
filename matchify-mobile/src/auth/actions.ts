@@ -4,6 +4,13 @@ import type { AuthSession, AuthUser } from '@/api/types';
 import { stopPush } from '@/push/push';
 import { session } from './session';
 
+/** The API's answer when a Google account has no Matchify account yet. */
+export interface GoogleSignupNeeded {
+  needsSignup: true;
+  email: string;
+  full_name: string;
+}
+
 /** Everything the auth screens do, against the same endpoints as the website. */
 export const auth = {
   async login(email: string, password: string): Promise<void> {
@@ -14,6 +21,18 @@ export const auth = {
   async register(input: { fullName: string; email: string; phone: string; password: string; role: string }): Promise<void> {
     const body = { full_name: input.fullName, email: input.email, phone: input.phone, password: input.password, role: input.role, remember: true };
     await session.start(await send<AuthSession>('POST', '/auth/register', { body }));
+  },
+
+  /** Null when the API has no Google client ID: Google sign-in is off there. */
+  googleClientId: async () => (await send<{ google: { clientId: string } | null }>('GET', '/auth/providers')).google?.clientId ?? null,
+
+  /** Signs in with Google's ID token. Returns what is still needed when the account is new; send it again with that. */
+  async google(credential: string, details?: { role: string; phone: string; fullName: string }): Promise<GoogleSignupNeeded | null> {
+    const body = { credential, remember: true, ...(details ? { role: details.role, phone: details.phone, full_name: details.fullName } : {}) };
+    const answer = await send<AuthSession | GoogleSignupNeeded>('POST', '/auth/google', { body });
+    if ('needsSignup' in answer) return answer;
+    await session.start(answer);
+    return null;
   },
 
   async signOut(): Promise<void> {
@@ -33,8 +52,9 @@ export const auth = {
   },
   resendVerification: () => api.post<{ message: string; alreadyVerified: boolean }>('/auth/resend-verification'),
 
-  changePassword: (currentPassword: string, newPassword: string) =>
-    api.post<{ success: boolean }>('/auth/change-password', { current_password: currentPassword, new_password: newPassword }),
+  /** Someone who only ever used Google has no current password to give. */
+  changePassword: (currentPassword: string | null, newPassword: string) =>
+    api.post<{ success: boolean }>('/auth/change-password', { ...(currentPassword === null ? {} : { current_password: currentPassword }), new_password: newPassword }),
 
   async reloadUser(): Promise<void> {
     session.updateUser(await api.get<AuthUser>('/auth/me'));

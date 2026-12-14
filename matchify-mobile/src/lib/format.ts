@@ -40,6 +40,11 @@ export function formatAgo(iso: string, now = Date.now()): string {
   return hours < 24 ? `${hours}h ago` : `${Math.round(hours / 24)}d ago`;
 }
 
+/** The time of an instant in Pakistan: "6:05 PM". */
+export const formatTimeAt = (iso: string) => formatTime(new Date(new Date(iso).getTime() + 5 * 3_600_000).toISOString().slice(11, 16));
+/** An instant on the booking tracker: "Sat, 12 Dec, 6:05 PM". */
+export const formatStamp = (iso: string, now = Date.now()) => `${formatDay(pkDate(0, new Date(iso).getTime()), now)}, ${formatTimeAt(iso)}`;
+
 export const initials = (name: string) =>
   name
     .split(/\s+/)

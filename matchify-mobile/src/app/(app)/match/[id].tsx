@@ -15,7 +15,7 @@ import {
 import { useJoinMatch, useMatch, useWithdrawRequest } from '@/api/queries';
 import type { MatchDetail } from '@/api/types';
 import { useUser } from '@/auth/session';
-import { BalancedTeams } from '@/components/ai/BalancedTeams';
+import { BalancedTeams, SavedTeams } from '@/components/ai/BalancedTeams';
 import { Meta } from '@/components/cards/cards';
 import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
@@ -249,6 +249,8 @@ export default function MatchScreen() {
       )}
       {organizer && m.canMarkAttendance && <Attendance m={m} />}
       {organizer && m.lifecycle === 'scheduled' && m.players.length >= 2 && <BalancedTeams matchId={m.id} />}
+
+      {(organizer || m.relation === 'player') && <SavedTeams matchId={m.id} />}
 
       <Group title="Players">
         {m.players.map((p, i) => (

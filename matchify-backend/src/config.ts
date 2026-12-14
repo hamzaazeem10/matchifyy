@@ -23,9 +23,9 @@ const schema = z.object({
   SMTP_PASS: z.string().optional(),
   /** true for port 465 (implicit TLS); otherwise STARTTLS is used when the server offers it. */
   SMTP_SECURE: z
-    .enum(['true', 'false'])
+    .enum(['true', 'false', '']) // left blank, as in .env.example, means not set
     .optional()
-    .transform((v) => (v === undefined ? undefined : v === 'true')),
+    .transform((v) => (v ? v === 'true' : undefined)),
   /** Sender, e.g. "Matchify <no-reply@matchify.pk>" (a domain your provider has verified). */
   MAIL_FROM: z.string().optional(),
   RATE_LIMIT: z

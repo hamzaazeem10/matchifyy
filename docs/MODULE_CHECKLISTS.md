@@ -28,7 +28,7 @@ front-desk staff), Admin. **Platforms:** Web (website), Android (the mobile app)
 |---|---|---|---|---|
 | 1.1 | Anyone | Sign up as player, captain or ground owner, with a mobile number; weak passwords are refused | Done | Done |
 | 1.2 | Anyone | Sign in and sign out; a wrong password gives a clear message | Done | Done |
-| 1.3 | Anyone | Sign in with Google (new account picks a role; an existing account with the same Gmail/Workspace email is linked, and if it was unverified it loses its old password and sessions; other email providers are never linked by email alone) | Manual (needs `GOOGLE_CLIENT_ID`) | Not built |
+| 1.3 | Anyone | Sign in with Google (new account picks a role; an existing account with the same Gmail/Workspace email is linked, and if it was unverified it loses its old password and sessions; other email providers are never linked by email alone) | Manual (needs `GOOGLE_CLIENT_ID`) | Manual (the same ID, plus an Android client with the app's SHA-1; see `matchify-mobile/README.md`) |
 | 1.4 | Anyone | Verify the email address from the link; unverified accounts can't book or move money | Done | Done |
 | 1.5 | Anyone | Forgot password: reset link by email, new password works, old sessions end | Done | Done |
 | 1.6 | Anyone | Edit profile (name, phone); change password | Done | Done |
@@ -48,7 +48,7 @@ real Google account.
 | 2.1 | Owner | Add a facility (name, address, city/area, phone, email, sports, opening hours, map pin); it waits for approval | Done | Done |
 | 2.2 | Owner | Edit a facility; a rejected one can be fixed and sent again | Done | Done |
 | 2.3 | Owner | Add courts with sport, surface, indoor/outdoor, capacity and hourly price; deactivate a court | Done | Done |
-| 2.4 | Owner | Facility details: lighting, parking, equipment and other amenities | Partial (an amenities list; structured fields are proposed in `docs/facility_schema_change.sql`) | Partial (the same amenities list) |
+| 2.4 | Owner | Facility details: lighting, parking, equipment and other amenities | Done (own fields; needs migration 022) | Done (needs migration 022) |
 | 2.5 | Owner | Only their own facilities and courts are listed and editable | Done | Done |
 | 2.6 | Admin | Approve a facility, or reject it with a reason the owner is sent | Done | Done |
 | 2.7 | Admin | Hide or close a facility; it disappears from players' search | Done | Done |
@@ -61,7 +61,7 @@ Sign-off: create a facility with photos of real venues on the live site and take
 |---|---|---|---|---|
 | 3.1 | Anyone | Browse approved venues without an account (read-only) | Done | n/a (app needs sign-in) |
 | 3.2 | Player | Search by name and filter by sport and area | Done | Done |
-| 3.3 | Player | See venues on a map and search the visible map area (bounding box) | Done (OpenStreetMap, not Google Maps) | Not built (the 5 and 10 km search and "Near you" cover finding nearby courts; a map view is next) |
+| 3.3 | Player | See venues on a map and search the visible map area (bounding box) | Done (OpenStreetMap, not Google Maps) | Done (Discover → Map, and a small map on the venue page) |
 | 3.4 | Player | Search within 5 km or 10 km of their location | Done | Done |
 | 3.5 | Player | "Near you" venue recommendations | Done | Done |
 | 3.6 | Player | Venue page: courts, prices, reviews, directions, call | Done | Done |
@@ -86,6 +86,7 @@ of Google Maps (proposal names Google Maps).
 | 4.10 | Player | Booking history: upcoming and past, with status and payment | Done | Done |
 | 4.11 | Owner, Staff | Day schedule of every court | Done | Done |
 | 4.12 | Staff | Sees and acts on bookings of the venues they work at only | Done | Done |
+| 4.13 | Player, Owner, Staff | Booking tracker, and check-in at the venue with the player's code (`docs/BOOKING_TRACKING_API.md`) | Done (needs migration 021) | Done (needs migration 021) |
 
 ## 6.5 Smart player matching
 
@@ -129,7 +130,7 @@ of Google Maps (proposal names Google Maps).
 | 7.7 | Owner, Staff | Record cash as received (bank transfers are approved under 7.14 instead) | Done | Done |
 | 7.8 | Owner | Refund a finished booking's payment | Done | Done |
 | 7.9 | Owner | Payments page: revenue today/week/month, pending and refunded amounts | Done | Done |
-| 7.10 | Owner | Withdraw earnings (payout) | Partial (simulated; no real payouts) | Not built |
+| 7.10 | Owner | Withdraw earnings (payout) | Partial (simulated; no real payouts) | Partial (the same simulated withdrawal) |
 | 7.11 | Admin | Reconciliation: every wallet equals its ledger | Done | n/a |
 | 7.12 | Supervisor decision | Platform commission on bookings | Open | Open |
 | 7.13 | Owner | Payment details: account title, bank, account number or IBAN, instructions, share due up front, QR code | Done | Done |
@@ -221,10 +222,11 @@ Sign-off: migrations 018 and 019 are applied on Supabase (Dec 2026).
 | 14.2 | Player | Suggested slots and alternatives when a time is taken | Done | Done |
 | 14.3 | Owner, Staff | No-show risk per upcoming booking | Done | Done (on the booking screen) |
 | 14.4 | Owner | Demand forecast (peak hours ahead) and revenue forecast | Done | Done (Analytics, per venue) |
-| 14.5 | Player | Injury-risk advisory from recent activity | Done | Done (when booking) |
-| 14.6 | Player | Rival teams and rematch suggestions | Done | Partial (rivals and challenges shown; sending and answering challenges on the website) |
-| 14.7 | Player | Balanced teams for a match | Done | Partial (the suggested split; saving named teams on the website) |
+| 14.5 | Player | Injury-risk advisory from recent activity; a Critical warning must be accepted before booking | Done | Done (when booking) |
+| 14.6 | Player | Rival teams and rematch suggestions | Done | Done |
+| 14.7 | Player | Balanced teams for a match | Done | Done |
 | 14.8 | Admin | Model status and retraining | Done | n/a |
+| 14.9 | Captain | Block a rival team, and unblock it: no rivalry shown and no challenges either way | Done | Done |
 
 Sign-off: retrain on real bookings once there are users, and record the evaluation figures for the report.
 

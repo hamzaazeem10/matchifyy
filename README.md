@@ -31,3 +31,5 @@ By default the web app runs on built-in demo data. To use the real backend and d
 switched on in `matchify-backend/.env` with `GOOGLE_CLIENT_ID`. Payments are manual: players pay the venue owner by bank
 transfer or QR and the owner verifies it in Matchify (no card payments). See `docs/STATUS_2026-12-12.md` for
 what changed, the keys you need and the work left per module.
+
+**New here? Start with `docs/TEAM_GUIDE.md`:** how to run everything, the progress of each module, and what is next.

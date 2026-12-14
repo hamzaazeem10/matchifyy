@@ -5,6 +5,7 @@ import { messageOf } from '@/api/http';
 import { useBooking, useCancelBooking, useCancellationPreview, useConfirmBooking, useMarkAttendance, useMarkPaid } from '@/api/queries';
 import type { Booking, PaymentStatus } from '@/api/types';
 import { useUser } from '@/auth/session';
+import { BookingTracker, CheckInCode, CheckInForm } from '@/components/bookings/CheckIn';
 import { TransferSection } from '@/components/bookings/TransferSection';
 import { BookingBadge } from '@/components/cards/cards';
 import { Button } from '@/components/ui/Button';
@@ -33,7 +34,8 @@ function PlayerActions({ booking: b }: { booking: Booking }) {
   const toast = useToast();
   const preview = useCancellationPreview(b.id, open(b));
   const cancel = useCancelBooking();
-  if (!open(b)) return null;
+  // Once checked in, the game is on: the API refuses a cancellation.
+  if (!open(b) || b.checkIn?.state === 'verified') return null;
   const p = preview.data;
   if (!p) return preview.error ? <ErrorState error={preview.error} onRetry={() => void preview.refetch()} /> : null;
   if (!p.allowed) {
@@ -73,7 +75,8 @@ function VenueActions({ booking: b }: { booking: Booking }) {
   const canCollect = open(b) && b.payment.status === 'pending' && b.payment.method === 'cash';
   const unpaidTransfer = b.payment.method === 'bank_transfer' && b.payment.status !== 'paid';
   const started = b.attendance === 'not_marked' || b.attendance === 'present' || b.attendance === 'absent';
-  const canMark = (b.status === 'confirmed' || b.status === 'completed') && started;
+  // A verified code already says they turned up; only an admin can change that.
+  const canMark = (b.status === 'confirmed' || b.status === 'completed') && started && b.checkIn?.state !== 'verified';
   return (
     <View style={{ gap: 10 }}>
       {b.status === 'pending' && !unpaidTransfer && (
@@ -178,6 +181,9 @@ export default function BookingScreen() {
         <BookingBadge status={b.status} />
       </View>
       {b.cancellationReason && <Notice tone="warning">{b.cancellationReason}</Notice>}
+      {isPlayer(role) && b.checkIn && <CheckInCode checkIn={b.checkIn} />}
+      {worksFacility(role) && b.checkIn && <CheckInForm booking={b} checkIn={b.checkIn} />}
+      {b.lifecycle && <BookingTracker lifecycle={b.lifecycle} />}
       <Group title="Session">
         <Row label={formatDay(b.booking_date)} detail={formatTimeRange(b.start_time, b.end_time)} />
         <Row label={b.courtName} detail={b.sportName} last />

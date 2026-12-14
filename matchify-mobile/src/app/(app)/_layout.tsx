@@ -39,6 +39,7 @@ export default function AppLayout() {
         <Stack.Screen name="assistant" options={{ title: 'Ask Matchify' }} />
         <Stack.Screen name="wallet" options={{ title: 'Wallet' }} />
         <Stack.Screen name="facility/[id]" options={{ title: '' }} />
+        <Stack.Screen name="map" options={{ title: 'Map' }} />
         <Stack.Screen name="match/[id]" options={{ title: 'Match' }} />
         <Stack.Screen name="booking/[id]" options={{ title: 'Booking' }} />
         <Stack.Screen name="book" options={{ title: 'Book a court' }} />

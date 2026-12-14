@@ -115,12 +115,12 @@ Booking request declined, Booking cancelled, Booking request expired, Booking ho
 completed, Payment received, Payment refunded. A client showing a booking should reload it when one of these arrives. Codes are never
 sent in notifications or email: the player's "Booking confirmed" (and "Payment approved") notices end with check-in
 instructions ("show the check-in code from this booking in Matchify; check-in opens 60 minutes before the start").
-A notification email that fails to send is tried again on the next sweeps, up to 3 tries (migration 022).
+A notification email that fails to send is tried again on the next sweeps, up to 3 tries (migration 023).
 
 ## Payment history (`payment_events`)
 
 Every change of a manual payment is recorded with who (`actor_id`, `actor_role`), when and how much: `created`,
-`submitted`, `approved`, `rejected`, `expired`, `closed`, `cancelled`, `balance_received`, and since migration 022
+`submitted`, `approved`, `rejected`, `expired`, `closed`, `cancelled`, `balance_received`, and since migration 023
 `received` (cash marked received by the venue) and `refunded` (a refund recorded by the venue, or on cancelling a paid
 cash or wallet booking). Booking status and payment status stay separate: recording a payment never changes `status`
 or `lifecycle`.
