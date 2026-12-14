@@ -93,7 +93,7 @@ export function CourtCard({
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <CourtStatusBadge status={court.status} />
-          <Dropdown items={menuItems} />
+          <Dropdown items={menuItems} label={`Actions for ${court.name}`} />
         </div>
       </div>
 

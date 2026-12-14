@@ -304,6 +304,11 @@ input::-webkit-calendar-picker-indicator:focus {
   to { transform: translateX(320%) skewX(-18deg); }
 }
 .animate-fade-in { animation: fade-in 0.2s ease-out both; }
+@keyframes menu-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+.animate-menu-in { animation: menu-in 0.16s ease-out both; }
 .animate-scale-in { animation: scale-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
 .animate-drawer-in { animation: drawer-in 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .animate-slide-in { animation: slide-in 0.35s ease-out both; }
@@ -384,3 +389,10 @@ html { scroll-behavior: smooth; }
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--color-brand) 15%, transparent);
   }
 }
+
+/* Sideways-scrolling rows (tabs, chips): hide the scrollbar and fade the edge that has more behind it. */
+.scrollbar-none { scrollbar-width: none; }
+.scrollbar-none::-webkit-scrollbar { display: none; }
+.fade-x-right { mask-image: linear-gradient(to right, #000 calc(100% - 2.5rem), transparent); }
+.fade-x-left { mask-image: linear-gradient(to left, #000 calc(100% - 2.5rem), transparent); }
+.fade-x-both { mask-image: linear-gradient(to right, transparent, #000 2.5rem, #000 calc(100% - 2.5rem), transparent); }

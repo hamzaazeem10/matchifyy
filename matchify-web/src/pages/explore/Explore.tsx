@@ -169,7 +169,7 @@ export function Explore() {
       ) : current?.error ? (
         <ErrorState title="We couldn't load these places" description="The facility list comes from the Matchify server. Check your connection and try again." onRetry={() => setAttempt((a) => a + 1)} />
       ) : !result ? (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading places">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" role="group" aria-busy="true" aria-label="Loading places">
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <Skeleton key={i} className="h-56" />
           ))}

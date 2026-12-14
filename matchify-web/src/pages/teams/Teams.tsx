@@ -98,7 +98,7 @@ export function Teams() {
   }
 
   const skeleton = (
-    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading teams">
+    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" role="group" aria-busy="true" aria-label="Loading teams">
       {[0, 1, 2].map((i) => (
         <Skeleton key={i} className="h-40" />
       ))}

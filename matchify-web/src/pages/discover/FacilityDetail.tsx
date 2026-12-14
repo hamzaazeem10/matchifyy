@@ -59,7 +59,7 @@ export function FacilityDetail() {
 
   if (!current) {
     return (
-      <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading facility">
+      <div className="flex flex-col gap-6" role="group" aria-busy="true" aria-label="Loading facility">
         {backLink}
         <Skeleton className="h-44" />
         <Skeleton className="h-64" />

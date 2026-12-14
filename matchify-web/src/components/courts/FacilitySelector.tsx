@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+import { useScrollFade } from '@/hooks/useScrollFade';
 import type { FacilityWithDetails } from '@/types';
 
 interface FacilitySelectorProps {
@@ -15,9 +17,13 @@ export function FacilitySelector({
   courtCountByFacility,
   totalCourtCount,
 }: FacilitySelectorProps) {
+  const rowRef = useRef<HTMLDivElement>(null);
+  const fade = useScrollFade(rowRef);
   return (
-    <div className="flex gap-2 overflow-x-auto pb-1">
+    <div ref={rowRef} role="group" aria-label="Filter by facility" className={['scrollbar-none flex gap-2 relative overflow-x-auto pb-1', fade].join(' ')}>
       <button
+        type="button"
+        aria-pressed={selectedId === 'all'}
         onClick={() => onSelect('all')}
         className={[
           'flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm transition-colors',
@@ -33,6 +39,8 @@ export function FacilitySelector({
       {facilities.map((facility) => (
         <button
           key={facility.id}
+          type="button"
+          aria-pressed={selectedId === facility.id}
           onClick={() => onSelect(facility.id)}
           className={[
             'flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm transition-colors',

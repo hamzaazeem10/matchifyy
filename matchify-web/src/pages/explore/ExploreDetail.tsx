@@ -50,7 +50,7 @@ export function ExploreDetail() {
   const current = state?.id === id ? state : null;
   if (!current) {
     return (
-      <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading place">
+      <div className="flex flex-col gap-6" role="group" aria-busy="true" aria-label="Loading place">
         {backLink}
         <Skeleton className="h-40" />
         <Skeleton className="h-64" />

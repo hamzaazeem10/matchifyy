@@ -27,7 +27,7 @@ export function Header({ onMenuClick }: HeaderProps) {
   }, []);
 
   return (
-    <header className="flex h-16 shrink-0 items-center gap-3 border-b border-border/70 header-skin px-4 lg:px-6">
+    <header className="relative z-40 flex h-16 shrink-0 items-center gap-3 border-b border-border/70 header-skin px-4 lg:px-6">
       <button
         onClick={onMenuClick}
         className="flex h-9 w-9 items-center justify-center rounded-lg text-text-muted hover:bg-surface-raised hover:text-text lg:hidden"
