@@ -5,6 +5,7 @@ import { ArrowDownLeft, ArrowUpRight, Loader2, PiggyBank } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
 import { Card, CardHeader } from '@/components/ui/Card';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
@@ -53,14 +54,22 @@ function MoneyForm({ kind, balance, onDone }: { kind: 'topup' | 'withdraw'; bala
   const [busy, setBusy] = useState(false);
   const toast = useToast();
   const [key, setKey] = useState(newKey);
+  // Money leaving the wallet is checked once more before it goes.
+  const [confirming, setConfirming] = useState(false);
   const max = kind === 'withdraw' ? Math.min(WALLET_MAX_AMOUNT, Math.floor(balance)) : WALLET_MAX_AMOUNT;
 
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault();
-    if (!user || busy) return;
+    if (busy) return;
     const problem = validate(amount, max);
     setError(problem);
     if (problem) return;
+    if (kind === 'withdraw') setConfirming(true);
+    else void send();
+  }
+
+  async function send() {
+    if (!user || busy) return;
     setBusy(true);
     try {
       const result =
@@ -117,6 +126,16 @@ function MoneyForm({ kind, balance, onDone }: { kind: 'topup' | 'withdraw'; bala
       <p className="text-xs text-text-faint">
         {kind === 'topup' ? 'Simulated payment (demo top-up): no real money is charged and no card details are asked for.' : 'Simulated payout (demo): no real money is sent.'}
       </p>
+      <ConfirmDialog
+        open={confirming}
+        title={`Withdraw ${formatPKR(Number(amount) || 0)}?`}
+        description={`It goes to your bank account and can’t be stopped once sent. Your wallet will have ${formatPKR(balance - (Number(amount) || 0))} left.`}
+        confirmLabel="Withdraw money"
+        busyLabel="Sending…"
+        cancelLabel="Not now"
+        onClose={() => setConfirming(false)}
+        onConfirm={send}
+      />
     </form>
   );
 }

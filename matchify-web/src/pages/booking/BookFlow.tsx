@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AskAssistant } from '@/components/ai/AskAssistant';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, CircleAlert } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Skeleton } from '@/components/ui/Skeleton';
@@ -15,13 +15,21 @@ import { ReviewStep } from '@/components/booking/ReviewStep';
 import { SelectStep } from '@/components/booking/SelectStep';
 import { SlotAlternatives } from '@/components/ai/SlotAlternatives';
 import { ApiRequestError } from '@/services/api';
+import { bookingService } from '@/services/bookingService';
 import { discoveryService } from '@/services/discoveryService';
-import type { CreateBookingResult, FacilityDetail } from '@/types';
+import { useAuth } from '@/hooks/useAuth';
+import { formatPKR } from '@/utils/formatters';
+import type { BookingCheck, CreateBookingResult, FacilityDetail } from '@/types';
 
 type Load = { id: string; status: 'ready'; facility: FacilityDetail } | { id: string; status: 'notfound' | 'error' };
 
+/** Each venue gets its own booking: moving from one venue's page straight to another's starts again. */
 export function BookFlow() {
   const { id = '' } = useParams();
+  return <Flow key={id} id={id} />;
+}
+
+function Flow({ id }: { id: string }) {
   const [searchParams] = useSearchParams();
   const [load, setLoad] = useState<Load | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -32,6 +40,36 @@ export function BookFlow() {
   const [notice, setNotice] = useState<string | null>(null);
   const [takenSlotId, setTakenSlotId] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+
+  // As soon as a time is picked, ask whether this player can book it (a clashing booking, a pause after no-shows, the
+  // owner's rules), so nobody finds out at the payment step. Booking checks everything again.
+  const { user } = useAuth();
+  const [check, setCheck] = useState<{ slotId: string; result: BookingCheck } | null>(null);
+  const [priceNote, setPriceNote] = useState<{ slotId: string; text: string } | null>(null);
+  const chosenId = chosen?.slot.id;
+  useEffect(() => {
+    if (!user || !chosenId) return;
+    let active = true;
+    bookingService
+      .check(user, chosenId)
+      .then((result) => {
+        if (!active) return;
+        setCheck({ slotId: chosenId, result });
+        const now = result.price;
+        if (now === null) return;
+        // The venue may have changed the price since the list was loaded: show the new one, and say so.
+        setChosen((c) => {
+          if (!c || c.slot.id !== chosenId || c.slot.price === now) return c;
+          setPriceNote({ slotId: chosenId, text: `The price of this time changed from ${formatPKR(c.slot.price)} to ${formatPKR(now)}.` });
+          return { ...c, slot: { ...c.slot, price: now } };
+        });
+      })
+      .catch(() => undefined); // the check is a courtesy; if it can't be made, booking still decides
+    return () => {
+      active = false;
+    };
+  }, [user, chosenId]);
+  const problems = check && check.slotId === chosenId ? check.result.problems : [];
 
   useEffect(() => {
     let active = true;
@@ -155,9 +193,28 @@ export function BookFlow() {
 
           <BookingSummary facility={facility} chosen={chosen}>
             {step === 'select' && (
-              <Button fullWidth disabled={!chosen} onClick={() => setStep('review')}>
-                {chosen ? 'Continue to review' : 'Choose a time to continue'}
-              </Button>
+              <>
+                {problems.length > 0 && (
+                  <div role="alert" className="animate-fade-up rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-3 text-sm text-danger">
+                    <p className="flex items-center gap-2 font-semibold">
+                      <CircleAlert size={16} aria-hidden="true" className="shrink-0" /> You can’t book this time
+                    </p>
+                    <ul className="mt-1.5 flex flex-col gap-1">
+                      {problems.map((p) => (
+                        <li key={p.code}>{p.message}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {priceNote && priceNote.slotId === chosenId && (
+                  <p role="status" className="rounded-xl border border-warning/30 bg-warning-soft px-3.5 py-3 text-sm text-warning">
+                    {priceNote.text}
+                  </p>
+                )}
+                <Button fullWidth disabled={!chosen || problems.length > 0} onClick={() => setStep('review')}>
+                  {!chosen ? 'Choose a time to continue' : problems.length > 0 ? 'Choose another time' : 'Continue to review'}
+                </Button>
+              </>
             )}
           </BookingSummary>
         </div>

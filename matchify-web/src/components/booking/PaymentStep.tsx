@@ -127,6 +127,7 @@ export function PaymentStep({ facility, chosen, onBack, onBooked, onSlotTaken }:
         slotId: chosen.slot.id,
         method: payWith,
         idempotencyKey,
+        expectedAmount: price,
       });
       onBooked(result);
     } catch (err) {

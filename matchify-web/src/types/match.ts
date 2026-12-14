@@ -47,6 +47,7 @@ export interface MatchSummary {
 export interface MatchPlayerView {
   playerId: string;
   name: string;
+  photoUrl?: string;
   isOrganizer: boolean;
   joinedAt: string; // ISO
   /** Only meaningful once the match has been played. */

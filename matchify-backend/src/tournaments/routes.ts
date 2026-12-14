@@ -7,6 +7,8 @@ import { conflict, forbidden, HttpError, notFound } from '../errors.js';
 import { listSports, sportSlug } from '../sports.js';
 import { parseId } from '../venues/access.js';
 import { parseLocation } from '../venues/discovery.js';
+import { onTournamentCreated } from '../events/announce.js';
+import { notifyAll, peopleInTeams } from '../notifications/bulk.js';
 import { FIRST_GAME_HOUR, LAST_GAME_HOUR, placeWinner, planKnockout, planLeague, planSchedule, standings } from './fixtures.js';
 
 /**
@@ -27,8 +29,16 @@ const formatOf = (db: string): Format => (db === 'RoundRobin' ? 'league' : 'knoc
 
 const viewer = (req: Request) => authOf(req).userId;
 
-async function notifyUser(db: Queryable, userId: string, title: string, message: string) {
-  await db.query(`SELECT 1 FROM create_notification($1, 'tournament', $2, $3)`, [userId, title, message]);
+const about = (tournamentId: string, title: string, message: string) => ({ type: 'tournament' as const, title, message, link: `/tournaments/${tournamentId}`, tournamentId });
+
+/** Tells one person (the organizer). */
+async function notifyUser(db: Queryable, userId: string, tournamentId: string, title: string, message: string) {
+  await notifyAll([userId], about(tournamentId, title, message), db);
+}
+
+/** Tells everyone in these teams, not only the captains. `except` is whoever did it and doesn't need telling. */
+async function notifyTeams(db: Queryable, teamIds: string[], tournamentId: string, title: string, message: string, except?: string) {
+  await notifyAll((await peopleInTeams(teamIds, db)).filter((id) => id !== except), about(tournamentId, title, message), db);
 }
 
 const TOURNAMENT_SELECT = `
@@ -386,6 +396,7 @@ tournamentsRouter.get('/:id', async (req, res) => {
 
 // ------------------------------------------------------------------ create and cancel (facility owner)
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a start and end date.');
+const longDay = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const createBody = z.object({
   facilityId: z.union([z.string(), z.number()]).transform(String),
   sportId: z.string().min(1, 'Choose a sport.'),
@@ -432,6 +443,8 @@ tournamentsRouter.post('/', requireRole('ground_owner'), async (req, res) => {
     return created[0]!.tournament_id;
   });
   res.status(201).json(await tournamentDetail(id, me));
+  // Players of this sport hear about it after the response, so a long list never slows the organizer down.
+  void onTournamentCreated(id);
 });
 
 tournamentsRouter.patch('/:id/cancel', async (req, res) => {
@@ -444,7 +457,7 @@ tournamentsRouter.patch('/:id/cancel', async (req, res) => {
     if (status === 'completed' || status === 'cancelled') throw conflict(`This tournament is already ${status}.`);
     await db.query(`UPDATE tournaments SET tournament_status = 'Cancelled', updated_at = CURRENT_TIMESTAMP WHERE tournament_id = $1`, [id]);
     await db.query(`UPDATE tournament_matches SET match_status = 'Cancelled' WHERE tournament_id = $1 AND match_status IN ('Scheduled', 'Ongoing')`, [id]);
-    for (const e of await entriesOf(id, db)) await notifyUser(db, e.captain_id, 'Tournament cancelled', `${t.ground_name} cancelled ${t.tournament_name}.`);
+    await notifyTeams(db, (await entriesOf(id, db)).map((e) => e.team_id), id, 'Tournament cancelled', `${t.ground_name} cancelled ${t.tournament_name}.`);
   });
   res.json(await tournamentDetail(id, me));
 });
@@ -487,7 +500,8 @@ tournamentsRouter.post('/:id/teams', requireRole('team_captain'), async (req, re
        ON CONFLICT (tournament_id, team_id) DO UPDATE SET registration_status = 'Approved', registered_at = CURRENT_TIMESTAMP, seed_number = NULL`,
       [id, teamId],
     );
-    await notifyUser(db, t.organizer_id, 'Team registered', `${team.team_name} registered for ${t.tournament_name}.`);
+    await notifyUser(db, t.organizer_id, id, 'Team registered', `${team.team_name} registered for ${t.tournament_name}.`);
+    await notifyTeams(db, [teamId], id, 'You’re in a tournament', `Your captain entered ${team.team_name} in ${t.tournament_name} at ${t.ground_name}, starting ${longDay(t.start_date)}.`, me);
   });
   res.status(201).json(await tournamentDetail(id, me));
 });
@@ -506,7 +520,8 @@ tournamentsRouter.delete('/:id/teams/:teamId', async (req, res) => {
       [id, teamId],
     );
     if (!rowCount) throw notFound('This team isn’t registered.');
-    await notifyUser(db, t.organizer_id, 'Team withdrew', `${rows[0].team_name} withdrew from ${t.tournament_name}.`);
+    await notifyUser(db, t.organizer_id, id, 'Team withdrew', `${rows[0].team_name} withdrew from ${t.tournament_name}.`);
+    await notifyTeams(db, [teamId], id, 'Team withdrew', `Your captain withdrew ${rows[0].team_name} from ${t.tournament_name}.`, me);
   });
   res.json(await tournamentDetail(id, me));
 });
@@ -543,9 +558,7 @@ tournamentsRouter.post('/:id/bracket', async (req, res) => {
       );
     }
     await db.query(`UPDATE tournaments SET tournament_status = 'Ongoing', updated_at = CURRENT_TIMESTAMP WHERE tournament_id = $1`, [id]);
-    for (const e of entries) {
-      await notifyUser(db, e.captain_id, format === 'league' ? 'Fixtures published' : 'Bracket published', `The ${t.tournament_name} ${format === 'league' ? 'fixtures are' : 'bracket is'} ready. Check your first game.`);
-    }
+    await notifyTeams(db, entries.map((e) => e.team_id), id, format === 'league' ? 'Fixtures published' : 'Bracket published', `The ${t.tournament_name} ${format === 'league' ? 'fixtures are' : 'bracket is'} ready. Check your first game.`);
   });
   res.status(201).json(await tournamentDetail(id, me));
 });
@@ -590,10 +603,7 @@ tournamentsRouter.put('/:id/fixtures/:fixtureId/schedule', async (req, res) => {
       const entries = await entriesOf(id, db);
       const name = (teamId: string) => entries.find((e) => e.team_id === teamId)?.team_name ?? 'Team';
       const when = new Date(`${body.date}T${body.time}:00Z`).toLocaleString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'UTC' });
-      for (const teamId of [g.team1_id, g.team2_id]) {
-        const captain = entries.find((e) => e.team_id === teamId)?.captain_id;
-        if (captain) await notifyUser(db, captain, 'Game time set', `${t.tournament_name}: ${name(g.team1_id)} vs ${name(g.team2_id)} is on ${when}.`);
-      }
+      await notifyTeams(db, [g.team1_id, g.team2_id], id, 'Game time set', `${t.tournament_name}: ${name(g.team1_id)} vs ${name(g.team2_id)} is on ${when}.`);
     }
   });
   res.json(await tournamentDetail(id, me));
@@ -604,7 +614,7 @@ const scoreBody = z.object({
   score_b: z.number({ error: 'Scores must be whole numbers from 0 to 99.' }).int('Scores must be whole numbers from 0 to 99.').min(0, 'Scores must be whole numbers from 0 to 99.').max(99, 'Scores must be whole numbers from 0 to 99.'),
 });
 
-/** The organizer enters a final score. Knockout games need a winner; results can't be changed; both captains are told. */
+/** The organizer enters a final score. Knockout games need a winner; results can't be changed; both teams are told. */
 tournamentsRouter.put('/:id/fixtures/:fixtureId', async (req, res) => {
   const me = viewer(req);
   const id = parseId(req.params.id, 'Tournament');
@@ -636,10 +646,7 @@ tournamentsRouter.put('/:id/fixtures/:fixtureId', async (req, res) => {
     const entries = await entriesOf(id, db);
     const nameOf = (teamId: string) => entries.find((e) => e.team_id === teamId)?.team_name ?? 'Team';
     const line = `${nameOf(g.team1_id)} ${a}–${b} ${nameOf(g.team2_id)}`;
-    for (const teamId of [g.team1_id, g.team2_id]) {
-      const captain = entries.find((e) => e.team_id === teamId)?.captain_id;
-      if (captain) await notifyUser(db, captain, 'Match result', `${t.tournament_name}: ${line}.`);
-    }
+    await notifyTeams(db, [g.team1_id, g.team2_id], id, 'Match result', `${t.tournament_name}: ${line}.`);
 
     let champion: string | null = null;
     if (format === 'knockout') {
@@ -659,14 +666,8 @@ tournamentsRouter.put('/:id/fixtures/:fixtureId', async (req, res) => {
     }
     if (champion) {
       await db.query(`UPDATE tournaments SET tournament_status = 'Completed', champion_team_id = $2, updated_at = CURRENT_TIMESTAMP WHERE tournament_id = $1`, [id, champion]);
-      for (const e of entries) {
-        await notifyUser(
-          db,
-          e.captain_id,
-          e.team_id === champion ? 'You won the tournament!' : 'Tournament finished',
-          e.team_id === champion ? `${nameOf(champion)} are the ${t.tournament_name} champions!` : `${nameOf(champion)} won ${t.tournament_name}.`,
-        );
-      }
+      await notifyTeams(db, [champion], id, 'You won the tournament!', `${nameOf(champion)} are the ${t.tournament_name} champions!`);
+      await notifyTeams(db, entries.map((e) => e.team_id).filter((teamId) => teamId !== champion), id, 'Tournament finished', `${nameOf(champion)} won ${t.tournament_name}.`);
     }
   });
   res.json(await tournamentDetail(id, me));

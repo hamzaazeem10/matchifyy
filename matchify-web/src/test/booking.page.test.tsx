@@ -3,14 +3,13 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { UserEvent } from '@testing-library/user-event';
 import { renderApp, signInAs } from '@/test/renderApp';
+import { findOpenSlot } from '@/test/openSlot';
 import { bookingService } from '@/services/bookingService';
 import { postMockWallet } from '@/services/walletService';
-import { discoveryService } from '@/services/discoveryService';
 import { notificationService } from '@/services/notificationService';
 import { settingsService } from '@/services/settingsService';
 import { slotService } from '@/services/slotService';
 import { DEMO_ACCOUNTS } from '@/data/demoAccounts';
-import { addDaysISO, todayISO } from '@/utils/slotTime';
 import type { BookingSettings } from '@/types';
 
 const WAIT = { timeout: 8000 };
@@ -19,11 +18,8 @@ const captain = DEMO_ACCOUNTS.team_captain;
 
 /** An open slot at Green Valley Arena and the URL that opens the flow on it. */
 async function openSlot(daysAhead = 2) {
-  const date = addDaysISO(todayISO(), daysAhead);
-  const group = (await discoveryService.getAvailability('grd_001', date)).find((c) => c.slots.length > 0);
-  const slot = group?.slots[0];
-  expect(slot, 'expected an open slot').toBeTruthy();
-  return { slotId: (slot as { id: string }).id, courtId: (group as { courtId: string }).courtId, date, url: `/book/grd_001?court=${group?.courtId}&date=${date}&slot=${slot?.id}` };
+  const { slot, courtId, date } = await findOpenSlot(DEMO_ACCOUNTS.player, daysAhead);
+  return { slotId: slot.id, courtId, date, url: `/book/grd_001?court=${courtId}&date=${date}&slot=${slot.id}` };
 }
 
 async function openFlow(url: string) {

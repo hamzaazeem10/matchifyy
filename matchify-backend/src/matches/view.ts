@@ -4,6 +4,7 @@ import { sportSlug } from '../sports.js';
 import { hhmm } from '../venues/access.js';
 import { parseLocation } from '../venues/discovery.js';
 import { reference } from '../bookings/view.js';
+import { photoUrl } from '../media/images.js';
 
 export type SkillLevel = 'Beginner' | 'Intermediate' | 'Advanced';
 export const SKILL_LEVELS: SkillLevel[] = ['Beginner', 'Intermediate', 'Advanced'];
@@ -114,8 +115,8 @@ export async function loadMatchRow(matchId: string, viewerId: string, db: Querya
 export async function matchDetail(matchId: string, viewerId: string, db: Queryable = pool) {
   const r = await loadMatchRow(matchId, viewerId, db);
   const summary = toSummary(r);
-  const { rows: players } = await db.query<{ user_id: string; name: string; joined_at: Date; attendance_status: string | null }>(
-    `SELECT mp.user_id, concat_ws(' ', u.first_name, u.last_name) AS name, mp.joined_at, a.attendance_status
+  const { rows: players } = await db.query<{ user_id: string; name: string; joined_at: Date; attendance_status: string | null; profile_picture: string | null }>(
+    `SELECT mp.user_id, concat_ws(' ', u.first_name, u.last_name) AS name, u.profile_picture, mp.joined_at, a.attendance_status
        FROM match_players mp JOIN users u ON u.user_id = mp.user_id
        LEFT JOIN attendance a ON a.match_player_id = mp.match_player_id
       WHERE mp.match_id = $1 AND mp.player_status = 'Active'
@@ -148,6 +149,7 @@ export async function matchDetail(matchId: string, viewerId: string, db: Queryab
     players: players.map((p) => ({
       playerId: p.user_id,
       name: p.name,
+      ...(photoUrl(p.profile_picture) ? { photoUrl: photoUrl(p.profile_picture) } : {}),
       isOrganizer: p.user_id === r.creator_id,
       joinedAt: p.joined_at.toISOString(),
       attendance: p.attendance_status === 'Present' || p.attendance_status === 'Late' ? 'present' : p.attendance_status === 'Absent' ? 'absent' : 'not_marked',

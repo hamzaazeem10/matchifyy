@@ -4,12 +4,12 @@ import { renderApp, signInAs } from '@/test/renderApp';
 import { authService } from '@/services/authService';
 import { postMockWallet } from '@/services/walletService';
 import { bookingService } from '@/services/bookingService';
-import { discoveryService } from '@/services/discoveryService';
 import { matchService } from '@/services/matchService';
 import { playerService } from '@/services/playerService';
 import { teamService } from '@/services/teamService';
 import { DEMO_ACCOUNTS } from '@/data/demoAccounts';
-import { addDaysISO, hasTimePassed, todayISO } from '@/utils/slotTime';
+import { hasTimePassed } from '@/utils/slotTime';
+import { findOpenSlot } from '@/test/openSlot';
 import type { AuthUser } from '@/types';
 
 const WAIT = { timeout: 8000 };
@@ -70,8 +70,7 @@ describe('player dashboard data — recomputed from the raw records', () => {
 
   it('reacts when the player books and when they cancel, refund included', async () => {
     const before = await playerService.getDashboard(player);
-    const date = addDaysISO(todayISO(), 4);
-    const slot = (await discoveryService.getAvailability('grd_001', date)).flatMap((c) => c.slots)[0];
+    const { slot } = await findOpenSlot(player, 4);
     postMockWallet(player.id, slot.price, 'topup', 'dash-live-fund', 'Test top-up'); // demo bookings are paid from the wallet
     const { booking } = await bookingService.createBooking(player, { slotId: slot.id, method: 'wallet', idempotencyKey: 'dash-live-1' });
 

@@ -6,6 +6,7 @@ import { pool, withTransaction, type Queryable } from '../db.js';
 import { conflict, forbidden, HttpError, notFound } from '../errors.js';
 import { listSports, sportSlug } from '../sports.js';
 import { parseId } from '../venues/access.js';
+import { photoUrl } from '../media/images.js';
 
 /**
  * Teams. Rules: only team captains create teams; names are unique; a team never has more than MAX_MEMBERS;
@@ -93,8 +94,8 @@ function requireCaptain(t: TeamRow) {
 export async function teamDetail(teamId: string, viewerId: string, db: Queryable = pool) {
   const t = await loadTeam(teamId, viewerId, db);
   const isCaptain = t.relation === 'captain';
-  const { rows: members } = await db.query<{ user_id: string; name: string }>(
-    `SELECT tm.user_id, concat_ws(' ', u.first_name, u.last_name) AS name FROM team_members tm JOIN users u ON u.user_id = tm.user_id
+  const { rows: members } = await db.query<{ user_id: string; name: string; profile_picture: string | null }>(
+    `SELECT tm.user_id, concat_ws(' ', u.first_name, u.last_name) AS name, u.profile_picture FROM team_members tm JOIN users u ON u.user_id = tm.user_id
       WHERE tm.team_id = $1 AND tm.is_active`,
     [teamId],
   );
@@ -114,7 +115,7 @@ export async function teamDetail(teamId: string, viewerId: string, db: Queryable
     ...toTeamSummary(t),
     createdAt: t.created_at.toISOString(),
     members: members
-      .map((m) => ({ playerId: m.user_id, name: m.name, isCaptain: m.user_id === t.captain_id }))
+      .map((m) => ({ playerId: m.user_id, name: m.name, ...(photoUrl(m.profile_picture) ? { photoUrl: photoUrl(m.profile_picture) } : {}), isCaptain: m.user_id === t.captain_id }))
       .sort((a, b) => Number(b.isCaptain) - Number(a.isCaptain) || a.name.localeCompare(b.name)),
     requests: isCaptain ? requests.map((r) => ({ id: r.request_id, playerId: r.user_id, playerName: r.name, createdAt: r.created_at.toISOString() })) : [],
     invitations: isCaptain ? invitations.map((i) => ({ id: i.invitation_id, playerId: i.user_id, playerName: i.name, createdAt: i.created_at.toISOString() })) : [],

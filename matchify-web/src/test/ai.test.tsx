@@ -47,15 +47,12 @@ describe('booking with a heavy week', () => {
     vi.spyOn(aiService, 'injuryRisk').mockResolvedValue(critical);
     const user = userEvent.setup();
     signInAs('player');
-    const { discoveryService } = await import('@/services/discoveryService');
-    const f = (await discoveryService.search({ hasOpenSlots: true, pageSize: 1 })).data[0]!;
-    renderApp(`/book/${f.id}`);
-    // Tomorrow, so the test doesn't depend on the time of day (late at night, today has no slots left).
-    const days = within(await screen.findByRole('group', { name: 'Choose a date' }, WAIT)).getAllByRole('button');
-    await user.click(days[1]!);
-    const slots = await screen.findAllByRole('button', { name: /AM|PM/ }, WAIT);
-    await user.click(slots.find((b) => !(b as HTMLButtonElement).disabled)!);
-    await user.click(screen.getAllByRole('button', { name: 'Continue to review' }).at(-1)!);
+    // A time the player is free, so only the rest advice stands between them and payment.
+    const { findOpenSlot } = await import('@/test/openSlot');
+    const { DEMO_ACCOUNTS } = await import('@/data/demoAccounts');
+    const { slot, courtId, date } = await findOpenSlot(DEMO_ACCOUNTS.player, 1);
+    renderApp(`/book/grd_001?court=${courtId}&date=${date}&slot=${slot.id}`);
+    await user.click(await screen.findByRole('button', { name: 'Continue to review' }, WAIT));
     const note = await screen.findByRole('note', { name: 'Rest advice' }, WAIT);
     expect(within(note).getByText(/Critical training load/)).toBeTruthy();
     await user.click(screen.getByRole('checkbox', { name: /cancellation policy/ }));

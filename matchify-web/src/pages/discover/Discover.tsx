@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Pagination } from '@/components/ui/Pagination';
 import { Skeleton } from '@/components/ui/Skeleton';
+import { AdvertStrip } from '@/components/adverts/AdvertStrip';
 import { DiscoverFilters } from '@/components/discover/DiscoverFilters';
 import { DiscoverMapView } from '@/components/discover/DiscoverMapView';
 import { FacilityCard } from '@/components/discover/FacilityCard';
@@ -156,6 +157,8 @@ export function Discover() {
       />
 
       <DiscoverFilters filters={filters} onChange={patchFilters} hasOrigin={!!origin} hasFilters={hasFilters} onClear={clearFilters} />
+
+      {(user?.role === 'player' || user?.role === 'team_captain') && view === 'list' && <AdvertStrip />}
 
       <div className="flex justify-end">
         <div role="group" aria-label="View" className="inline-flex rounded-xl border border-border bg-surface p-1">

@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { matchService } from '@/services/matchService';
 import { bookingService } from '@/services/bookingService';
-import { discoveryService } from '@/services/discoveryService';
 import { notificationService } from '@/services/notificationService';
 import { DEMO_ACCOUNTS } from '@/data/demoAccounts';
-import { addDaysISO, todayISO } from '@/utils/slotTime';
+import { findOpenSlot } from '@/test/openSlot';
 import type { AuthUser, MatchSummary } from '@/types';
 
 const player = DEMO_ACCOUNTS.player;
@@ -17,9 +16,7 @@ const all = async (scope: 'find' | 'mine', viewer: AuthUser = player, query: Par
 let counter = 0;
 /** A fresh booking by `who` at Green Valley Arena, which can host a new match. */
 async function freshBooking(who: AuthUser = player, daysAhead = 3) {
-  const date = addDaysISO(todayISO(), daysAhead);
-  const slot = (await discoveryService.getAvailability('grd_001', date)).flatMap((c) => c.slots)[0];
-  expect(slot, 'expected an open slot').toBeTruthy();
+  const { slot } = await findOpenSlot(who, daysAhead);
   return (await bookingService.createBooking(who, { slotId: slot.id, method: 'cash', idempotencyKey: `match-test-${++counter}` })).booking;
 }
 

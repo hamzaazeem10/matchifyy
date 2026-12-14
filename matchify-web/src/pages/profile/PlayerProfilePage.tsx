@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, IdCard, Pencil } from 'lucide-react';
+import { PlayerCardModal } from '@/components/players/PlayerCardModal';
+import { Avatar } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
+import { sportImage } from '@/utils/sportImages';
 import { AttendanceBadge } from '@/components/bookings/AttendanceBadge';
 import { Badge } from '@/components/ui/Badge';
 import { Card, CardHeader } from '@/components/ui/Card';
@@ -14,7 +18,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { ApiRequestError } from '@/services/api';
 import { profileService } from '@/services/profileService';
-import { formatDateLabel, formatTimeRange, getInitials } from '@/utils/formatters';
+import { formatDateLabel, formatTimeRange } from '@/utils/formatters';
 import { roleLabels } from '@/utils/roles';
 import type { PlayerProfile } from '@/types';
 
@@ -33,6 +37,7 @@ export function PlayerProfilePage() {
   const [state, setState] = useState<State | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [reviewing, setReviewing] = useState(false);
+  const [cardOpen, setCardOpen] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -76,18 +81,44 @@ export function PlayerProfilePage() {
     <div className="flex flex-col gap-6">
       {back}
 
-      <section className="rounded-2xl border border-border bg-surface p-5 sm:p-6">
-        <div className="flex items-start gap-4">
-          <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full border border-border bg-surface-raised font-display text-xl font-bold text-text" aria-hidden="true">
-            {getInitials(p.name)}
-          </span>
-          <div className="min-w-0">
+      <section className="overflow-hidden rounded-3xl border border-border bg-surface shadow-[var(--card-shadow)]">
+        <div className="relative h-28 overflow-hidden bg-pitch-deep sm:h-36" aria-hidden="true">
+          <img src={sportImage(p.skills[0]?.sportId)} alt="" className="h-full w-full object-cover opacity-70" />
+          <div className="absolute inset-0 bg-gradient-to-t from-black/50 to-transparent" />
+        </div>
+        <div className="p-5 pt-0 sm:p-6 sm:pt-0">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+          <Avatar name={p.name} src={p.photoUrl} size="xl" className="relative -mt-12 border-4 border-surface bg-surface-raised sm:-mt-14" />
+          <div className="min-w-0 flex-1 sm:pt-4">
             <h1 className="page-title">{p.name}</h1>
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <Badge tone="brand">{p.role ? roleLabels[p.role] : 'Player'}</Badge>
               {p.isSelf && <Badge>This is you</Badge>}
             </div>
             <p className="mt-2 text-xs text-text-muted">Member since {new Date(p.memberSince).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}</p>
+            {p.bio ? (
+              <p className="mt-3 max-w-2xl whitespace-pre-line text-sm leading-relaxed text-text">{p.bio}</p>
+            ) : (
+              p.isSelf && (
+                <p className="mt-3 text-sm text-text-muted">
+                  Add a photo and a few words about yourself in{' '}
+                  <Link to="/settings/profile" className="font-medium text-brand hover:underline">
+                    Settings
+                  </Link>
+                  , so people know who they’re playing with.
+                </p>
+              )
+            )}
+          </div>
+          <div className="flex flex-wrap gap-2 sm:pt-4">
+            <Button size="sm" variant="secondary" icon={<IdCard size={15} aria-hidden="true" />} onClick={() => setCardOpen(true)}>
+              Player card
+            </Button>
+            {p.isSelf && (
+              <Link to="/settings/profile" className="inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium text-text-muted hover:bg-surface-hover hover:text-brand">
+                <Pencil size={14} aria-hidden="true" /> Edit
+              </Link>
+            )}
           </div>
         </div>
 
@@ -116,6 +147,7 @@ export function PlayerProfilePage() {
             </div>
           ))}
         </dl>
+        </div>
       </section>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
@@ -162,6 +194,7 @@ export function PlayerProfilePage() {
         </aside>
       </div>
 
+      {cardOpen && <PlayerCardModal profile={p} onClose={() => setCardOpen(false)} />}
       {reviewing && (
         <ReviewModal
           playerName={p.name}

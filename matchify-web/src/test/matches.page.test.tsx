@@ -3,11 +3,10 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderApp, signInAs } from '@/test/renderApp';
 import { bookingService } from '@/services/bookingService';
-import { discoveryService } from '@/services/discoveryService';
 import { authService } from '@/services/authService';
 import { matchService } from '@/services/matchService';
 import { DEMO_ACCOUNTS } from '@/data/demoAccounts';
-import { addDaysISO, todayISO } from '@/utils/slotTime';
+import { findOpenSlot } from '@/test/openSlot';
 import type { AuthUser } from '@/types';
 
 const WAIT = { timeout: 8000 };
@@ -16,9 +15,7 @@ const captain = DEMO_ACCOUNTS.team_captain;
 
 let counter = 0;
 async function freshBooking(who: AuthUser = player, daysAhead = 3) {
-  const date = addDaysISO(todayISO(), daysAhead);
-  const slot = (await discoveryService.getAvailability('grd_001', date)).flatMap((c) => c.slots)[0];
-  expect(slot).toBeTruthy();
+  const { slot } = await findOpenSlot(who, daysAhead);
   return (await bookingService.createBooking(who, { slotId: slot.id, method: 'cash', idempotencyKey: `match-page-${++counter}` })).booking;
 }
 async function newMatch(maxPlayers = 4, who: AuthUser = player) {

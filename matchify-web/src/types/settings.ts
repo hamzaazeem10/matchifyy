@@ -11,6 +11,9 @@ export interface UserProfile {
   role: RoleName;
   /** YYYY-MM-DD, optional. Only the player sees it; it tunes the injury-risk advice (over 35s need more recovery). */
   dateOfBirth?: string | null;
+  /** A short "about me", shown on the public profile. */
+  bio?: string;
+  photoUrl?: string | null;
 }
 
 export interface ProfileFormValues {
@@ -18,6 +21,8 @@ export interface ProfileFormValues {
   phone: string;
   /** YYYY-MM-DD or '' (not given). Players only. */
   dateOfBirth?: string;
+  /** Players only. */
+  bio?: string;
 }
 
 export interface PasswordFormValues {

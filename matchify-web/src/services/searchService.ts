@@ -36,7 +36,7 @@ function pageResults(viewer: AuthUser, needle: string): SearchResult[] {
   return getNavSections(viewer.role)
     .flatMap((s) => s.items)
     .filter((i) => !needle || i.label.toLowerCase().includes(needle))
-    .slice(0, needle ? PER_GROUP : 14) // every main page of the largest (owner) menu
+    .slice(0, needle ? PER_GROUP : 20) // every main page of the largest menu
     .map((i) => ({ id: `page:${i.path}`, group: 'Pages' as const, title: i.label, subtitle: 'Go to page', path: i.path }));
 }
 

@@ -1,6 +1,7 @@
 import { api, ApiRequestError, isLive, mockDelay } from './api';
 import { nameFor, notifyUser, playerDirectory } from './people';
 import { sportsCatalog } from '@/data/sportsData';
+import { demoProfiles } from '@/data/demoProfiles';
 import { teamRecords } from '@/data/tournamentResults';
 import { createSeedTeams } from '@/data/teamsData';
 import type { SeedTeams, StoredTeam } from '@/data/teamsData';
@@ -79,7 +80,7 @@ function detail(team: StoredTeam, viewerId: string): TeamDetail {
     createdAt: team.created_at,
     members: data()
       .members.filter((m) => m.team_id === team.id)
-      .map((m) => ({ playerId: m.player_id, name: nameFor(m.player_id), isCaptain: m.player_id === team.captain_id }))
+      .map((m) => ({ playerId: m.player_id, name: nameFor(m.player_id), photoUrl: demoProfiles.photo(m.player_id), isCaptain: m.player_id === team.captain_id }))
       .sort((a, b) => Number(b.isCaptain) - Number(a.isCaptain) || a.name.localeCompare(b.name)),
     requests: isCaptain
       ? data()
@@ -136,6 +137,17 @@ export const teamService = {
   /** Mock-only: the ids of teams this person captains. */
   peekCaptainedTeams(playerId: string): string[] {
     return data().teams.filter((t) => t.captain_id === playerId).map((t) => t.id);
+  },
+
+  /** Mock-only: the sports of the teams a player is in. */
+  peekTeamSports(playerId: string): string[] {
+    const ids = new Set(data().members.filter((m) => m.player_id === playerId).map((m) => m.team_id));
+    return data().teams.filter((t) => ids.has(t.id)).map((t) => t.sportId);
+  },
+
+  /** Mock-only: everyone in a team, the captain included. */
+  peekMemberIds(teamId: string): string[] {
+    return data().members.filter((m) => m.team_id === teamId).map((m) => m.player_id);
   },
 
   async list(query: TeamQuery, viewer: AuthUser): Promise<TeamListResult> {

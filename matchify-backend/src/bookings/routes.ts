@@ -6,12 +6,13 @@ import { pool, withTransaction, type Queryable } from '../db.js';
 import { conflict, forbidden, HttpError, notFound } from '../errors.js';
 import { listSports } from '../sports.js';
 import { managesGround, parseId } from '../venues/access.js';
-import { cancelBooking, describe, lockBooking, notify, notifyFacility, pkr, time12 } from './actions.js';
+import { cancelBooking, describe, lockBooking, notify, notifyFacility, pkr } from './actions.js';
 import { WITHIN_WINDOW_SQL } from './eligibility.js';
 import { rateLimit } from 'express-rate-limit';
 import { config } from '../config.js';
 import { limiterStore } from '../rateLimitStore.js';
 import { ownerSettings } from './settings.js';
+import { checkBooking, clashFor, clashMessage } from './precheck.js';
 import { checkInBooking } from './checkIn.js';
 import { openTransfer } from '../payments/manual.js';
 import { applyPenalties, assertCanBook, cancellationFacts, recordLateCancellation, snapshotPolicy } from '../attendance/penalties.js';
@@ -59,6 +60,8 @@ const createBody = z
     slot_id: z.union([z.string(), z.number()]).transform(String),
     payment_method: z.enum(['wallet', 'bank_transfer', 'cash', 'card'], { error: 'Choose how you’d like to pay.' }),
     idempotency_key: z.string().uuid('Please refresh the page and try again.'),
+    /** The price the player was shown. If the venue changed it since, nothing is booked or charged. */
+    expected_amount: z.number().min(0).max(1_000_000).optional(),
   })
   .strict();
 
@@ -84,6 +87,11 @@ const bookingLimiter = rateLimit({
 });
 
 const SLOT_TAKEN = 'Sorry, that slot was just booked by someone else. Please choose another time.';
+
+/** Would this slot book right now, for this player? Asked when they pick a time; see precheck.ts. */
+bookingsRouter.get('/check', requireRole('player', 'team_captain'), async (req, res) => {
+  res.json(await checkBooking(pool, authOf(req).userId, parseId(z.object({ slot_id: z.string() }).parse(req.query).slot_id, 'Slot')));
+});
 
 bookingsRouter.post('/', requireRole('player', 'team_captain'), requireVerifiedEmail, bookingLimiter, async (req, res) => {
   const auth = authOf(req);
@@ -150,17 +158,8 @@ bookingsRouter.post('/', requireRole('player', 'team_captain'), requireVerifiedE
         }
       }
 
-      const { rows: clash } = await db.query<{ start_time: string; end_time: string; ground_name: string }>(
-        `SELECT s.start_time, s.end_time, g.ground_name
-           FROM bookings b JOIN slots s ON s.slot_id = b.slot_id JOIN courts c ON c.court_id = s.court_id JOIN grounds g ON g.ground_id = c.ground_id
-          WHERE b.user_id = $1 AND b.booking_status IN ('Pending', 'Confirmed') AND s.slot_date = $2
-            AND s.start_time < $4::time AND s.end_time > $3::time
-          LIMIT 1`,
-        [auth.userId, slot.slot_date, slot.start_time, slot.end_time],
-      );
-      if (clash[0]) {
-        throw new HttpError(422, `You already have a booking at ${clash[0].ground_name} from ${time12(clash[0].start_time)} to ${time12(clash[0].end_time)} that day.`);
-      }
+      const clash = await clashFor(db, auth.userId, slot);
+      if (clash) throw new HttpError(422, clashMessage(clash));
 
       // The database function locks the slot and re-checks availability, start time and court/ground status.
       const { rows: created } = await db.query<{ booking_id: string }>('SELECT booking_id FROM create_booking($1, $2)', [auth.userId, slotId]);
@@ -168,6 +167,10 @@ bookingsRouter.post('/', requireRole('player', 'team_captain'), requireVerifiedE
       await db.query('UPDATE bookings SET idempotency_key = $2 WHERE booking_id = $1', [bookingId, body.idempotency_key]);
       await db.query(`SELECT c.ground_id FROM slots s JOIN courts c ON c.court_id = s.court_id WHERE s.slot_id = $1`, [slotId]).then((g) => snapshotPolicy(bookingId, g.rows[0]!.ground_id, db));
       const amount = (await loadBooking(bookingId, db)).amount;
+      // Thrown inside the transaction, so the booking just made is undone and the slot stays open.
+      if (body.expected_amount !== undefined && Number(amount) !== body.expected_amount) {
+        throw new HttpError(422, `The price of this slot changed from ${pkr(body.expected_amount)} to ${pkr(Number(amount))}. Please go back, pick the time again and check the new price.`, { reason: 'price_changed' });
+      }
 
       if (body.payment_method === 'wallet') {
         const { rows: tx } = await db.query<{ wallet_tx_id: string }>(

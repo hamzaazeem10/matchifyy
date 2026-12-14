@@ -7,11 +7,15 @@ import { phoneTaken } from '../auth/routes.js';
 import { findUserById, fullName, revokeAllSessions, splitName, type UserRow } from '../auth/store.js';
 import { primaryRole } from '../auth/roles.js';
 import { emailField, fullNameField, pkMobileField } from '../validation.js';
+import { deleteImage, imageUrl, photoUrl, storeImage } from '../media/images.js';
+import { rateLimit } from 'express-rate-limit';
+import { config } from '../config.js';
+import { limiterStore } from '../rateLimitStore.js';
 
 export const usersRouter = Router();
 usersRouter.use(requireAuth);
 
-function toProfile(user: UserRow, dateOfBirth: string | null) {
+function toProfile(user: UserRow, { dateOfBirth, bio }: { dateOfBirth: string | null; bio: string | null }) {
   return {
     id: String(user.user_id),
     fullName: fullName(user),
@@ -20,18 +24,21 @@ function toProfile(user: UserRow, dateOfBirth: string | null) {
     role: primaryRole(user.role_names),
     // Optional; only its owner sees it. Used for the injury-risk advice (higher thresholds after 35, proposal 6.14).
     dateOfBirth,
+    bio: bio ?? '',
+    photoUrl: photoUrl(user.profile_picture) ?? null,
   };
 }
 
-async function dateOfBirthOf(userId: string): Promise<string | null> {
-  const { rows } = await pool.query<{ dob: string | null }>(`SELECT to_char(date_of_birth, 'YYYY-MM-DD') AS dob FROM users WHERE user_id = $1`, [userId]);
-  return rows[0]?.dob ?? null;
+/** The profile fields findUserById doesn't carry (sign-in doesn't need them). */
+async function detailsOf(userId: string): Promise<{ dateOfBirth: string | null; bio: string | null }> {
+  const { rows } = await pool.query<{ dob: string | null; bio: string | null }>(`SELECT to_char(date_of_birth, 'YYYY-MM-DD') AS dob, bio FROM users WHERE user_id = $1`, [userId]);
+  return { dateOfBirth: rows[0]?.dob ?? null, bio: rows[0]?.bio ?? null };
 }
 
 usersRouter.get('/me', async (req, res) => {
   const user = await findUserById(authOf(req).userId);
   if (!user) throw unauthorized(SESSION_ENDED);
-  res.json(toProfile(user, await dateOfBirthOf(user.user_id)));
+  res.json(toProfile(user, await detailsOf(user.user_id)));
 });
 
 /** A real calendar date, at least 10 and at most 100 years before today (Pakistan time). */
@@ -49,8 +56,13 @@ const dateOfBirthField = z
     return years >= 10 && years <= 100;
   }, 'Enter a date of birth between 10 and 100 years ago.');
 
-// date_of_birth is optional: left out, it stays as it is; null clears it.
-const profileBody = z.object({ full_name: fullNameField, phone: pkMobileField, date_of_birth: dateOfBirthField.nullable().optional() });
+// date_of_birth and bio are optional: left out, they stay as they are; null (or an empty bio) clears them.
+const profileBody = z.object({
+  full_name: fullNameField,
+  phone: pkMobileField,
+  date_of_birth: dateOfBirthField.nullable().optional(),
+  bio: z.string().trim().max(300, 'Keep your bio under 300 characters.').nullable().optional(),
+});
 
 usersRouter.patch('/me', async (req, res) => {
   const auth = authOf(req);
@@ -64,7 +76,44 @@ usersRouter.patch('/me', async (req, res) => {
   if (body.date_of_birth !== undefined) {
     await pool.query('UPDATE users SET date_of_birth = $2::date WHERE user_id = $1', [auth.userId, body.date_of_birth]);
   }
-  res.json(toProfile((await findUserById(auth.userId))!, await dateOfBirthOf(auth.userId)));
+  if (body.bio !== undefined) await pool.query('UPDATE users SET bio = $2 WHERE user_id = $1', [auth.userId, body.bio || null]);
+  res.json(toProfile((await findUserById(auth.userId))!, await detailsOf(auth.userId)));
+});
+
+// ------------------------------------------------------------------ profile photo
+/** Photos are up to 512 KB, so changes are limited per person. */
+const photoLimiter = rateLimit({
+  store: limiterStore('photo-writes'),
+  windowMs: 10 * 60 * 1000,
+  limit: 10,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  skip: () => !config.RATE_LIMIT,
+  keyGenerator: (req) => `user:${req.auth?.userId ?? 'anonymous'}`,
+  handler: (_req, res) => {
+    res.status(429).json({ message: 'You’ve changed your photo a lot just now. Please wait a few minutes.' });
+  },
+});
+
+/** Puts `next` in place of the current photo and deletes the old one if it was uploaded here (not a Google address). */
+async function replacePhoto(userId: string, dataUrl: string | null): Promise<string | null> {
+  return withTransaction(async (db) => {
+    const { rows } = await db.query<{ profile_picture: string | null }>('SELECT profile_picture FROM users WHERE user_id = $1 FOR UPDATE', [userId]);
+    const url = dataUrl ? imageUrl(await storeImage(userId, 'avatar', dataUrl, db)) : null;
+    await db.query('UPDATE users SET profile_picture = $2, updated_at = CURRENT_TIMESTAMP WHERE user_id = $1', [userId, url]);
+    const old = /^\/api\/media\/([0-9a-f-]{36})$/i.exec(rows[0]?.profile_picture ?? '')?.[1];
+    if (old) await deleteImage(old, db);
+    return url;
+  });
+}
+
+usersRouter.put('/me/photo', photoLimiter, async (req, res) => {
+  const { image } = z.object({ image: z.string({ error: 'Choose a photo.' }).max(800_000, 'The photo must be at most 512 KB.') }).strict().parse(req.body);
+  res.json({ photoUrl: await replacePhoto(authOf(req).userId, image) });
+});
+
+usersRouter.delete('/me/photo', photoLimiter, async (req, res) => {
+  res.json({ photoUrl: await replacePhoto(authOf(req).userId, null) });
 });
 
 usersRouter.post('/me/deactivate', async (req, res) => {

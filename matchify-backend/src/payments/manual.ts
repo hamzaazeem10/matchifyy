@@ -5,8 +5,9 @@ import { authOf, requireAuth, requireRole } from '../auth/middleware.js';
 import { pool, withTransaction, type Queryable } from '../db.js';
 import { config } from '../config.js';
 import { limiterStore } from '../rateLimitStore.js';
-import { badRequest, conflict, HttpError, notFound } from '../errors.js';
+import { conflict, HttpError, notFound } from '../errors.js';
 import { managesGround, parseId } from '../venues/access.js';
+import { decodeImage } from '../media/decode.js';
 import { describe, lockBooking, notify, notifyFacility, pkr } from '../bookings/actions.js';
 import { loadBooking, reference, toBooking, type BookingRow } from '../bookings/view.js';
 import type { PoolClient } from 'pg';
@@ -30,23 +31,6 @@ const RECEIPT_MAX_BYTES = 1024 * 1024;
 /** JSON bodies that carry an image (base64 is a third larger than the file). Mounted before the global 100 kB parser. */
 export const IMAGE_BODY_LIMIT = '1600kb';
 export const IMAGE_BODY_PATHS = ['/api/owners/me/payment-account', '/api/bookings/:id/payment/submission'];
-
-type Mime = 'image/png' | 'image/jpeg' | 'image/webp';
-
-/** A data URL's image, checked by its first bytes as well as its declared type. */
-export function decodeImage(dataUrl: string, maxBytes: number, what: string): { bytes: Buffer; mime: Mime } {
-  const m = /^data:(image\/(?:png|jpeg|jpg|webp));base64,([A-Za-z0-9+/=\s]+)$/.exec(dataUrl);
-  if (!m) throw badRequest(`${what} must be a PNG, JPEG or WebP image.`);
-  const bytes = Buffer.from(m[2]!.replace(/\s/g, ''), 'base64');
-  if (!bytes.length) throw badRequest(`${what} is empty.`);
-  if (bytes.length > maxBytes) throw badRequest(`${what} must be at most ${Math.round(maxBytes / 1024)} KB.`);
-  const png = bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
-  const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
-  const webp = bytes.subarray(0, 4).toString('latin1') === 'RIFF' && bytes.subarray(8, 12).toString('latin1') === 'WEBP';
-  const mime: Mime | null = png ? 'image/png' : jpeg ? 'image/jpeg' : webp ? 'image/webp' : null;
-  if (!mime) throw badRequest(`${what} isn’t a valid PNG, JPEG or WebP image.`);
-  return { bytes, mime };
-}
 
 function sendImage(res: Response, bytes: Buffer, mime: string) {
   res.setHeader('Content-Type', mime);

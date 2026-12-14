@@ -17,6 +17,7 @@ import { log } from '../logger.js';
 import { liveBooking } from '../bookings/eligibility.js';
 import { detectOpenMatches } from './openMatches.js';
 import { expireJoinRequests } from '../matches/requests.js';
+import { eventReminderSweep } from '../events/announce.js';
 
 /*
  * Smart notifications (proposal 6.14) and scheduled retraining. An event-driven part runs when something happens
@@ -29,6 +30,7 @@ import { expireJoinRequests } from '../matches/requests.js';
  *   - demand surge: at 6 PM, owners whose facility is forecast well above a usual day tomorrow
  *   - injury risk advisory: after a booking that takes a player to High or Critical
  *   - rematch challenges are sent when they happen (rivals.ts)
+ *   - reminders before a tournament game or a match, and new tournaments (events/announce.ts)
  * Each is sent once (ai_notification_log), and the optional ones respect the "Smart suggestions" setting.
  */
 
@@ -281,6 +283,7 @@ async function sweepOnce(): Promise<void> {
   await noShowSweep();
   if (config.NO_SHOW_AUTO_FLAG) await withTransaction((db) => detectNoShows(db));
   await expireChallenges();
+  await eventReminderSweep();
   if (c.minute < 5) {
     // hourly
     await matchFoundSweep();

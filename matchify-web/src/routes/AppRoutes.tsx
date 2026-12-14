@@ -67,6 +67,12 @@ const Rivals = lazy(() => import('@/pages/rivals/Rivals').then((m) => ({ default
 const Support = lazy(() => import('@/pages/support/Support').then((m) => ({ default: m.Support })));
 const AdminAi = lazy(() => import('@/pages/admin/AdminAi').then((m) => ({ default: m.AdminAi })));
 const AdminPolicies = lazy(() => import('@/pages/admin/AdminPolicies').then((m) => ({ default: m.AdminPolicies })));
+const Players = lazy(() => import('@/pages/players/Players').then((m) => ({ default: m.Players })));
+const Events = lazy(() => import('@/pages/events/Events').then((m) => ({ default: m.Events })));
+const History = lazy(() => import('@/pages/history/History').then((m) => ({ default: m.History })));
+const HowAiWorks = lazy(() => import('@/pages/ai/HowAiWorks').then((m) => ({ default: m.HowAiWorks })));
+const Adverts = lazy(() => import('@/pages/adverts/Adverts').then((m) => ({ default: m.Adverts })));
+const AdminAdverts = lazy(() => import('@/pages/admin/AdminAdverts').then((m) => ({ default: m.AdminAdverts })));
 const Settings = lazy(() => import('@/pages/settings/Settings').then((m) => ({ default: m.Settings })));
 
 export function AppRoutes() {
@@ -97,7 +103,9 @@ export function AppRoutes() {
             <Route path="/dashboard" element={<DashboardRouter />} />
             <Route path="/notifications" element={<Notifications />} />
             <Route path="/settings/*" element={<Settings />} />
+            <Route path="/players" element={<Players />} />
             <Route path="/players/:id" element={<PlayerProfilePage />} />
+            <Route path="/how-ai-works" element={<HowAiWorks />} />
             <Route path="/support" element={<Support />} />
 
             <Route element={<RoleRoute allow={['player', 'team_captain', 'ground_owner']} />}>
@@ -114,6 +122,8 @@ export function AppRoutes() {
               <Route path="/teams/:id" element={<TeamDetailPage />} />
               <Route path="/my-bookings" element={<MyBookings />} />
               <Route path="/rivals" element={<Rivals />} />
+              <Route path="/events" element={<Events />} />
+              <Route path="/history" element={<History />} />
               <Route path="/recommendations" element={<Recommendations />} />
             </Route>
 
@@ -122,6 +132,7 @@ export function AppRoutes() {
               <Route path="/admin/facilities" element={<AdminFacilities />} />
               <Route path="/admin/reviews" element={<AdminReviews />} />
               <Route path="/admin/ai" element={<AdminAi />} />
+              <Route path="/admin/adverts" element={<AdminAdverts />} />
               <Route path="/admin/policies" element={<AdminPolicies />} />
             </Route>
 
@@ -132,6 +143,7 @@ export function AppRoutes() {
               <Route path="/payments/*" element={<Payments />} />
               <Route path="/pricing" element={<Pricing />} />
               <Route path="/staff" element={<Staff />} />
+              <Route path="/adverts" element={<Adverts />} />
             </Route>
 
             {/* Owners and their front-desk staff */}

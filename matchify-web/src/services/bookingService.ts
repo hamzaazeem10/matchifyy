@@ -10,10 +10,11 @@ import { postMockWallet } from './walletService';
 import { mockCredentials } from '@/data/mockCredentials';
 import { createSeedBookings } from '@/data/bookingsData';
 import { addDaysISO, hasTimePassed, todayISO } from '@/utils/slotTime';
-import { formatDateLabel, formatTimeRange } from '@/utils/formatters';
+import { formatDateLabel, formatPKR, formatTime12, formatTimeRange } from '@/utils/formatters';
 import { checkInOf, normaliseCheckInCode, pkTime } from '@/utils/bookingLifecycle';
 import type {
   AuthUser,
+  BookingCheck,
   BookingCounts,
   BookingListResult,
   BookingOutcome,
@@ -133,6 +134,12 @@ function sortBookings(list: BookingWithDetails[], sort: BookingQuery['sort']): B
   }
 }
 
+/** Demo: another live booking of this player that overlaps the slot's hours. */
+function clashFor(playerId: string, slot: { date: string; start_time: string; end_time: string }): BookingWithDetails | undefined {
+  return bookings().find((b) => b.player_id === playerId && (b.status === 'pending' || b.status === 'confirmed') && b.booking_date === slot.date && b.start_time < slot.end_time && b.end_time > slot.start_time);
+}
+const clashMessage = (b: BookingWithDetails) => `You already have a booking at ${b.facilityName} from ${formatTime12(b.start_time)} to ${formatTime12(b.end_time)} that day.`;
+
 export const bookingService = {
   /** Mock-only: a copy of every booking, so the payment service can derive payments from the same records. */
   getSnapshot(): BookingWithDetails[] {
@@ -161,6 +168,11 @@ export const bookingService = {
       }
       if (hasTimePassed(slot.date, slot.start_time)) throw new ApiRequestError('That slot has already started. Please choose a later time.', 409);
       if (slot.status !== 'available') throw new ApiRequestError('Sorry, that slot was just booked by someone else. Please choose another time.', 409);
+      const clash = clashFor(player.id, slot);
+      if (clash) throw new ApiRequestError(clashMessage(clash), 422);
+      if (req.expectedAmount !== undefined && req.expectedAmount !== slot.price) {
+        throw new ApiRequestError(`The price of this slot changed from ${formatPKR(req.expectedAmount)} to ${formatPKR(slot.price)}. Please go back, pick the time again and check the new price.`, 422);
+      }
       if (req.method === 'cash' && rules.requireAdvancePayment) {
         throw new ApiRequestError('This facility needs payment up front. Please pay from your wallet or by bank transfer.', 422);
       }
@@ -242,7 +254,27 @@ export const bookingService = {
       slot_id: req.slotId,
       payment_method: req.method,
       idempotency_key: req.idempotencyKey,
+      ...(req.expectedAmount !== undefined ? { expected_amount: req.expectedAmount } : {}),
     });
+  },
+
+  /** Would this slot book for this player right now? Asked when they pick a time, so they don't find out at payment. */
+  async check(player: AuthUser, slotId: string): Promise<BookingCheck> {
+    if (bookingsMock()) {
+      const slot = slotService.getSnapshot().find((s) => s.id === slotId);
+      const court = slot && courtService.getSnapshot().find((c) => c.id === slot.court_id);
+      const facility = court && groundService.getSnapshot().find((f) => f.id === court.ground_id);
+      if (!slot || !court || !facility) return mockDelay({ ok: false, problems: [{ code: 'unavailable', message: 'That slot is no longer available. Please choose another time.' }], price: null, cashAllowed: false }, 150);
+      const rules = settingsService.peekBookingSettings(facility.owner_id);
+      const problems: BookingCheck['problems'] = [];
+      if (slot.date > addDaysISO(todayISO(), rules.advanceBookingDays)) problems.push({ code: 'too_far_ahead', message: `${facility.name} accepts bookings up to ${rules.advanceBookingDays} days ahead.` });
+      else if (slot.status !== 'available' || hasTimePassed(slot.date, slot.start_time) || court.status !== 'active' || facility.status !== 'active' || !isFacilityVisible(facility.id))
+        problems.push({ code: 'unavailable', message: 'That slot is no longer available. Please choose another time.' });
+      const clash = clashFor(player.id, slot);
+      if (clash) problems.push({ code: 'clash', message: clashMessage(clash) });
+      return mockDelay({ ok: problems.length === 0, problems, price: slot.price, cashAllowed: !rules.requireAdvancePayment }, 150);
+    }
+    return api.get<BookingCheck>('/bookings/check', { params: { slot_id: slotId } });
   },
 
   /** A player's own bookings, newest session first. */

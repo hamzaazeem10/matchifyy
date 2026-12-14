@@ -1,6 +1,7 @@
 import { api, mockDelay, isLive } from './api';
 import { bookingService } from './bookingService';
 import { mockCredentials } from '@/data/mockCredentials';
+import { demoProfiles } from '@/data/demoProfiles';
 import { sportsCatalog } from '@/data/sportsData';
 import { categoriesForRole, describeThisDevice } from '@/utils/settings';
 import { getPasswordStrength, isValidPkMobile } from '@/utils/validation';
@@ -66,6 +67,10 @@ function defaultBookingSettings(): BookingSettings {
 /** Demo mode only: dates of birth entered in Settings, by user id. */
 const demoDatesOfBirth = new Map<string, string>();
 
+export const MAX_BIO_LENGTH = 300;
+/** What the server accepts for a profile photo; utils/media.ts shrinks whatever is picked to fit. */
+export const MAX_PHOTO_BYTES = 512 * 1024;
+
 export const settingsService = {
   /** Mock-only: an owner's current booking rules, read synchronously by the booking service when a player books. */
   peekBookingSettings(ownerId: string): BookingSettings {
@@ -75,7 +80,7 @@ export const settingsService = {
   async getProfile(user: AuthUser): Promise<UserProfile> {
     if (!isLive('auth')) {
       const entry = mockCredentials.findById(user.id);
-      return mockDelay({ id: user.id, fullName: entry?.user.full_name ?? user.full_name, email: user.email, phone: entry?.phone ?? '', role: user.role, dateOfBirth: demoDatesOfBirth.get(user.id) ?? null }, 350);
+      return mockDelay({ id: user.id, fullName: entry?.user.full_name ?? user.full_name, email: user.email, phone: entry?.phone ?? '', role: user.role, dateOfBirth: demoDatesOfBirth.get(user.id) ?? null, bio: demoProfiles.bio(user.id) ?? '', photoUrl: demoProfiles.photo(user.id) ?? user.avatar_url ?? null }, 350);
     }
     return api.get<UserProfile>('/users/me');
   },
@@ -86,19 +91,32 @@ export const settingsService = {
       if (fullName.length < 3) throw new Error('Enter your full name (at least 3 characters).');
       if (fullName.length > 80) throw new Error('Your name is too long (80 characters maximum).');
       if (!isValidPkMobile(values.phone)) throw new Error('Enter a valid Pakistani mobile number, e.g. 0300 1234567.');
+      if ((values.bio ?? '').trim().length > MAX_BIO_LENGTH) throw new Error(`Keep your bio under ${MAX_BIO_LENGTH} characters.`);
       mockCredentials.update(user.id, { fullName, phone: values.phone.trim() });
+      if (values.bio !== undefined) demoProfiles.setBio(user.id, values.bio.trim());
       if (values.dateOfBirth !== undefined) {
         if (values.dateOfBirth) demoDatesOfBirth.set(user.id, values.dateOfBirth);
         else demoDatesOfBirth.delete(user.id);
       }
-      return mockDelay({ id: user.id, fullName, email: user.email, phone: values.phone.trim(), role: user.role, dateOfBirth: demoDatesOfBirth.get(user.id) ?? null }, 500);
+      return mockDelay({ id: user.id, fullName, email: user.email, phone: values.phone.trim(), role: user.role, dateOfBirth: demoDatesOfBirth.get(user.id) ?? null, bio: demoProfiles.bio(user.id) ?? '', photoUrl: demoProfiles.photo(user.id) ?? user.avatar_url ?? null }, 500);
     }
     return api.patch<UserProfile>('/users/me', {
       full_name: values.fullName,
       phone: values.phone,
       // Only sent when the form has the field (players); left out, the server keeps what it has.
       ...(values.dateOfBirth !== undefined ? { date_of_birth: values.dateOfBirth || null } : {}),
+      ...(values.bio !== undefined ? { bio: values.bio.trim() } : {}),
     });
+  },
+
+  /** Sets the profile photo (a data URL from preparePicture) or, with null, removes it. Returns where it is now. */
+  async savePhoto(user: AuthUser, image: string | null): Promise<string | null> {
+    if (!isLive('auth')) {
+      demoProfiles.setPhoto(user.id, image);
+      return mockDelay(image, 400);
+    }
+    const { photoUrl } = image ? await api.put<{ photoUrl: string | null }>('/users/me/photo', { image }) : await api.delete<{ photoUrl: string | null }>('/users/me/photo');
+    return photoUrl;
   },
 
   async changePassword(user: AuthUser, values: PasswordFormValues): Promise<{ success: true }> {
