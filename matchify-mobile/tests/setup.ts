@@ -25,6 +25,13 @@ jest.mock('@react-native-async-storage/async-storage', () => {
   };
 });
 
+// Google's account chooser belongs to the phone; each test says how the person answered it.
+jest.mock('@react-native-google-signin/google-signin', () => ({
+  GoogleSignin: { configure: jest.fn(), hasPlayServices: jest.fn(async () => true), signOut: jest.fn(async () => null), signIn: jest.fn() },
+  isErrorWithCode: (e: { code?: string }) => typeof e?.code === 'string',
+  statusCodes: { SIGN_IN_CANCELLED: '12501', IN_PROGRESS: 'ASYNC_OP_IN_PROGRESS', PLAY_SERVICES_NOT_AVAILABLE: 'PLAY_SERVICES_NOT_AVAILABLE' },
+}));
+
 // The map is a web page; in a test only what goes in and comes out of it counts.
 jest.mock('react-native-webview', () => {
   const { forwardRef, useImperativeHandle, createElement } = jest.requireActual('react');

@@ -92,9 +92,13 @@ export const registerSchema = (domains: readonly string[] = DEFAULT_EMAIL_DOMAIN
     })
     .check(z.superRefine(confirmed, { when: () => true }));
 
+/** A new account from Google: the email is Google's, and there is no password. */
+export const googleSignupSchema = z.object({ role: z.enum(REGISTER_ROLES), fullName: fullNameField, phone: pkMobileField });
+
 export const forgotSchema = z.object({ email: emailField });
 export const resetSchema = z.object({ password: newPassword, confirmPassword: z.string() }).check(z.superRefine(confirmed, { when: () => true }));
 export const changePasswordSchema = z
   .object({ currentPassword: z.string().min(1, 'Enter your current password.').max(200), password: newPassword, confirmPassword: z.string() })
   .check(z.superRefine(confirmed, { when: () => true }));
+export const firstPasswordSchema = z.object({ currentPassword: z.string(), password: newPassword, confirmPassword: z.string() }).check(z.superRefine(confirmed, { when: () => true }));
 export const profileSchema = z.object({ fullName: fullNameField, phone: pkMobileField });

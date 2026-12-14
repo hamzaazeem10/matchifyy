@@ -5,20 +5,18 @@ import { useMemo, useRef } from 'react';
 import { Pressable, View, type TextInputInstance } from 'react-native';
 import { auth } from '@/auth/actions';
 import { DEFAULT_EMAIL_DOMAINS } from '@/auth/emailDomains';
-import { REGISTER_ROLES, registerSchema } from '@/auth/validation';
+import { registerSchema } from '@/auth/validation';
 import { AuthScreen } from '@/components/auth/AuthScreen';
+import { GoogleSignIn } from '@/components/auth/GoogleSignIn';
 import { PasswordStrengthMeter } from '@/components/auth/PasswordStrengthMeter';
+import { RolePicker, type RegisterRole } from '@/components/auth/RolePicker';
 import { Button } from '@/components/ui/Button';
 import { Input, PasswordInput } from '@/components/ui/Input';
 import { Notice } from '@/components/ui/Surface';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
-import { roleDescriptions, roleLabels } from '@/lib/roles';
 import { useForm } from '@/lib/useForm';
 import { useTheme } from '@/theme/ThemeProvider';
-import { radius } from '@/theme/tokens';
-
-type Role = (typeof REGISTER_ROLES)[number];
 
 export default function Register() {
   const { colors } = useTheme();
@@ -32,7 +30,7 @@ export default function Register() {
 
   const form = useForm({
     schema,
-    initial: { role: 'player' as Role, fullName: '', email: '', phone: '', password: '', confirmPassword: '', acceptTerms: false },
+    initial: { role: 'player' as RegisterRole, fullName: '', email: '', phone: '', password: '', confirmPassword: '', acceptTerms: false },
     serverFields: { full_name: 'fullName', email: 'email', phone: 'phone', password: 'password', role: 'role' },
     onSubmit: async (v) => {
       await auth.register(v);
@@ -54,42 +52,7 @@ export default function Register() {
       }
     >
       <View style={{ gap: 16 }}>
-        <View accessibilityRole="radiogroup" accessibilityLabel="I am a" style={{ gap: 7 }}>
-          <Text variant="smallStrong" color="textMuted">
-            I am a…
-          </Text>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            {REGISTER_ROLES.map((role) => {
-              const selected = values.role === role;
-              return (
-                <Pressable
-                  key={role}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: selected }}
-                  onPress={() => set('role', role)}
-                  style={{
-                    flex: 1,
-                    minHeight: 58,
-                    padding: 8,
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    borderRadius: radius.xl,
-                    borderWidth: 1.5,
-                    borderColor: selected ? colors.brand : colors.border,
-                    backgroundColor: selected ? colors.brandSoft : colors.surfaceRaised,
-                  }}
-                >
-                  <Text variant="smallStrong" center>
-                    {roleLabels[role]}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-          <Text variant="small" color="textFaint">
-            {roleDescriptions[values.role]}
-          </Text>
-        </View>
+        <RolePicker value={values.role} onChange={(role) => set('role', role)} />
 
         <Input
           label="Full name"
@@ -201,6 +164,7 @@ export default function Register() {
         {Object.values(errors).some(Boolean) && <Notice>Please check the fields marked in red.</Notice>}
         <Button label={form.busy ? 'Creating account…' : 'Create account'} loading={form.busy} onPress={() => void form.submit()} testID="submit" />
       </View>
+      <GoogleSignIn />
     </AuthScreen>
   );
 }

@@ -9,6 +9,8 @@ export interface AuthUser {
   role: RoleName;
   email_verified?: boolean;
   avatar_url?: string;
+  /** Signs in with Google and has never set a password. */
+  google_only?: boolean;
 }
 
 /** What sign-in, sign-up and refresh answer to the app. */

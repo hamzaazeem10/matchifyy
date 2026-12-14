@@ -5,6 +5,7 @@ import { auth } from '@/auth/actions';
 import { useSession } from '@/auth/session';
 import { loginSchema } from '@/auth/validation';
 import { AuthScreen } from '@/components/auth/AuthScreen';
+import { GoogleSignIn } from '@/components/auth/GoogleSignIn';
 import { Button } from '@/components/ui/Button';
 import { Input, PasswordInput } from '@/components/ui/Input';
 import { Notice } from '@/components/ui/Surface';
@@ -72,6 +73,7 @@ export default function Login() {
         {form.formError && <Notice>{form.formError}</Notice>}
         <Button label={form.busy ? 'Signing in…' : 'Sign in'} loading={form.busy} onPress={() => void form.submit()} testID="submit" />
       </View>
+      <GoogleSignIn />
     </AuthScreen>
   );
 }
