@@ -303,11 +303,10 @@ html { scroll-behavior: smooth; }
 }
 
 /*
- * Google's sign-in button is an iframe. With the page in dark colour-scheme the browser paints the iframe's canvas
- * opaque, which shows as a square box behind the rounded button; keep the iframe on the normal scheme so only
- * Google's button is visible.
+ * Google's sign-in button (an iframe, kept transparent over the Matchify-styled button in GoogleSignIn.tsx). Keep it on
+ * the normal colour scheme so a dark page never gives the iframe an opaque canvas.
  */
-.gsi-button iframe { color-scheme: light; }
+.gsi-overlay iframe { color-scheme: light; }
 
 /*
  * Date and time fields: Chromium moves focus into the field's inner parts, so `:focus` styles never show on the input

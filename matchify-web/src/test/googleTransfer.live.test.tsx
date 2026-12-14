@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ComponentType } from 'react';
 
@@ -79,13 +79,11 @@ describe('Sign in with Google', () => {
     expect(await mods.authService.googleClientId()).toBeNull();
   });
 
-  it('draws Google’s own button in the style of the current theme, and redraws it when the theme changes', async () => {
+  it('shows a Matchify-styled Google button in both themes, with Google’s own button invisibly on top for the click', async () => {
     routes = [(url) => (url === '/api/auth/providers' ? respond({ google: { clientId: 'abc.apps.googleusercontent.com' } }) : undefined)];
-    const { setTheme } = await import('@/utils/theme');
-    setTheme('light');
     fakeGoogle.accounts.id.renderButton.mockClear();
     const { MemoryRouter, AuthProvider, ToastProvider, AppRoutes } = mods;
-    render(
+    const { container } = render(
       <MemoryRouter initialEntries={['/login']}>
         <AuthProvider>
           <ToastProvider>
@@ -94,11 +92,16 @@ describe('Sign in with Google', () => {
         </AuthProvider>
       </MemoryRouter>,
     );
-    expect(await screen.findByText('Google button', {}, WAIT)).toBeTruthy();
-    expect(fakeGoogle.accounts.id.renderButton).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.objectContaining({ theme: 'outline', logo_alignment: 'left', shape: 'pill' }));
-    act(() => setTheme('dark'));
-    await waitFor(() => expect(fakeGoogle.accounts.id.renderButton).toHaveBeenLastCalledWith(expect.any(HTMLElement), expect.objectContaining({ theme: 'filled_black' })));
-    act(() => setTheme('light'));
+    const google = await screen.findByText('Google button', {}, WAIT);
+    // Google's button (which does the sign-in) sits in the transparent layer over the visible one.
+    const overlay = container.ownerDocument.querySelector('.gsi-overlay')!;
+    expect(overlay.contains(google)).toBe(true);
+    expect(overlay.className).toContain('opacity-0');
+    expect(fakeGoogle.accounts.id.renderButton).toHaveBeenLastCalledWith(overlay, expect.objectContaining({ size: 'large', text: 'signin_with' }));
+    // The visible button: Matchify's shape and colours, Google's G and wording.
+    const visible = screen.getByText('Sign in with Google').closest('span')!;
+    expect(visible.className).toContain('rounded-full');
+    expect(visible.querySelector('svg path[fill="#4285F4"]')).toBeTruthy();
   });
 
   it('hides the button when the server has no Google client ID', async () => {
