@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { config } from '../src/config.js';
 import { setMailer } from '../src/mail.js';
 import { sendNotificationEmails } from '../src/notifications/email.js';
@@ -318,8 +318,14 @@ describe('the booking tracker', () => {
     const slot = await newSlot();
     const req = await book(player, slot);
     await startsIn(slot, -10);
-    const view = (await request(app).get(`/api/bookings/${req.body.booking.id}`).set(as(player))).body; // settles on read
-    expect(view.lifecycle.stage).toBe('expired');
+    // Reading settles due bookings, but settlement skips rows another transaction holds (FOR UPDATE SKIP LOCKED):
+    // the AI checks that run just after a booking is made (ai/jobs.ts onBookingCreated) can briefly hold this one,
+    // and then the next read settles it. So read until it has.
+    const view = await vi.waitFor(async () => {
+      const body = (await request(app).get(`/api/bookings/${req.body.booking.id}`).set(as(player))).body;
+      expect(body.lifecycle.stage).toBe('expired');
+      return body;
+    }, { timeout: 5000, interval: 100 });
     expect(view.lifecycle.exception.label).toMatch(/not confirmed in time/);
   });
 
