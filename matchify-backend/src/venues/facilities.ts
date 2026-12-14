@@ -117,7 +117,9 @@ const facilityBody = z.object({
   status: statusField.optional().default('active'),
   amenities: amenitiesField,
   ...detailFields,
-}).strict(); // unknown fields (owner_id, approval_status...) are refused, never silently applied
+}).strict() // unknown fields (owner_id, approval_status...) are refused, never silently applied
+  // A map pin is a pair: half a coordinate would put the venue nowhere (the web form checks this too).
+  .refine((b) => (b.latitude === null) === (b.longitude === null), { message: 'Send both latitude and longitude, or neither.', path: ['longitude'] });
 
 /** Same owner, same name and address (any letter case): a second copy of a venue they already listed. */
 async function assertNotDuplicate(db: Queryable, ownerId: string, name: string, address: string, exceptId: string | null) {

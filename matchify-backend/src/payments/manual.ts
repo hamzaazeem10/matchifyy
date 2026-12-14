@@ -9,6 +9,7 @@ import { conflict, HttpError, notFound } from '../errors.js';
 import { managesGround, parseId } from '../venues/access.js';
 import { decodeImage } from '../media/decode.js';
 import { describe, lockBooking, notify, notifyFacility, pkr } from '../bookings/actions.js';
+import { CHECK_IN_HINT } from '../bookings/lifecycle.js';
 import { loadBooking, reference, toBooking, type BookingRow } from '../bookings/view.js';
 import type { PoolClient } from 'pg';
 
@@ -360,7 +361,7 @@ manualPaymentsRouter.post('/:id/payment/review', requireRole('ground_owner', 'fa
       await db.query(`UPDATE bookings SET booking_status = 'Confirmed', confirmed_at = now(), payment_status = CASE WHEN $2 THEN 'Paid' ELSE payment_status END WHERE booking_id = $1`, [id, full]);
       await event(db, t.payment_id, id, me.userId, role, 'approved', received, body.note || null);
       const balance = Number(t.amount) - received;
-      await notify(db, row.user_id, 'Payment approved', `${row.ground_name} received your ${pkr(received)}. ${describe(row)} is confirmed.${balance > 0 ? ` Pay the remaining ${pkr(balance)} at the venue.` : ''}`, id);
+      await notify(db, row.user_id, 'Payment approved', `${row.ground_name} received your ${pkr(received)}. ${describe(row)} is confirmed.${balance > 0 ? ` Pay the remaining ${pkr(balance)} at the venue.` : ''}${CHECK_IN_HINT}`, id);
       await notifyFacility(db, row, 'Booking confirmed', `${reference(id)} is confirmed after the transfer was approved.`);
     } else {
       // Back to waiting for the player, with a fresh hold, so they can correct the details and send them again.
