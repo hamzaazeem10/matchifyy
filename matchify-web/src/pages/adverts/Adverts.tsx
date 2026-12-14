@@ -63,7 +63,7 @@ export function Adverts() {
       {state.status === 'error' ? (
         <ErrorState title="We couldn't load your adverts" onRetry={reload} />
       ) : state.status === 'loading' ? (
-        <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading adverts">
+        <div className="flex flex-col gap-4" role="status" aria-busy="true" aria-label="Loading adverts">
           <Skeleton className="h-44" />
           <Skeleton className="h-44" />
         </div>

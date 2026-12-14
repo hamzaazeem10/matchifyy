@@ -92,7 +92,7 @@ export function Tournaments() {
       {state.status === 'error' ? (
         <ErrorState title="We couldn't load tournaments" onRetry={reload} />
       ) : !data ? (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading tournaments">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" role="status" aria-busy="true" aria-label="Loading tournaments">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-44" />
           ))}

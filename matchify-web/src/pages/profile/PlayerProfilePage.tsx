@@ -55,7 +55,7 @@ export function PlayerProfilePage() {
 
   if (!current) {
     return (
-      <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading profile">
+      <div className="flex flex-col gap-6" role="status" aria-busy="true" aria-label="Loading profile">
         {back}
         <Skeleton className="h-40" />
         <Skeleton className="h-64" />

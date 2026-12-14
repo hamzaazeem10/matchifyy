@@ -141,7 +141,7 @@ export function MyBookings() {
       {state.status === 'error' ? (
         <ErrorState title="We couldn't load your bookings" onRetry={() => { setState({ status: 'loading' }); setAttempt((a) => a + 1); }} />
       ) : state.status === 'loading' ? (
-        <div className="flex flex-col gap-3" aria-busy="true" aria-label="Loading your bookings">
+        <div className="flex flex-col gap-3" role="status" aria-busy="true" aria-label="Loading your bookings">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-32" />
           ))}

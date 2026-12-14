@@ -91,7 +91,7 @@ export function Matches() {
   }
 
   const loadingView = (
-    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" aria-busy="true" aria-label="Loading matches">
+    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" role="status" aria-busy="true" aria-label="Loading matches">
       {[0, 1, 2, 3, 4, 5].map((i) => (
         <Skeleton key={i} className="h-52" />
       ))}

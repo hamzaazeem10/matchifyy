@@ -305,7 +305,7 @@ export function Bookings() {
       {listError ? (
         <ErrorState title="We couldn't load bookings" onRetry={() => { setListError(false); setAttempt((a) => a + 1); }} />
       ) : !result ? (
-        <div className="flex flex-col gap-3" aria-busy="true" aria-label="Loading bookings">
+        <div className="flex flex-col gap-3" role="status" aria-busy="true" aria-label="Loading bookings">
           {[0, 1, 2, 3, 4].map((i) => (
             <Skeleton key={i} className="h-16" />
           ))}

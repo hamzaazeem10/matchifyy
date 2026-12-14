@@ -97,7 +97,7 @@ export function Notifications() {
       </div>
 
       {loading ? (
-        <div className="flex flex-col gap-3" aria-busy="true" aria-label="Loading notifications">
+        <div className="flex flex-col gap-3" role="status" aria-busy="true" aria-label="Loading notifications">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-20" />
           ))}

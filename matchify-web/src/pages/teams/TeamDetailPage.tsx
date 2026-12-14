@@ -71,7 +71,7 @@ export function TeamDetailPage() {
 
   if (!current) {
     return (
-      <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading team">
+      <div className="flex flex-col gap-6" role="status" aria-busy="true" aria-label="Loading team">
         {back}
         <Skeleton className="h-36" />
         <Skeleton className="h-64" />
