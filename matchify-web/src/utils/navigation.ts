@@ -1,4 +1,5 @@
 import {
+  SlidersHorizontal,
   CalendarRange,
   LayoutDashboard,
   Building2,
@@ -88,6 +89,7 @@ const adminManageSection: NavSection = {
     { label: 'Facilities', path: '/admin/facilities', icon: Building2 },
     { label: 'Reviews', path: '/admin/reviews', icon: Star },
     { label: 'Support', path: '/support', icon: LifeBuoy },
+    { label: 'Policies', path: '/admin/policies', icon: SlidersHorizontal },
   ],
 };
 

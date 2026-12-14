@@ -1,8 +1,8 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { MessageCircle } from 'lucide-react-native';
 import { useState } from 'react';
 import { Alert, View } from 'react-native';
-import { appRoute, useAsk, useClearConversation, useConversation, useHandoff, type AssistantAction, type AssistantMessage } from '@/api/assistant';
+import { appRoute, LANGUAGE_OPTIONS, useAsk, useClearConversation, useConversation, useHandoff, useLanguagePref, type AssistantAction, type AssistantMessage } from '@/api/assistant';
 import { messageOf } from '@/api/http';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -46,13 +46,16 @@ export default function Assistant() {
   const ask = useAsk();
   const handoff = useHandoff();
   const clear = useClearConversation();
-  const [text, setText] = useState('');
+  // A help prompt elsewhere in the app (booking, wallet) opens this screen with a question ready to send (?q=...).
+  const { q } = useLocalSearchParams<{ q?: string }>();
+  const [text, setText] = useState(typeof q === 'string' ? q.slice(0, 1000) : '');
+  const [language, setLanguage] = useLanguagePref();
 
   const send = (message: string) => {
     const m = message.trim();
     if (!m || ask.isPending) return;
     setText('');
-    ask.mutate({ message: m, conversationId: data?.conversationId ?? null }, { onError: (e) => { setText(m); toast(messageOf(e), 'error'); } });
+    ask.mutate({ message: m, conversationId: data?.conversationId ?? null, language }, { onError: (e) => { setText(m); toast(messageOf(e), 'error'); } });
   };
   const onAction = (a: AssistantAction) => {
     if (a.say) return send(a.say);
@@ -96,6 +99,14 @@ export default function Assistant() {
           Matchify is answering…
         </Text>
       )}
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 }}>
+        <Text variant="small" color="textMuted">
+          Reply in
+        </Text>
+        {LANGUAGE_OPTIONS.map((o) => (
+          <Chip key={o.value} label={o.label} selected={language === o.value} onPress={() => setLanguage(o.value)} />
+        ))}
+      </View>
       <Input label="Your message" value={text} maxLength={1000} multiline onChangeText={setText} testID="chat-input" />
       <Button label="Send" loading={ask.isPending} disabled={!text.trim()} onPress={() => send(text)} testID="chat-send" />
       {data.messages.length > 0 && (

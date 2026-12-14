@@ -63,6 +63,9 @@ function defaultBookingSettings(): BookingSettings {
   return { autoConfirm: false, requireAdvancePayment: false, freeCancellationHours: 24, advanceBookingDays: 30, defaultSlotMinutes: 60 };
 }
 
+/** Demo mode only: dates of birth entered in Settings, by user id. */
+const demoDatesOfBirth = new Map<string, string>();
+
 export const settingsService = {
   /** Mock-only: an owner's current booking rules, read synchronously by the booking service when a player books. */
   peekBookingSettings(ownerId: string): BookingSettings {
@@ -72,7 +75,7 @@ export const settingsService = {
   async getProfile(user: AuthUser): Promise<UserProfile> {
     if (!isLive('auth')) {
       const entry = mockCredentials.findById(user.id);
-      return mockDelay({ id: user.id, fullName: entry?.user.full_name ?? user.full_name, email: user.email, phone: entry?.phone ?? '', role: user.role }, 350);
+      return mockDelay({ id: user.id, fullName: entry?.user.full_name ?? user.full_name, email: user.email, phone: entry?.phone ?? '', role: user.role, dateOfBirth: demoDatesOfBirth.get(user.id) ?? null }, 350);
     }
     return api.get<UserProfile>('/users/me');
   },
@@ -84,9 +87,18 @@ export const settingsService = {
       if (fullName.length > 80) throw new Error('Your name is too long (80 characters maximum).');
       if (!isValidPkMobile(values.phone)) throw new Error('Enter a valid Pakistani mobile number, e.g. 0300 1234567.');
       mockCredentials.update(user.id, { fullName, phone: values.phone.trim() });
-      return mockDelay({ id: user.id, fullName, email: user.email, phone: values.phone.trim(), role: user.role }, 500);
+      if (values.dateOfBirth !== undefined) {
+        if (values.dateOfBirth) demoDatesOfBirth.set(user.id, values.dateOfBirth);
+        else demoDatesOfBirth.delete(user.id);
+      }
+      return mockDelay({ id: user.id, fullName, email: user.email, phone: values.phone.trim(), role: user.role, dateOfBirth: demoDatesOfBirth.get(user.id) ?? null }, 500);
     }
-    return api.patch<UserProfile>('/users/me', { full_name: values.fullName, phone: values.phone });
+    return api.patch<UserProfile>('/users/me', {
+      full_name: values.fullName,
+      phone: values.phone,
+      // Only sent when the form has the field (players); left out, the server keeps what it has.
+      ...(values.dateOfBirth !== undefined ? { date_of_birth: values.dateOfBirth || null } : {}),
+    });
   },
 
   async changePassword(user: AuthUser, values: PasswordFormValues): Promise<{ success: true }> {

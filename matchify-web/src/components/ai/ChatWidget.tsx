@@ -6,6 +6,7 @@ import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
 import { useAuth } from '@/hooks/useAuth';
 import { aiService } from '@/services/aiService';
+import { ASSISTANT_LANGUAGE_OPTIONS, OPEN_ASSISTANT_EVENT, getAssistantLanguage, setAssistantLanguage, type AssistantLanguagePref } from '@/services/assistantPrefs';
 import { ApiRequestError } from '@/services/api';
 import { guestChatStore } from '@/services/assistantGuestStore';
 import type { GuestChat } from '@/services/assistantGuestStore';
@@ -213,6 +214,38 @@ function ChatPanel() {
   const listRef = useRef<HTMLDivElement>(null);
   const launcherRef = useRef<HTMLButtonElement>(null);
   const keyboard = useKeyboardInset(open);
+  const [replyLanguage, setReplyLanguage] = useState<AssistantLanguagePref>(() => getAssistantLanguage());
+
+  // Help prompts on other pages (booking, payments) open the chat with a question ready to send.
+  useEffect(() => {
+    const onOpen = (e: Event) => {
+      const prompt = (e as CustomEvent<{ prompt?: string }>).detail?.prompt;
+      setOpen(true);
+      if (prompt) setText((current) => current || prompt);
+    };
+    window.addEventListener(OPEN_ASSISTANT_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, onOpen);
+  }, []);
+
+  // Reopening the chat picks up replies the support team added since (they're written into this conversation).
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    const reopened = open && !wasOpen.current;
+    wasOpen.current = open;
+    if (!reopened || guest || !loaded || inFlight.current) return;
+    let active = true;
+    aiService
+      .conversation()
+      .then((c) => {
+        if (!active || inFlight.current || !c.conversationId) return;
+        setConversationId(c.conversationId);
+        setMessages((current) => (c.messages.length > current.length ? c.messages : current));
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [open, guest, loaded]);
 
   useEffect(() => {
     if (!open || loaded || guest) return;
@@ -401,6 +434,24 @@ function ChatPanel() {
             <div className="min-w-0">
               <h2 className="text-sm font-semibold text-text">Matchify AI Assistant</h2>
               <p className="text-xs text-text-muted">{guest ? 'English, اردو or Roman Urdu · sign in for your bookings' : 'English, اردو or Roman Urdu · answers from your account'}</p>
+              <label className="mt-0.5 flex items-center gap-1.5 text-xs text-text-muted">
+                Reply in
+                <select
+                  value={replyLanguage}
+                  onChange={(e) => {
+                    const next = e.target.value as AssistantLanguagePref;
+                    setReplyLanguage(next);
+                    setAssistantLanguage(next);
+                  }}
+                  className="h-7 rounded-md border border-border bg-surface-raised px-1.5 text-xs text-text focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40"
+                >
+                  {ASSISTANT_LANGUAGE_OPTIONS.map((o) => (
+                    <option key={o.value} value={o.value}>
+                      {o.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
             <div className="flex shrink-0 items-center">
               {messages.length > 0 && (

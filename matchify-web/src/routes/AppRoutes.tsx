@@ -66,6 +66,7 @@ const WalletPage = lazy(() => import('@/pages/wallet/WalletPage').then((m) => ({
 const Rivals = lazy(() => import('@/pages/rivals/Rivals').then((m) => ({ default: m.Rivals })));
 const Support = lazy(() => import('@/pages/support/Support').then((m) => ({ default: m.Support })));
 const AdminAi = lazy(() => import('@/pages/admin/AdminAi').then((m) => ({ default: m.AdminAi })));
+const AdminPolicies = lazy(() => import('@/pages/admin/AdminPolicies').then((m) => ({ default: m.AdminPolicies })));
 const Settings = lazy(() => import('@/pages/settings/Settings').then((m) => ({ default: m.Settings })));
 
 export function AppRoutes() {
@@ -121,6 +122,7 @@ export function AppRoutes() {
               <Route path="/admin/facilities" element={<AdminFacilities />} />
               <Route path="/admin/reviews" element={<AdminReviews />} />
               <Route path="/admin/ai" element={<AdminAi />} />
+              <Route path="/admin/policies" element={<AdminPolicies />} />
             </Route>
 
             <Route element={<RoleRoute allow={['ground_owner']} />}>

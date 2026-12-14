@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AskAssistant } from '@/components/ai/AskAssistant';
 import type { FormEvent } from 'react';
 import { ArrowDownLeft, ArrowUpRight, Loader2, PiggyBank } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -200,6 +201,11 @@ export function WalletPage() {
             ? 'What players paid through the wallet reaches you here once their session is completed.'
             : 'Pay for bookings instantly. Refunds for wallet payments come straight back here.'}
         </p>
+        <div className="mt-2">
+          <AskAssistant question={isOwner ? 'When do wallet payments reach me, and how do withdrawals work?' : 'How do wallet top-ups and refunds work?'}>
+            Questions about your wallet? Ask the assistant
+          </AskAssistant>
+        </div>
       </div>
 
       {error ? (

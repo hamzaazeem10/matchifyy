@@ -1,12 +1,14 @@
 import { pool, type Queryable } from '../db.js';
 import { aiAvailable, aiCall } from './client.js';
 import { liveBooking } from '../bookings/eligibility.js';
+import { policies } from '../admin/policies.js';
 
 /*
  * No-show risk and demand forecasts, from the AI service, with rule-based stand-ins when it's unavailable.
  * No-show scores are stored on the booking (fresh for 30 minutes) so lists and reminders don't call the model each time.
  */
 
+/** Defaults; the values in force are in admin/policies.ts (an admin can change them). */
 export const REMINDER_THRESHOLD = 0.5;
 export const OWNER_ALERT_THRESHOLD = 0.6;
 const FRESH_MINUTES = 30;
@@ -23,7 +25,8 @@ export interface NoShowScore {
 /** The reason given (and stored) for a player with no marked sessions yet. */
 export const NO_HISTORY = 'no attendance record yet';
 
-const levelOf = (p: number | null): NoShowScore['level'] => (p === null ? 'Unknown' : p >= OWNER_ALERT_THRESHOLD ? 'High' : p >= 0.4 ? 'Medium' : 'Low');
+// 'High' follows the owner-alert threshold an admin set in Policies (defaults to OWNER_ALERT_THRESHOLD).
+const levelOf = (p: number | null): NoShowScore['level'] => (p === null ? 'Unknown' : p >= policies().noShow.ownerAlertAt ? 'High' : p >= 0.4 ? 'Medium' : 'Low');
 
 /**
  * Without the model: from the player's recorded attendance, payment and how late the booking was made (the model's

@@ -45,6 +45,7 @@ import { geoRouter } from './geo/routes.js';
 import { migrationAdvice, missingMigrations } from './schemaCheck.js';
 import { attendanceRouter } from './attendance/routes.js';
 import { recommendedMatchesRouter } from './ai/openMatches.js';
+import { policiesRouter } from './admin/policies.js';
 
 export function createApp() {
   const app = express();
@@ -112,6 +113,7 @@ export function createApp() {
   api.use('/teams', teamsRouter);
   api.use('/tournaments', tournamentsRouter);
   api.use('/notifications', notificationsRouter);
+  api.use('/admin/policies', policiesRouter); // system-level controls (no-show penalties, AI alert thresholds)
   api.use('/admin', adminReviewsRouter);
   api.use('/admin', adminUsersRouter);
   api.use('/admin/assistant', assistantAdminRouter);

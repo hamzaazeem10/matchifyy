@@ -15,6 +15,7 @@ import { useLoad } from '@/hooks/useLoad';
 import { useToast } from '@/hooks/useToast';
 import { aiService } from '@/services/aiService';
 import { formatDateLabel, formatPKR, formatTimeRange } from '@/utils/formatters';
+import { PlayerRivals } from '@/components/ai/PlayerRivals';
 import type { Challenge, ChallengeAction, Rival, RivalryLeaderboardRow, RivalsView, SlotSuggestion } from '@/types';
 
 const TIER = { casual: { label: 'Casual rivals', tone: 'neutral' }, regular: { label: 'Regular rivals', tone: 'info' }, top: { label: 'Top rivals', tone: 'warning' } } as const;
@@ -341,6 +342,8 @@ export function Rivals() {
           </Card>
         </>
       )}
+
+      {state.status === 'ready' && <PlayerRivals />}
 
       <ConfirmDialog
         open={!!blocking}

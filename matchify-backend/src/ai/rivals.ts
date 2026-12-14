@@ -22,6 +22,14 @@ import { liveBooking } from '../bookings/eligibility.js';
  * after the game one captain records the score and the other confirms it. Teams whose captain switched rivals off are
  * left out entirely. A captain can also block one team (rival_blocks, migration 013): the two teams leave each other's
  * rivals and can't send each other challenges until the captain who blocked lifts it.
+ *
+ * Mutual engagement (proposal: "both sides have rated or reviewed each other"): when players of the two teams have
+ * reviewed each other, the rivalry is marked `mutual`, ranks higher, and five or more games make it a Top rivalry even
+ * when the scores weren't close.
+ *
+ * Player rivals (GET /rivals/players): players who were on opposite saved sides (match_players.team_side) in completed
+ * pickup matches. Pickup matches have no score, so these use how often they met and whether they reviewed each other:
+ * once and mutual = Casual, 2-4 times = Regular, 5+ and mutual = Top. Read-only: challenges stay between teams.
  */
 
 export const ACTIVE_DAYS = 60;
@@ -50,10 +58,12 @@ export interface Rivalry {
   active: boolean;
   tier: Tier | null;
   score: number;
+  /** Players of the two teams reviewed each other after playing. */
+  mutual: boolean;
 }
 
-/** Pure: encounters -> rivalries (null tier = met, but not a rivalry). */
-export function rivalriesFrom(encounters: Encounter[], today: string): Rivalry[] {
+/** Pure: encounters -> rivalries (null tier = met, but not a rivalry). `mutual` holds "a|b" keys (a < b). */
+export function rivalriesFrom(encounters: Encounter[], today: string, mutual: Set<string> = new Set()): Rivalry[] {
   const pairs = new Map<string, Encounter[]>();
   for (const e of encounters) pairs.set(`${e.a}|${e.b}`, [...(pairs.get(`${e.a}|${e.b}`) ?? []), e]);
   const out: Rivalry[] = [];
@@ -64,7 +74,8 @@ export function rivalriesFrom(encounters: Encounter[], today: string): Rivalry[]
     const lastDate = list.map((e) => e.date).sort().at(-1)!;
     const daysAgo = Math.max(0, Math.round((Date.parse(today) - Date.parse(lastDate)) / 86_400_000));
     const active = daysAgo <= ACTIVE_DAYS;
-    const tier: Tier | null = played >= 5 && close / played >= 0.5 ? 'top' : played >= 2 ? 'regular' : close >= 1 ? 'casual' : null;
+    const engaged = mutual.has(key);
+    const tier: Tier | null = played >= 5 && (close / played >= 0.5 || engaged) ? 'top' : played >= 2 ? 'regular' : close >= 1 ? 'casual' : null;
     out.push({
       a,
       b,
@@ -76,7 +87,8 @@ export function rivalriesFrom(encounters: Encounter[], today: string): Rivalry[]
       lastDate,
       active,
       tier,
-      score: played * 10 + close * 6 + (active ? 20 : 0) + Math.max(0, (ACTIVE_DAYS - daysAgo) / 3),
+      score: played * 10 + close * 6 + (active ? 20 : 0) + (engaged ? 15 : 0) + Math.max(0, (ACTIVE_DAYS - daysAgo) / 3),
+      mutual: engaged,
     });
   }
   return out.sort((x, y) => y.score - x.score);
@@ -101,6 +113,26 @@ async function encounters(db: Queryable, teamIds?: string[]): Promise<Encounter[
     const swap = BigInt(r.t1) > BigInt(r.t2);
     return { a: swap ? r.t2 : r.t1, b: swap ? r.t1 : r.t2, scoreA: swap ? r.s2 : r.s1, scoreB: swap ? r.s1 : r.s2, date: r.d, groundId: r.ground_id };
   });
+}
+
+/** "a|b" keys (smaller id first) of team pairs whose players reviewed each other (both directions). */
+async function mutualTeamPairs(db: Queryable, teamIds: string[]): Promise<Set<string>> {
+  if (!teamIds.length) return new Set();
+  const { rows } = await db.query<{ a: string; b: string }>(
+    `WITH members AS (
+       SELECT team_id, captain_id AS user_id FROM teams WHERE team_id = ANY($1::bigint[])
+       UNION SELECT team_id, user_id FROM team_members WHERE team_id = ANY($1::bigint[]) AND is_active
+     ),
+     one_way AS (
+       SELECT DISTINCT ma.team_id AS from_team, mb.team_id AS to_team
+         FROM player_reviews r JOIN members ma ON ma.user_id = r.reviewer_id JOIN members mb ON mb.user_id = r.reviewed_user_id
+        WHERE ma.team_id <> mb.team_id
+     )
+     SELECT DISTINCT least(x.from_team, x.to_team)::text AS a, greatest(x.from_team, x.to_team)::text AS b
+       FROM one_way x JOIN one_way y ON y.from_team = x.to_team AND y.to_team = x.from_team`,
+    [teamIds],
+  );
+  return new Set(rows.map((r) => (BigInt(r.a) < BigInt(r.b) ? `${r.a}|${r.b}` : `${r.b}|${r.a}`)));
 }
 
 const today = async (db: Queryable) => (await db.query<{ d: string }>('SELECT app_now()::date::text AS d')).rows[0]!.d;
@@ -325,7 +357,9 @@ rivalsRouter.get('/', async (req, res) => {
   const myIds = mine.map((t) => t.team_id);
   if (!myIds.length) return void res.json({ optedIn, teams: [], rivals: [], challenges: [], blocked: [] });
   await expireChallenges(pool);
-  const rivalries = rivalriesFrom(await encounters(pool, myIds), await today(pool)).filter((r) => r.tier !== null);
+  const myEncounters = await encounters(pool, myIds);
+  const mutual = await mutualTeamPairs(pool, [...new Set(myEncounters.flatMap((e) => [e.a, e.b]))]);
+  const rivalries = rivalriesFrom(myEncounters, await today(pool), mutual).filter((r) => r.tier !== null);
   const { rows: chRows } = await pool.query<ChallengeRow>(
     `${CHALLENGE_SELECT} WHERE (ch.challenger_team_id = ANY($1::bigint[]) OR ch.challenged_team_id = ANY($1::bigint[]))
        AND (ch.status IN ('pending', 'accepted') OR ch.created_at > now() - interval '30 days')
@@ -355,6 +389,7 @@ rivalsRouter.get('/', async (req, res) => {
       active: r.active,
       record: { wins: meFirst ? r.winsA : r.winsB, losses: meFirst ? r.winsB : r.winsA, draws: r.draws, played: r.played, close: r.close },
       lastPlayed: r.lastDate,
+      mutual: r.mutual,
       ...(open ? { openChallengeId: open.challenge_id } : {}),
       ...(captain && r.active && !open ? { suggestion: await suggestRematch(pool, m, t) } : {}),
     });
@@ -376,7 +411,9 @@ rivalsRouter.get('/', async (req, res) => {
 rivalsRouter.get('/leaderboard', async (req, res) => {
   const ground = typeof req.query.facility_id === 'string' && req.query.facility_id ? parseId(req.query.facility_id, 'Facility') : null;
   const all = await encounters(pool);
-  const list = rivalriesFrom(ground ? all.filter((e) => e.groundId === ground) : all, await today(pool)).filter((r) => r.tier !== null && r.active);
+  const here = ground ? all.filter((e) => e.groundId === ground) : all;
+  const mutual = await mutualTeamPairs(pool, [...new Set(here.flatMap((e) => [e.a, e.b]))]);
+  const list = rivalriesFrom(here, await today(pool), mutual).filter((r) => r.tier !== null && r.active);
   const teams = await teamInfo(pool, [...new Set(list.flatMap((r) => [r.a, r.b]))]);
   const rows = list
     .filter((r) => teams.get(r.a)?.opt_in && teams.get(r.b)?.opt_in && teams.get(r.a)?.is_active && teams.get(r.b)?.is_active)
@@ -390,8 +427,53 @@ rivalsRouter.get('/leaderboard', async (req, res) => {
       record: { winsA: r.winsA, winsB: r.winsB, draws: r.draws },
       lastPlayed: r.lastDate,
       tier: r.tier,
+      mutual: r.mutual,
     }));
   res.json(rows);
+});
+
+/** Pure: a player's pickup-match opponents -> player rivalries (see the note at the top of this file). */
+export function playerRivalTier(played: number, mutual: boolean): Tier | null {
+  return played >= 5 && mutual ? 'top' : played >= 2 ? 'regular' : played === 1 && mutual ? 'casual' : null;
+}
+
+/** My player rivals: people I played against on the other side of saved pickup-match teams. */
+rivalsRouter.get('/players', async (req, res) => {
+  const me = authOf(req).userId;
+  const { rows: opt } = await pool.query<{ opt_in: boolean }>('SELECT coalesce(rival_opt_in, true) AS opt_in FROM users WHERE user_id = $1', [me]);
+  if (!(opt[0]?.opt_in ?? true)) return void res.json([]);
+  const { rows } = await pool.query<{ user_id: string; name: string; sport_name: string; played: number; last_date: string; mutual: boolean; recent: boolean }>(
+    `WITH met AS (
+       SELECT o.user_id, s.slot_date, sp.sport_name
+         FROM match_players mine
+         JOIN match_players o ON o.match_id = mine.match_id AND o.user_id <> mine.user_id
+         JOIN matches m ON m.match_id = mine.match_id
+         JOIN bookings b ON b.booking_id = m.booking_id
+         JOIN slots s ON s.slot_id = b.slot_id
+         JOIN courts c ON c.court_id = s.court_id
+         JOIN sports sp ON sp.sport_id = c.sport_id
+        WHERE mine.user_id = $1 AND m.match_status = 'Completed'
+          AND mine.player_status = 'Active' AND o.player_status = 'Active'
+          AND mine.team_side IS NOT NULL AND o.team_side IS NOT NULL AND mine.team_side <> o.team_side
+     )
+     SELECT met.user_id::text, concat_ws(' ', u.first_name, u.last_name) AS name,
+            (array_agg(met.sport_name ORDER BY met.slot_date DESC))[1] AS sport_name,
+            count(*)::int AS played, max(met.slot_date)::text AS last_date,
+            (EXISTS (SELECT 1 FROM player_reviews r WHERE r.reviewer_id = $1 AND r.reviewed_user_id = met.user_id)
+             AND EXISTS (SELECT 1 FROM player_reviews r WHERE r.reviewer_id = met.user_id AND r.reviewed_user_id = $1)) AS mutual,
+            max(met.slot_date) >= app_now()::date - $2::int AS recent
+       FROM met JOIN users u ON u.user_id = met.user_id
+      WHERE u.is_active AND coalesce(u.rival_opt_in, true)
+      GROUP BY met.user_id, u.first_name, u.last_name`,
+    [me, ACTIVE_DAYS],
+  );
+  const list = rows
+    .map((r) => ({ ...r, tier: playerRivalTier(r.played, r.mutual) }))
+    .filter((r) => r.tier !== null)
+    .sort((x, y) => y.played - x.played || Number(y.mutual) - Number(x.mutual) || y.last_date.localeCompare(x.last_date))
+    .slice(0, 20)
+    .map((r) => ({ player: { id: r.user_id, name: r.name }, sport: r.sport_name, played: r.played, lastPlayed: r.last_date, tier: r.tier, active: r.recent, mutual: r.mutual }));
+  res.json(list);
 });
 
 rivalsRouter.put('/opt-in', async (req, res) => {

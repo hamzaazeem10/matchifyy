@@ -106,12 +106,14 @@ export function cancellationRefusal(o: CancellationOutcome, policy: Cancellation
 // ------------------------------------------------------------------ reliability explanation
 /** The existing formula (database reliability_breakdown(), AI service and web app agree on it), spelled out. */
 export const RELIABILITY_FORMULA =
-  'score = 100 × (attended + 4) ÷ (attended + 2 × no-shows + 5) + (average review − 3) × 4, kept within 0–100. New players start at 80.';
+  'score = 100 × (attended + 4 + 0.5 × on-time payments) ÷ (attended + 2 × no-shows + late cancellations + 2 × missed payments + 5 + 0.5 × on-time payments) + (average review − 3) × 4, kept within 0–100. New players start at 80.';
 
-export function reliabilityTips(r: { noShows: number; attended: number; isNew: boolean; suspendedUntil: string | null }): string[] {
+export function reliabilityTips(r: { noShows: number; attended: number; isNew: boolean; suspendedUntil: string | null; lateCancellations?: number; missedPayments?: number }): string[] {
   const tips: string[] = [];
   if (r.suspendedUntil) tips.push('Booking is paused until the date shown. Turning up to your next sessions restores your standing.');
   if (r.noShows > 0) tips.push('Cancel inside the free window instead of not turning up: a cancellation does not count as a no-show.');
+  if ((r.lateCancellations ?? 0) > 0) tips.push('Cancel inside the free window: late cancellations lower your score a little.');
+  if ((r.missedPayments ?? 0) > 0) tips.push('Send your bank transfer before the hold runs out: an unpaid hold lowers your score.');
   if (r.isNew) tips.push('Play a few sessions: every session you attend raises your score.');
   tips.push('Confirm attendance when Matchify reminds you, so the facility knows you are coming.');
   if (r.attended > 0 && r.noShows === 0) tips.push('Great record. Keep it up to stay in the Excellent tier.');

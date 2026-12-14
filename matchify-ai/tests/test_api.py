@@ -82,3 +82,12 @@ def test_key_check_rejects_near_misses(client):
     assert client.get("/models", headers={"X-API-Key": "test-ke"}).status_code == 401
     assert client.get("/models", headers={"X-API-Key": "test-key "}).status_code == 401
     assert client.get("/models", headers={"X-API-Key": ""}).status_code == 401
+
+
+def test_reliability_counts_late_cancellations_and_payments_like_migration_023(client):
+    score = lambda **kw: client.post("/score/reliability", json=kw, headers=KEY).json()["reliability_score"]
+    base = {"present_count": 0, "absent_count": 0}
+    assert score(**base) == 80  # unchanged without the new counts
+    assert score(**base, late_cancellations=1) == 67  # 100 x 4 / 6
+    assert score(**base, missed_payments=1) == 57  # 100 x 4 / 7
+    assert score(**base, on_time_payments=1) == 82  # 100 x 4.5 / 5.5

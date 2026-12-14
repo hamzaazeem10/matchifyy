@@ -53,6 +53,8 @@ export interface ConversationState {
   topic: Topic | null;
   /** Recent misses (unclear answers, thumbs down) in this conversation. */
   strikes: number;
+  /** A reply language the user picked in the app; overrides detection. */
+  preferred?: Lang;
 }
 
 export interface Classified {
@@ -223,7 +225,7 @@ export interface Participant {
 }
 
 export async function respond(who: Participant, text: string, history: LlmTurn[], state: ConversationState): Promise<Outcome> {
-  const lang = conversationLanguage(state.lang, text);
+  const lang = state.preferred ?? conversationLanguage(state.lang, text);
   let cls = await classify(text);
   const ownSport = cls.entities.sport; // named in this message (follow-ups below may borrow the last one)
   const c: Ctx = { ...who, lang, text, entities: cls.entities };

@@ -17,6 +17,7 @@ const REQUIRED: { migration: string; sql: string }[] = [
   { migration: '020_manual_payments.sql', sql: `SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'payments' AND column_name = 'hold_expires_at'` },
   { migration: '021_booking_check_in.sql', sql: `SELECT 1 WHERE to_regclass('public.booking_check_ins') IS NOT NULL AND to_regprocedure('public.issue_check_in_token(bigint)') IS NOT NULL` },
   { migration: '022_facility_details.sql', sql: `SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'grounds' AND column_name = 'parking_spaces'` },
+  { migration: '023_proposal_scope_fixes.sql', sql: `SELECT 1 WHERE to_regclass('public.platform_settings') IS NOT NULL AND to_regprocedure('public.reliability_factors(bigint)') IS NOT NULL` },
 ];
 
 /** The migrations whose objects are missing, in order and without repeats; empty when the database is ready. */

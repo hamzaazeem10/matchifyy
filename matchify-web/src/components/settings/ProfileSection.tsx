@@ -16,6 +16,15 @@ import { roleLabels } from '@/utils/roles';
 import { isValidPkMobile } from '@/utils/validation';
 import type { ProfileFormValues, UserProfile } from '@/types';
 
+/** Whole years between a YYYY-MM-DD date and `today`, or null for an unreadable date. */
+function ageOn(dateOfBirth: string, today: Date): number | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateOfBirth);
+  if (!m) return null;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const before = today.getMonth() + 1 < mo || (today.getMonth() + 1 === mo && today.getDate() < d);
+  return today.getFullYear() - y - (before ? 1 : 0);
+}
+
 interface SectionProps {
   onDirtyChange: (dirty: boolean) => void;
 }
@@ -23,7 +32,11 @@ interface SectionProps {
 function ProfileForm({ profile, onDirtyChange }: SectionProps & { profile: UserProfile }) {
   const { user, updateUser } = useAuth();
   const toast = useToast();
-  const form = useSettingsForm<ProfileFormValues>({ fullName: profile.fullName, phone: profile.phone }, onDirtyChange);
+  const isPlayer = profile.role === 'player' || profile.role === 'team_captain';
+  const initial: ProfileFormValues = isPlayer
+    ? { fullName: profile.fullName, phone: profile.phone, dateOfBirth: profile.dateOfBirth ?? '' }
+    : { fullName: profile.fullName, phone: profile.phone };
+  const form = useSettingsForm<ProfileFormValues>(initial, onDirtyChange);
   const [errors, setErrors] = useState<Partial<Record<keyof ProfileFormValues, string>>>({});
   const [serverError, setServerError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -41,6 +54,10 @@ function ProfileForm({ profile, onDirtyChange }: SectionProps & { profile: UserP
     if (form.values.fullName.trim().length < 3) next.fullName = 'Enter your full name (at least 3 characters).';
     if (!form.values.phone.trim()) next.phone = 'Phone number is required.';
     else if (!isValidPkMobile(form.values.phone)) next.phone = 'Enter a valid Pakistani mobile number, e.g. 0300 1234567.';
+    if (form.values.dateOfBirth) {
+      const age = ageOn(form.values.dateOfBirth, new Date());
+      if (age === null || age < 10 || age > 100) next.dateOfBirth = 'Enter a date of birth between 10 and 100 years ago.';
+    }
     setErrors(next);
     if (Object.keys(next).length > 0) return;
 
@@ -48,7 +65,7 @@ function ProfileForm({ profile, onDirtyChange }: SectionProps & { profile: UserP
     setServerError(null);
     try {
       const saved = await settingsService.updateProfile(user, form.values);
-      form.markSaved({ fullName: saved.fullName, phone: saved.phone });
+      form.markSaved(isPlayer ? { fullName: saved.fullName, phone: saved.phone, dateOfBirth: saved.dateOfBirth ?? '' } : { fullName: saved.fullName, phone: saved.phone });
       updateUser({ full_name: saved.fullName });
       toast({ title: 'Profile updated', tone: 'success' });
     } catch (err) {
@@ -81,6 +98,17 @@ function ProfileForm({ profile, onDirtyChange }: SectionProps & { profile: UserP
         <Input label="Full name" autoComplete="name" required value={form.values.fullName} onChange={(e) => change({ fullName: e.target.value })} error={errors.fullName} />
         <Input label="Email" type="email" value={profile.email} readOnly hint="Your email is how you sign in. Contact support if you need to change it." />
         <Input label="Phone" type="tel" autoComplete="tel" required value={form.values.phone} onChange={(e) => change({ phone: e.target.value })} placeholder="0300 1234567" error={errors.phone} />
+        {isPlayer && (
+          <Input
+            label="Date of birth (optional)"
+            type="date"
+            autoComplete="bday"
+            value={form.values.dateOfBirth ?? ''}
+            onChange={(e) => change({ dateOfBirth: e.target.value })}
+            error={errors.dateOfBirth}
+            hint="Only you see this. Players over 35 get recovery advice sooner in the training-load check."
+          />
+        )}
       </div>
 
       {serverError && (

@@ -18,6 +18,12 @@ export interface Reliability {
   reviewsCount: number;
   averageRating: number | null;
   isNew: boolean;
+  /** Cancelled after the free window (lowers the score; not a no-show). */
+  lateCancellations: number;
+  /** Bank-transfer holds that ran out with nothing paid (lowers the score). */
+  missedPayments: number;
+  /** Completed bookings that were paid before the session started (raise the score). */
+  onTimePayments: number;
 }
 
 interface Row {
@@ -27,16 +33,20 @@ interface Row {
   no_shows: number;
   reviews_count: number;
   average_rating: number | null;
+  late_cancellations: number;
+  missed_payments: number;
+  on_time_payments: number;
 }
 
 /**
  * Reliability for several players at once, computed by the database's reliability_breakdown() from recorded
- * attendance (bookings and matches) and player reviews. Same formula as the web app's computeReliability().
+ * attendance (bookings and matches), player reviews, late cancellations and payment behaviour (migration 023). Same formula as the web app's computeReliability().
  */
 export async function reliabilityOf(userIds: string[], db: Queryable = pool): Promise<Record<string, Reliability>> {
   if (userIds.length === 0) return {};
   const { rows } = await db.query<Row>(
-    `SELECT u.user_id, r.* FROM users u CROSS JOIN LATERAL reliability_breakdown(u.user_id) r WHERE u.user_id = ANY($1::bigint[])`,
+    `SELECT u.user_id, r.*, f.* FROM users u CROSS JOIN LATERAL reliability_breakdown(u.user_id) r CROSS JOIN LATERAL reliability_factors(u.user_id) f
+      WHERE u.user_id = ANY($1::bigint[])`,
     [userIds],
   );
   return Object.fromEntries(
@@ -50,6 +60,9 @@ export async function reliabilityOf(userIds: string[], db: Queryable = pool): Pr
         reviewsCount: r.reviews_count,
         averageRating: r.average_rating === null ? null : Number(r.average_rating),
         isNew: r.attended + r.no_shows + r.reviews_count === 0,
+        lateCancellations: r.late_cancellations,
+        missedPayments: r.missed_payments,
+        onTimePayments: r.on_time_payments,
       },
     ]),
   );

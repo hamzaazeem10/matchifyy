@@ -16,6 +16,7 @@ import { Text } from '@/components/ui/Text';
 import { formatAgo, formatPKR } from '@/lib/format';
 import { useTheme } from '@/theme/ThemeProvider';
 import { radius } from '@/theme/tokens';
+import { AskAssistant } from '@/components/ai/AskAssistant';
 
 const AMOUNTS = [1000, 2500, 5000, 10000];
 
@@ -131,6 +132,10 @@ export default function WalletScreen() {
           {formatPKR(data.balance)}
         </Text>
       </View>
+      <AskAssistant
+        question={role === 'ground_owner' ? 'When do wallet payments reach me, and how do withdrawals work?' : 'How do wallet top-ups and refunds work?'}
+        label="Questions about your wallet? Ask the assistant"
+      />
       {isPlayer(role) && data.demoMoney && <TopUp />}
       {isPlayer(role) && data.demoMoney === false && <Notice tone="info">To add money, use the website’s Wallet page. You can also pay at the venue or by bank transfer.</Notice>}
       {role === 'ground_owner' && data.demoMoney && <Payout balance={data.balance} />}

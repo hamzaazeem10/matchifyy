@@ -77,7 +77,7 @@ beforeAll(async () => {
 
 describe('reliability', () => {
   it('starts new players at 80', async () => {
-    expect(await reliability(player)).toEqual({ score: 80, tier: 'Good', attended: 0, noShows: 0, reviewsCount: 0, averageRating: null, isNew: true });
+    expect(await reliability(player)).toEqual({ score: 80, tier: 'Good', attended: 0, noShows: 0, reviewsCount: 0, averageRating: null, isNew: true, lateCancellations: 0, missedPayments: 0, onTimePayments: 0 });
     expect((await request(app).get('/api/players/reliability').query({ ids: player.user.id })).status).toBe(401);
     expect((await request(app).get('/api/players/reliability').set(as(owner)).query({ ids: 'x' })).body).toEqual({});
   });

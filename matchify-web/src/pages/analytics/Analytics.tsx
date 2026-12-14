@@ -138,7 +138,8 @@ export function Analytics() {
 
       <AnalyticsFilters filters={filters} onChange={patchFilters} facilities={facilities} courts={courts} rangeError={rangeError} hasFilters={hasFilters} onClear={() => setFilters(defaultFilters)} />
 
-      {!isAdmin && <DemandForecastCard facilityId={filters.facilityId !== 'all' ? filters.facilityId : undefined} names={Object.fromEntries(facilities.map((f) => [f.id, f.name]))} />}
+      {/* Admins see it too (proposal 6.14: "peak-hour heat map visible on admin dashboard"): approved venues (up to 30 at once), or one. */}
+      <DemandForecastCard facilityId={filters.facilityId !== 'all' ? filters.facilityId : undefined} names={Object.fromEntries(facilities.map((f) => [f.id, f.name]))} />
       {!isAdmin && <DemandInsightsCard facilityId={filters.facilityId !== 'all' ? filters.facilityId : facilities[0]?.id} name={facilities.find((f) => f.id === (filters.facilityId !== 'all' ? filters.facilityId : facilities[0]?.id))?.name} />}
       {user?.role === 'ground_owner' && <RevenueForecastCard facilityId={filters.facilityId !== 'all' ? filters.facilityId : facilities[0]?.id} name={facilities.find((f) => f.id === (filters.facilityId !== 'all' ? filters.facilityId : facilities[0]?.id))?.name} />}
 

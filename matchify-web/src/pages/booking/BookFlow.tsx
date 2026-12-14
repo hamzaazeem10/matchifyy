@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AskAssistant } from '@/components/ai/AskAssistant';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
@@ -85,6 +86,11 @@ export function BookFlow() {
         <p className="mt-1 text-sm text-text-muted">
           {facility.area}, {facility.region}
         </p>
+        {step !== 'done' && (
+          <div className="mt-2">
+            <AskAssistant question="How does booking and cancelling work on Matchify?">Questions about booking? Ask the assistant</AskAssistant>
+          </div>
+        )}
       </div>
 
       <BookingStepper current={step} />

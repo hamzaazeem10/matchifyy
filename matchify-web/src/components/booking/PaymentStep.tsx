@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Landmark, Loader2, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
+import { AskAssistant } from '@/components/ai/AskAssistant';
 import type { ChosenSlot } from '@/components/booking/BookingSummary';
 import { useAuth } from '@/hooks/useAuth';
 import { ApiRequestError } from '@/services/api';
@@ -148,7 +149,7 @@ export function PaymentStep({ facility, chosen, onBack, onBooked, onSlotTaken }:
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
       <Card>
-        <CardHeader title="Payment method" description="Choose how you’d like to pay." />
+        <CardHeader title="Payment method" description="Choose how you’d like to pay." action={<AskAssistant question="Which payment method should I use, and how do refunds work?">Help with paying</AskAssistant>} />
         <div role="radiogroup" aria-label="Payment method" className="flex flex-col gap-3">
           {methods.map((m) => (
             <label

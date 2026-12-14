@@ -7,6 +7,7 @@ import { ApiError, messageOf } from '@/api/http';
 import { newBookingKey, useCreateBooking, useWallet } from '@/api/queries';
 import type { PaymentMethod } from '@/api/types';
 import { useUser } from '@/auth/session';
+import { AskAssistant } from '@/components/ai/AskAssistant';
 import { InjuryAdvice } from '@/components/ai/InjuryAdvice';
 import { SuggestionCard } from '@/components/ai/SuggestionCard';
 import { Meta } from '@/components/cards/cards';
@@ -100,6 +101,7 @@ export default function BookScreen() {
         <Row label={methods.find((m) => m.key === method)?.detail ?? ''} detail={method === 'wallet' && balance !== undefined ? `Wallet balance: ${formatPKR(balance)}` : undefined} last />
       </Group>
       {prepay && <Notice tone="info">This venue needs payment up front, so paying at the venue isn’t offered.</Notice>}
+      <AskAssistant question="Which payment method should I use, and how do refunds work?" label="Questions about paying? Ask the assistant" />
       {short && (
         <Notice tone="warning" action={<Button label="Open wallet" variant="secondary" size="md" style={{ alignSelf: 'flex-start' }} onPress={() => router.push('/wallet')} />}>
           Your wallet has {formatPKR(balance ?? 0)}, which isn’t enough for this booking.
