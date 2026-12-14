@@ -65,7 +65,8 @@ const config: ExpoConfig = {
     ['expo-notifications', { icon: './assets/images/notification.png', color: '#b4471e', defaultChannel: 'account' }],
   ],
   experiments: { typedRoutes: true },
-  extra: { pushEnabled: hasFirebase },
+  owner: 'hamzaazeems-team',
+  extra: { pushEnabled: hasFirebase, eas: { projectId: 'b319ec03-e5ef-4cbe-86ed-e1c021292928' } },
 };
 
 export default config;
