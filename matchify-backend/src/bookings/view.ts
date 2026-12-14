@@ -2,6 +2,7 @@ import { pool, type Queryable } from '../db.js';
 import { notFound } from '../errors.js';
 import { sportSlug } from '../sports.js';
 import { hhmm } from '../venues/access.js';
+import { checkInOf, lifecycleOf } from './lifecycle.js';
 
 /** Database <-> web app vocabularies. */
 export type WebBookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled';
@@ -115,6 +116,16 @@ export interface BookingRow {
   attendance_status: string | null;
   attendance_marked_at: Date | null;
   session_ended: boolean;
+  /** Check-in (migration 021). */
+  check_in_token: string | null;
+  checked_in_at: Date | null;
+  checked_in_by_name: string | null;
+  check_in_failed: number | null;
+  check_in_locked_until: Date | null;
+  /** The session's start and end, and the database clock, as instants (Pakistan time, like every slot). */
+  starts_at: Date;
+  ends_at: Date;
+  db_now: Date;
 }
 
 /** Bookings joined with everything the screens show. The newest live payment wins when there are several. */
@@ -131,7 +142,9 @@ export const BOOKING_FROM = `
      ORDER BY (p.payment_status IN ('Pending', 'Submitted', 'Paid')) DESC, p.payment_id DESC
      LIMIT 1
   ) p ON true
-  LEFT JOIN booking_attendance ba ON ba.booking_id = b.booking_id`;
+  LEFT JOIN booking_attendance ba ON ba.booking_id = b.booking_id
+  LEFT JOIN booking_check_ins ck ON ck.booking_id = b.booking_id
+  LEFT JOIN users cku ON cku.user_id = ck.verified_by`;
 
 export const BOOKING_COLUMNS = `
   b.booking_id, b.slot_id, s.court_id, c.ground_id, g.owner_id, b.user_id, u.first_name, u.last_name, u.phone, u.email,
@@ -142,7 +155,13 @@ export const BOOKING_COLUMNS = `
   p.paid_at, p.created_at AS payment_created_at, p.refunded_at,
   p.advance_amount, p.approved_amount, p.balance_received_at, p.hold_expires_at, p.review_note,
   ba.status AS attendance_status, ba.marked_at AS attendance_marked_at,
-  (s.slot_date + s.end_time) <= app_now() AS session_ended`;
+  (s.slot_date + s.end_time) <= app_now() AS session_ended,
+  ck.token AS check_in_token, ck.verified_at AS checked_in_at, cku.first_name AS checked_in_by_name,
+  ck.failed_attempts AS check_in_failed,
+  CASE WHEN ck.locked_until > now() THEN ck.locked_until END AS check_in_locked_until,
+  (s.slot_date + s.start_time) AT TIME ZONE 'Asia/Karachi' AS starts_at,
+  (s.slot_date + s.end_time) AT TIME ZONE 'Asia/Karachi' AS ends_at,
+  app_now() AT TIME ZONE 'Asia/Karachi' AS db_now`;
 
 type Tone = 'neutral' | 'success' | 'warning' | 'danger';
 
@@ -175,13 +194,20 @@ function history(r: BookingRow) {
     add('cancelled', label, r.cancelled_at, 'danger');
   }
   if (r.payment_status === 'Refunded') add('refunded', 'Payment refunded', r.refunded_at ?? r.cancelled_at, 'neutral');
-  if (r.attendance_status === 'Present') add('attendance', 'Marked present', r.attendance_marked_at, 'success');
+  add('checked_in', `Checked in with code${r.checked_in_by_name ? ` by ${r.checked_in_by_name}` : ''}`, r.checked_in_at, 'success');
+  if (r.attendance_status === 'Present' && !r.checked_in_at) add('attendance', 'Marked present', r.attendance_marked_at, 'success');
   if (r.attendance_status === 'Absent') add('attendance', 'Marked as no-show', r.attendance_marked_at, 'danger');
   return events.sort((a, b) => a.at.localeCompare(b.at));
 }
 
 
-export function toBooking(r: BookingRow) {
+/**
+ * Who the booking is being shown to: its own player (who alone gets the check-in code), the venue (owner, staff or an
+ * administrator: wrong-code attempts left), or anyone else (neither).
+ */
+export type BookingViewer = 'player' | 'venue' | 'other';
+
+export function toBooking(r: BookingRow, viewer: BookingViewer = 'other') {
   const status = webBookingStatus(r.booking_status);
   return {
     id: r.booking_id,
@@ -221,6 +247,10 @@ export function toBooking(r: BookingRow) {
             ? 'upcoming'
             : 'not_marked',
     history: history(r),
+    /** The booking tracker (bookings/lifecycle.ts): its stage and every step with its time. */
+    lifecycle: lifecycleOf(r),
+    // (rows.map(toBooking) passes an index as the second argument: anything unexpected is 'other'.)
+    checkIn: checkInOf(r, viewer === 'player' || viewer === 'venue' ? viewer : 'other'),
     ...(r.cancellation_reason ? { cancellationReason: r.cancellation_reason } : {}),
   };
 }

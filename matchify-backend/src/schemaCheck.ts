@@ -15,6 +15,7 @@ const REQUIRED: { migration: string; sql: string }[] = [
   { migration: '019_partial_refunds.sql', sql: `SELECT 1 WHERE to_regprocedure('public.payment_kept(text, numeric, numeric)') IS NOT NULL` },
   { migration: '020_manual_payments.sql', sql: `SELECT 1 WHERE to_regclass('public.owner_payment_accounts') IS NOT NULL AND to_regprocedure('public.expire_payment_holds()') IS NOT NULL` },
   { migration: '020_manual_payments.sql', sql: `SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'payments' AND column_name = 'hold_expires_at'` },
+  { migration: '021_booking_check_in.sql', sql: `SELECT 1 WHERE to_regclass('public.booking_check_ins') IS NOT NULL AND to_regprocedure('public.issue_check_in_token(bigint)') IS NOT NULL` },
 ];
 
 /** The migrations whose objects are missing, in order and without repeats; empty when the database is ready. */

@@ -12,6 +12,7 @@ import { rateLimit } from 'express-rate-limit';
 import { config } from '../config.js';
 import { limiterStore } from '../rateLimitStore.js';
 import { ownerSettings } from './settings.js';
+import { checkInBooking } from './checkIn.js';
 import { openTransfer } from '../payments/manual.js';
 import { applyPenalties, assertCanBook, cancellationFacts, recordLateCancellation, snapshotPolicy } from '../attendance/penalties.js';
 import { ATTENDANCE_WINDOW_DAYS, cancellationRefusal, computeCancellation } from '../attendance/rules.js';
@@ -104,7 +105,7 @@ bookingsRouter.post('/', requireRole('player', 'team_captain'), requireVerifiedE
     if (!found) return null;
     if (found.user_id !== auth.userId) throw conflict('Please refresh the page and try again.');
     const row = await loadBooking(found.booking_id);
-    return { booking: toBooking(row), outcome: outcomeOf(row) };
+    return { booking: toBooking(row, 'player'), outcome: outcomeOf(row) };
   };
 
   // A retried request (double-click, flaky network) gets the booking it already made.
@@ -204,7 +205,7 @@ bookingsRouter.post('/', requireRole('player', 'team_captain'), requireVerifiedE
         `${row.ground_name}: ${describe(row)} ${outcome === 'confirmed' ? 'is confirmed.' : outcome === 'awaiting_payment' ? `is held for you. Send the payment to the venue’s bank account, then enter the amount and transaction reference in the booking.` : 'is awaiting confirmation.'}`,
         bookingId,
       );
-      return { booking: toBooking(row), outcome };
+      return { booking: toBooking(row, 'player'), outcome };
     });
     res.status(201).json(result);
     // AI checks run after the response: they never slow down or block a booking.
@@ -251,7 +252,7 @@ bookingsRouter.get('/mine', async (req, res) => {
     [authOf(req).userId, statuses, q.from ?? null, q.to ?? null, q.limit, q.offset],
   );
   res.setHeader('X-Total-Count', String(rows[0]?.total ?? 0));
-  res.json(rows.map(toBooking));
+  res.json(rows.map((r) => toBooking(r, 'player')));
 });
 
 // ------------------------------------------------------------------ owner list
@@ -347,7 +348,7 @@ bookingsRouter.get('/', requireRole('ground_owner', 'facility_staff', 'admin'), 
      LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`,
     statusParams,
   );
-  res.json({ data: rows.map(toBooking), page, pageSize, total, totalPages, counts });
+  res.json({ data: rows.map((r) => toBooking(r, 'venue')), page, pageSize, total, totalPages, counts });
 });
 
 bookingsRouter.get('/by-slot', requireRole('ground_owner', 'facility_staff', 'admin'), async (req, res) => {
@@ -361,12 +362,14 @@ bookingsRouter.get('/by-slot', requireRole('ground_owner', 'facility_staff', 'ad
     [slotId, auth.role === 'admin', auth.userId],
   );
   if (!rows[0]) throw notFound('No booking was found for this slot.');
-  res.json(toBooking(rows[0]));
+  res.json(toBooking(rows[0], 'venue'));
 });
 
 bookingsRouter.get('/:id', async (req, res) => {
   const id = parseId(req.params.id, 'Booking');
-  res.json(toBooking(await visibleBooking(req, id)));
+  await settleDueBookings(); // so the tracker never shows a session that has ended as still to come
+  const row = await visibleBooking(req, id);
+  res.json(toBooking(row, row.user_id === authOf(req).userId ? 'player' : 'venue'));
 });
 
 // ------------------------------------------------------------------ owner actions
@@ -392,7 +395,7 @@ bookingsRouter.patch('/:id/confirm', requireRole('ground_owner', 'facility_staff
     await notify(db, b.user_id, 'Booking confirmed', `${b.ground_name} confirmed ${describe(b)}.`, id);
     return loadBooking(id, db);
   });
-  res.json(toBooking(row));
+  res.json(toBooking(row, 'venue'));
 });
 
 const cancelBody = z.object({ reason: z.string().trim().max(500).optional() }).optional();
@@ -422,7 +425,12 @@ bookingsRouter.patch('/:id/cancel', async (req, res) => {
     }
     return loadBooking(id, db);
   });
-  res.json(toBooking(row));
+  res.json(toBooking(row, row.user_id === auth.userId ? 'player' : 'venue'));
+});
+
+/** The venue verifies the player's check-in code (bookings/checkIn.ts). */
+bookingsRouter.post('/:id/check-in', async (req, res) => {
+  res.json(await checkInBooking(req));
 });
 
 const markPaidBody = z.object({ reference: z.string().trim().max(100).optional() }).optional();
@@ -446,7 +454,7 @@ bookingsRouter.post('/:id/mark-paid', requireRole('ground_owner', 'facility_staf
     await notify(db, b.user_id, 'Payment received', `${b.ground_name} received your ${pkr(b.payment_amount ?? b.amount)} for ${describe(b)}.`, id);
     return loadBooking(id, db);
   });
-  res.json(toBooking(row));
+  res.json(toBooking(row, 'venue'));
 });
 
 
@@ -467,6 +475,9 @@ bookingsRouter.put('/:id/attendance', requireRole('ground_owner', 'facility_staf
     const b = isAdmin ? await lockBooking(db, id) : await ownedForUpdate(req, db, id);
     if (b.booking_status !== 'Confirmed' && b.booking_status !== 'Completed') {
       throw conflict('Attendance is recorded for confirmed bookings only.');
+    }
+    if (dbStatus === 'Absent' && b.checked_in_at && !isAdmin) {
+      throw conflict('This player checked in with their code, so they can’t be marked as a no-show. Ask an administrator if this is wrong.');
     }
     const { rows: timing } = await db.query<{ started: boolean; too_late: boolean }>(
       `SELECT ($1::date + $2::time) <= app_now() AS started,
@@ -523,5 +534,5 @@ bookingsRouter.put('/:id/attendance', requireRole('ground_owner', 'facility_staf
     }
     return loadBooking(id, db);
   });
-  res.json(toBooking(row));
+  res.json(toBooking(row, 'venue'));
 });
