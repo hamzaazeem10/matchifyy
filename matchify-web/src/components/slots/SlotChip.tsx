@@ -20,15 +20,15 @@ export function SlotChip({ slot, onClick }: { slot: Slot; onClick: (slot: Slot) 
       onClick={() => onClick(slot)}
       aria-label={`${formatTimeRange(slot.start_time, slot.end_time)}, ${labels[slot.status]}, ${formatPKR(slot.price)}`}
       className={[
-        'flex flex-col gap-1 rounded-xl border px-3 py-2.5 text-left transition-colors active:scale-[0.99]',
+        'flex flex-col gap-1 rounded-xl border px-3 py-2.5 text-left transition-colors active:scale-[0.99] outline-none focus-visible:ring-2 focus-visible:ring-brand/50',
         styles[slot.status],
       ].join(' ')}
     >
       <span className="text-xs font-semibold leading-tight">{formatTimeRange(slot.start_time, slot.end_time)}</span>
-      <span className="flex items-center gap-1 text-[11px] opacity-90">
+      <span className="flex items-center gap-1 text-[11px] font-medium">
         <Icon size={12} aria-hidden="true" /> {labels[slot.status]}
       </span>
-      <span className="text-[11px] tabular-nums opacity-80">{formatPKR(slot.price)}</span>
+      <span className="text-[11px] tabular-nums text-text-muted">{formatPKR(slot.price)}</span>
     </button>
   );
 }

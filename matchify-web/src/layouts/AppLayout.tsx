@@ -55,7 +55,7 @@ export function AppLayout() {
 
         <div className="flex min-w-0 flex-1 flex-col">
           <Header onMenuClick={() => setMobileNavOpen(true)} />
-          <main ref={mainRef} className="flex flex-1 flex-col overflow-y-auto p-5 pb-24 lg:p-8 lg:pb-24">
+          <main ref={mainRef} className="isolate flex flex-1 flex-col overflow-y-auto p-5 pb-24 lg:p-8 lg:pb-24">
             <VerifyEmailBanner />
             <div key={location.pathname.split('/')[1]} className="animate-fade-up flex flex-1 flex-col">
               <Outlet />

@@ -4,7 +4,7 @@ import type { StandingRow } from '@/types';
 /** League table. Position, then the usual columns; the leader is marked in words as well as colour. */
 export function StandingsTable({ rows, finished }: { rows: StandingRow[]; finished: boolean }) {
   return (
-    <div tabIndex={0} className="overflow-x-auto">
+    <div tabIndex={0} className="relative overflow-x-auto">
       <table className="w-full min-w-[34rem] text-sm">
         <caption className="sr-only">League table: 3 points for a win, 1 for a draw. Ties are split by goal difference, then goals scored.</caption>
         <thead>

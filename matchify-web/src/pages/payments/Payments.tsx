@@ -218,7 +218,7 @@ export function Payments() {
         {listError ? (
           <ErrorState title="We couldn't load payments" onRetry={() => { setListError(false); setListAttempt((a) => a + 1); }} />
         ) : !result ? (
-          <div className="flex flex-col gap-3" aria-busy="true" aria-label="Loading payments">
+          <div className="flex flex-col gap-3" role="group" aria-busy="true" aria-label="Loading payments">
             {[0, 1, 2, 3, 4].map((i) => (
               <Skeleton key={i} className="h-16" />
             ))}

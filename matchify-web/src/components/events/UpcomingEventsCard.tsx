@@ -36,7 +36,7 @@ export function UpcomingEventsCard() {
         }
       />
       {state.status === 'loading' ? (
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2" role="status" aria-busy="true" aria-label="Loading events">
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-2" role="group" aria-busy="true" aria-label="Loading events">
           <Skeleton className="h-24" />
           <Skeleton className="h-24" />
         </div>

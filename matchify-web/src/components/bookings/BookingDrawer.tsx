@@ -106,7 +106,7 @@ export function BookingDrawer({ content, reliability, acting, onClose, onRetry, 
   return (
     <Drawer open onClose={onClose} title={booking ? `Booking ${booking.reference}` : 'Booking details'} footer={footer}>
       {content.status === 'loading' && (
-        <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading booking">
+        <div className="flex flex-col gap-4" role="group" aria-busy="true" aria-label="Loading booking">
           <Skeleton className="h-8 w-2/3" />
           <Skeleton className="h-28" />
           <Skeleton className="h-28" />

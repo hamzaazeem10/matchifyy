@@ -147,7 +147,7 @@ export function Analytics() {
         <ErrorState title="We couldn't load analytics" description={error} onRetry={() => { setError(null); setAttempt((a) => a + 1); }} />
       ) : !report ? (
         rangeError ? null : (
-          <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading analytics">
+          <div className="flex flex-col gap-4" role="group" aria-busy="true" aria-label="Loading analytics">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
               {[0, 1, 2, 3, 4].map((i) => (
                 <Skeleton key={i} className="h-32" />
