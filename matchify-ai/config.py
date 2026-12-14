@@ -32,7 +32,10 @@ DATABASE_SSL = {"true": "require", "1": "require", "on": "require", "false": "di
 API_KEY = os.environ.get("AI_API_KEY", "")
 ALLOWED_ORIGINS = [o.strip() for o in os.environ.get("ALLOWED_ORIGINS", "").split(",") if o.strip()]
 
-MODEL_DIR = Path(os.environ.get("MATCHIFY_MODEL_DIR", BASE_DIR / "models"))
+# On Vercel only /tmp is writable, and it is emptied when an instance stops: models are retrained on a cold start.
+MODEL_DIR = Path(
+    os.environ.get("MATCHIFY_MODEL_DIR") or ("/tmp/matchify-models" if os.environ.get("VERCEL") else BASE_DIR / "models")
+)
 
 # Optional LLM fallback for the chatbot (Groq). Without a key the chatbot still answers its scripted topics.
 GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
