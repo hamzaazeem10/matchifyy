@@ -12,6 +12,7 @@ import { limiterStore } from '../rateLimitStore.js';
 import { sportSlug } from '../sports.js';
 import { hhmm, parseId } from './access.js';
 import { parseAmenityQuery } from './amenities.js';
+import { loadDetails } from './details.js';
 
 /**
  * What players see. A facility is visible only when an admin has approved it, it is open, its owner's
@@ -370,7 +371,7 @@ discoveryRouter.get('/:id', optionalAuth, async (req, res) => {
   const row = rows[0];
   if (!row) throw notFound('Facility not found. It may no longer be available.');
 
-  const [{ rows: details }, { rows: courts }, { rows: reviews }, { rows: hours }] = await Promise.all([
+  const [{ rows: details }, { rows: courts }, { rows: reviews }, { rows: hours }, offered] = await Promise.all([
     pool.query<{ description: string | null; contact_phone: string | null }>(
       'SELECT description, contact_phone FROM grounds WHERE ground_id = $1',
       [id],
@@ -393,11 +394,13 @@ discoveryRouter.get('/:id', optionalAuth, async (req, res) => {
         WHERE c.ground_id = $1 AND ${COURT_BOOKABLE_SQL} AND s.slot_date BETWEEN app_now()::date AND app_now()::date + 6`,
       [id],
     ),
+    loadDetails(pool, id),
   ]);
 
   const viewer = req.auth ? { userId: req.auth.userId, role: req.auth.role } : undefined;
   res.json({
     ...toSummary(row),
+    ...offered,
     description: details[0]?.description ?? '',
     phone: details[0]?.contact_phone ?? '',
     ...(row.latitude !== null ? { latitude: Number(row.latitude) } : {}),
