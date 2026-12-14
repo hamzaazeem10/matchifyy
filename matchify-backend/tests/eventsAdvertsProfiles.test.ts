@@ -160,7 +160,7 @@ describe('reminders', () => {
   it('both teams are reminded of a game in the next day, once, and again if it is moved', async () => {
     const { rows } = await pool.query<{ tournament_id: string }>(
       `INSERT INTO tournaments (organizer_id, ground_id, sport_id, tournament_name, registration_start, registration_end, tournament_start, tournament_end, entry_fee, max_teams, tournament_status, tournament_format)
-       SELECT $1, $2, sport_id, 'Reminder Cup', CURRENT_TIMESTAMP, app_now()::date, app_now()::date, app_now()::date + 2, 0, 4, 'Ongoing', 'SingleElimination' FROM sports WHERE sport_name = 'Futsal' RETURNING tournament_id`,
+       SELECT $1, $2, sport_id, 'Reminder Cup', app_now()::date - 1, app_now()::date, app_now()::date, app_now()::date + 2, 0, 4, 'Ongoing', 'SingleElimination' FROM sports WHERE sport_name = 'Futsal' RETURNING tournament_id`,
       [owner.user.id, facilityId],
     );
     const id = rows[0]!.tournament_id;
