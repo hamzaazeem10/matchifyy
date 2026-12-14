@@ -246,7 +246,7 @@ export function Recommendations() {
       {current?.error ? (
         <ErrorState title="We couldn’t load your recommendations" onRetry={() => setAttempt((a) => a + 1)} />
       ) : !result ? (
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3" role="status" aria-busy="true" aria-label="Loading recommendations">
+        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-3" role="group" aria-busy="true" aria-label="Loading recommendations">
           {[0, 1, 2].map((i) => <Skeleton key={i} className="h-96 rounded-3xl" />)}
         </div>
       ) : (

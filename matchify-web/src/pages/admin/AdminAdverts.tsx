@@ -56,7 +56,7 @@ export function AdminAdverts() {
       {state.status === 'error' ? (
         <ErrorState title="We couldn't load adverts" onRetry={reload} />
       ) : !list ? (
-        <div className="flex flex-col gap-4" role="status" aria-busy="true" aria-label="Loading adverts">
+        <div className="flex flex-col gap-4" role="group" aria-busy="true" aria-label="Loading adverts">
           <Skeleton className="h-44" />
           <Skeleton className="h-44" />
         </div>

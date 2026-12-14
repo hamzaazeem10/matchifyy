@@ -16,7 +16,7 @@ export function PaymentSummaryCards({ summary, error, onRetry }: PaymentSummaryC
 
   if (!summary) {
     return (
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5" role="status" aria-busy="true" aria-label="Loading earnings">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5" role="group" aria-busy="true" aria-label="Loading earnings">
         {[0, 1, 2, 3, 4].map((i) => (
           <Skeleton key={i} className="h-32" />
         ))}

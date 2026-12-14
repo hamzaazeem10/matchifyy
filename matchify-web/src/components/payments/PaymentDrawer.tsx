@@ -86,7 +86,7 @@ export function PaymentDrawer({ content, acting, onClose, onRetry, onRefund }: P
   return (
     <Drawer open onClose={onClose} title={payment ? `Payment · ${payment.bookingReference}` : 'Payment details'} footer={footer}>
       {content.status === 'loading' && (
-        <div className="flex flex-col gap-4" role="status" aria-busy="true" aria-label="Loading payment">
+        <div className="flex flex-col gap-4" role="group" aria-busy="true" aria-label="Loading payment">
           <Skeleton className="h-8 w-2/3" />
           <Skeleton className="h-28" />
           <Skeleton className="h-28" />

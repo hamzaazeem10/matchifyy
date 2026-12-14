@@ -27,7 +27,7 @@ export function SlotDayLayout({ manager: m, children }: SlotDayLayoutProps) {
   }
   if (m.baseStatus === 'loading') {
     return (
-      <div className="flex flex-col gap-4" role="status" aria-busy="true" aria-label="Loading slots">
+      <div className="flex flex-col gap-4" role="group" aria-busy="true" aria-label="Loading slots">
         <Skeleton className="h-28" />
         <Skeleton className="h-56" />
       </div>
@@ -96,7 +96,7 @@ export function SlotDayLayout({ manager: m, children }: SlotDayLayoutProps) {
       {m.slotsError ? (
         <ErrorState title="We couldn't load slots for this day" onRetry={m.retrySlots} />
       ) : m.loadingSlots ? (
-        <div className="flex flex-col gap-4" role="status" aria-busy="true" aria-label="Loading slots">
+        <div className="flex flex-col gap-4" role="group" aria-busy="true" aria-label="Loading slots">
           {[0, 1].map((i) => (
             <Skeleton key={i} className="h-48" />
           ))}

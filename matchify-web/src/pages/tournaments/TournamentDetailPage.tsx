@@ -72,7 +72,7 @@ export function TournamentDetailPage() {
 
   if (!current) {
     return (
-      <div className="flex flex-col gap-6" role="status" aria-busy="true" aria-label="Loading tournament">
+      <div className="flex flex-col gap-6" role="group" aria-busy="true" aria-label="Loading tournament">
         {back}
         <Skeleton className="h-36" />
         <Skeleton className="h-64" />

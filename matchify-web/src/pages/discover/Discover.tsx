@@ -190,7 +190,7 @@ export function Discover() {
       ) : error ? (
         <ErrorState title="We couldn't load facilities" onRetry={() => { setError(false); setAttempt((a) => a + 1); }} />
       ) : !result ? (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" role="status" aria-busy="true" aria-label="Loading facilities">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3" role="group" aria-busy="true" aria-label="Loading facilities">
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <Skeleton key={i} className="h-64" />
           ))}

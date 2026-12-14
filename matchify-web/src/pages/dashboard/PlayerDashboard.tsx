@@ -70,7 +70,7 @@ export function PlayerDashboard() {
       {state.status === 'error' ? (
         <ErrorState title="We couldn't load your dashboard" onRetry={retry} />
       ) : state.status === 'loading' ? (
-        <div className="flex flex-col gap-6" role="status" aria-busy="true" aria-label="Loading dashboard">
+        <div className="flex flex-col gap-6" role="group" aria-busy="true" aria-label="Loading dashboard">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {[0, 1, 2, 3, 4, 5].map((i) => (
               <Skeleton key={i} className="h-32" />
