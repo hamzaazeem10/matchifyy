@@ -15,6 +15,8 @@ export default defineConfig({
     hookTimeout: 60_000,
     env: {
       NODE_ENV: 'test',
+      // No file by this name: a developer's own .env must never change what the tests see.
+      DOTENV_CONFIG_PATH: 'tests/no.env',
       DATABASE_URL: testUrl,
       DATABASE_SSL: 'false',
       JWT_SECRET: 'test-secret-that-is-long-enough-for-hs256-signing',
