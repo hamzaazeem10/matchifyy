@@ -137,6 +137,27 @@ describe('POST /bookings/:id/check-in', () => {
     expect((await request(app).post(`/api/bookings/${id}/check-in`).send({ token })).status).toBe(401);
   });
 
+  it('lets the facility’s current staff check in, but not removed staff', async () => {
+    const desk = await register(uniqueUser({ full_name: 'Usman Desk' }));
+    await pool.query(`DELETE FROM user_roles WHERE user_id = $1`, [desk.user.id]);
+    await pool.query(`INSERT INTO user_roles (user_id, role_id) SELECT $1, role_id FROM roles WHERE role_name = 'Facility Staff'`, [desk.user.id]);
+    const { rows } = await pool.query<{ staff_id: string }>(
+      `INSERT INTO facility_staff (ground_id, user_id, added_by) VALUES ($1, $2, $3) RETURNING staff_id`, [facilityId, desk.user.id, owner.user.id]);
+    const login = await request(app).post('/api/auth/login').send({ email: desk.email, password: desk.password });
+    expect(login.body.user.role).toBe('facility_staff');
+    const staff = { ...desk, token: login.body.token as string };
+
+    const a = await confirmedBooking();
+    const ok = await checkIn(staff, a.id, (await tokenOf(a.id))!);
+    expect(ok.status).toBe(200);
+    expect(ok.body.checkIn.verifiedBy).toBe('Usman');
+    expect(ok.body.checkIn.code).toBeUndefined();
+
+    await pool.query(`UPDATE facility_staff SET removed_at = now() WHERE staff_id = $1`, [rows[0]!.staff_id]);
+    const b = await confirmedBooking(player2);
+    expect((await checkIn(staff, b.id, (await tokenOf(b.id))!)).status).toBe(404);
+  });
+
   it('checks the code in, once, and records the player present', async () => {
     const { id } = await confirmedBooking();
     const token = (await tokenOf(id))!;
@@ -162,6 +183,9 @@ describe('POST /bookings/:id/check-in', () => {
     // The player was told.
     const { rows } = await pool.query(`SELECT 1 FROM notifications WHERE related_booking_id = $1 AND user_id = $2 AND title = 'Checked in'`, [id, player.user.id]);
     expect(rows).toHaveLength(1);
+    // A checked-in player can't cancel any more.
+    const cancel = await request(app).patch(`/api/bookings/${id}/cancel`).set(as(player)).send({});
+    expect(cancel.status).toBe(409);
     // A checked-in player can't then be marked as a no-show by the venue.
     const absent = await request(app).put(`/api/bookings/${id}/attendance`).set(as(owner)).send({ status: 'absent' });
     expect(absent.status).toBe(409);

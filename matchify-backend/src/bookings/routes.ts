@@ -412,6 +412,7 @@ bookingsRouter.patch('/:id/cancel', async (req, res) => {
       if (b.booking_status !== 'Pending' && b.booking_status !== 'Confirmed') {
         throw conflict(`This booking is ${b.booking_status === 'Rejected' ? 'cancelled' : b.booking_status.toLowerCase()}, so it can’t be cancelled.`);
       }
+      if (b.checked_in_at) throw conflict('You’re already checked in for this booking, so it can’t be cancelled. Please speak to the venue.', { reason: 'checked_in' });
       // The policy in force when the booking was made (or the facility's, for older bookings); see attendance/rules.ts.
       const facts = await cancellationFacts(id, db);
       const outcome = computeCancellation(facts, facts.now);
