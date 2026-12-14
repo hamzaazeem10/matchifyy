@@ -22,7 +22,7 @@ const alignClasses: Record<NonNullable<TableColumn<unknown>['align']>, string> =
 
 export function Table<T>({ columns, rows, getRowKey }: TableProps<T>) {
   return (
-    <div tabIndex={0} className="overflow-x-auto -mx-5 lg:-mx-6 px-5 lg:px-6">
+    <div tabIndex={0} className="relative overflow-x-auto -mx-5 lg:-mx-6 px-5 lg:px-6">
       <table className="w-full min-w-[720px] border-collapse text-sm">
         <thead>
           <tr className="border-b border-border-strong">

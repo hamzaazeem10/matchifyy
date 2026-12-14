@@ -120,7 +120,7 @@ export function CreateMatchModal({ initialBookingId, onCreated, onClose }: Creat
       }
     >
       {load.status === 'loading' ? (
-        <div className="flex flex-col gap-3" aria-busy="true" aria-label="Loading your bookings">
+        <div className="flex flex-col gap-3" role="group" aria-busy="true" aria-label="Loading your bookings">
           <Skeleton className="h-10" />
           <Skeleton className="h-10" />
         </div>

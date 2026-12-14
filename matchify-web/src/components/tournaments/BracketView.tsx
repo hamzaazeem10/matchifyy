@@ -87,7 +87,7 @@ interface BracketViewProps {
 /** Rounds side by side, scrolling sideways on small screens. Winners are ticked and losers dimmed, never colour alone. */
 export function BracketView({ rounds, onEnterResult, onSchedule }: BracketViewProps) {
   return (
-    <div tabIndex={0} className="overflow-x-auto pb-2">
+    <div tabIndex={0} className="relative overflow-x-auto pb-2">
       <div className="flex min-w-max gap-5">
         {rounds.map((r) => (
           <section key={r.round} aria-label={r.name} className="w-64 shrink-0">

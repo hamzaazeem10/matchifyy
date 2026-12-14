@@ -152,7 +152,7 @@ export function HowAiWorks() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
-        <div role="tablist" aria-label="AI features" aria-orientation="vertical" onKeyDown={onKeyDown} className="flex gap-2 overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
+        <div role="tablist" aria-label="AI features" aria-orientation="vertical" onKeyDown={onKeyDown} className="scrollbar-none flex gap-2 relative overflow-x-auto pb-1 lg:flex-col lg:overflow-visible lg:pb-0">
           {ordered.map((x) => {
             const selected = x.id === m.id;
             return (
