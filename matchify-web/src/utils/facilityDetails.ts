@@ -12,6 +12,7 @@ export const LIGHTING_LABELS: Record<Lighting, string> = { none: 'No floodlights
 export const LISTED_AMENITIES = AMENITIES.filter((a) => a !== 'Floodlights' && a !== 'Parking');
 
 interface Details {
+  amenities?: string[];
   lighting?: Lighting;
   parkingAvailable?: boolean;
   parkingSpaces?: number | null;
@@ -30,8 +31,8 @@ export function describeDetails(f: Details): { label: string; value: string }[] 
 /** The form's part for these fields, from a facility being edited. */
 export function detailFormValues(f: Details): Pick<FacilityFormValues, 'lighting' | 'parkingAvailable' | 'parkingSpaces' | 'equipment'> {
   return {
-    lighting: f.lighting ?? 'none',
-    parkingAvailable: f.parkingAvailable ?? false,
+    lighting: f.lighting ?? (f.amenities?.includes('Floodlights') ? 'full' : 'none'),
+    parkingAvailable: f.parkingAvailable ?? f.amenities?.includes('Parking') ?? false,
     parkingSpaces: f.parkingSpaces?.toString() ?? '',
     equipment: (f.equipment ?? []).map((i) => ({ name: i.name, quantity: String(i.quantity) })),
   };

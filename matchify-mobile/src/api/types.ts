@@ -31,6 +31,15 @@ export interface Sport {
   name: string;
 }
 
+export type Lighting = 'none' | 'partial' | 'full';
+/** Lighting, parking and equipment (6.2). Optional: an older server doesn't send them. */
+export interface VenueDetails {
+  lighting?: Lighting;
+  parkingAvailable?: boolean;
+  parkingSpaces?: number | null;
+  equipment?: { name: string; quantity: number }[];
+}
+
 export interface NextSlot {
   date: string;
   startTime: string;
@@ -68,7 +77,7 @@ export interface FacilityCourt {
   pricePerHour: number;
 }
 
-export interface FacilityDetail extends Facility {
+export interface FacilityDetail extends Facility, VenueDetails {
   description?: string;
   phone: string;
   openingHours: string;

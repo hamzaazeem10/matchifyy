@@ -10,6 +10,7 @@ import { useUser } from '@/auth/session';
 import { Meta, Rating } from '@/components/cards/cards';
 import { ReviewForm } from '@/components/people/ReviewForm';
 import { Button } from '@/components/ui/Button';
+import { VenueDetails } from '@/components/venue/VenueDetails';
 import { Screen } from '@/components/ui/Screen';
 import { ErrorState, LoadingCards, Skeleton } from '@/components/ui/States';
 import { Badge, Card } from '@/components/ui/Surface';
@@ -180,6 +181,7 @@ export default function FacilityScreen() {
       </View>
       {isPlayer(role) && <Text color="textMuted">Tap a free time to book it.</Text>}
       <Availability facility={f} canBook={isPlayer(role)} />
+      <VenueDetails venue={f} />
       <VenueReview facility={f} />
       {f.reviews.length > 0 && (
         <View style={{ gap: 10 }}>

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from './client';
-import type { Sport } from './types';
+import type { Lighting, Sport, VenueDetails } from './types';
 
 /*
  * A ground owner's own facilities, courts and slots (proposal 6.2, 6.4 and 6.11), as the website's Facilities, Courts
@@ -11,7 +11,7 @@ export type FacilityStatus = 'active' | 'temporarily_closed' | 'inactive';
 export type CourtStatus = 'active' | 'maintenance' | 'inactive';
 export type SlotStatus = 'available' | 'booked' | 'blocked';
 
-export interface OwnFacility {
+export interface OwnFacility extends VenueDetails {
   id: string;
   name: string;
   description: string;
@@ -73,6 +73,10 @@ export interface FacilityInput {
   sportIds: string[];
   status: FacilityStatus;
   amenities: string[];
+  lighting: Lighting;
+  parkingAvailable: boolean;
+  parkingSpaces: number | null;
+  equipment: { name: string; quantity: number }[];
 }
 
 export interface CourtInput {

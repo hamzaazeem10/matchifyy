@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/Button';
 import { Screen } from '@/components/ui/Screen';
 import { ErrorState, LoadingCards } from '@/components/ui/States';
 import { Badge, Card, Chip, Group, Notice, Row } from '@/components/ui/Surface';
+import { VenueDetails } from '@/components/venue/VenueDetails';
 import { Text } from '@/components/ui/Text';
 import { useToast } from '@/components/ui/Toast';
 import { formatPKR } from '@/lib/format';
@@ -129,6 +130,7 @@ export default function VenueScreen() {
       <Availability facility={f} />
       <Courts facility={f} />
       <Button label="Manage slots" icon={CalendarClock} onPress={() => router.push(`/slots?facilityId=${f.id}`)} disabled={f.courtsCount === 0} testID="manage-slots" />
+      <VenueDetails venue={f} />
       <Group title="Rules">
         <Row icon={Tags} label="Peak and off-peak pricing" detail="Prices by weekday and hours" onPress={() => router.push(`/pricing?facilityId=${f.id}`)} />
         <Row icon={ShieldCheck} label="Cancellation policy" detail="Free window and partial refunds" onPress={() => router.push(`/venue/policy?id=${f.id}`)} last />
