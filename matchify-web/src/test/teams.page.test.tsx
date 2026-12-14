@@ -79,6 +79,10 @@ describe('Invitations and requests (player)', () => {
     await openTeams('player');
     await user.click(screen.getByRole('tab', { name: 'Invitations & requests' }));
     await user.click(await screen.findByRole('button', { name: `Decline invitation to ${team.name}` }, WAIT));
+    // Nothing is sent until they confirm.
+    const dialog = await screen.findByRole('dialog', { name: 'Decline this invitation?' });
+    expect(screen.queryByText('Invitation declined')).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Decline invitation' }));
     expect(await screen.findByText('Invitation declined', {}, WAIT)).toBeTruthy();
     await waitFor(() => expect(screen.queryByLabelText(`Invitation to ${team.name}`)).toBeNull(), WAIT);
   });

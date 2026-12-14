@@ -254,12 +254,20 @@ class ReliabilityRequest(BaseModel):
     present_count: int = Field(ge=0)
     absent_count: int = Field(ge=0)
     average_rating: float | None = Field(default=None, ge=1, le=5)
+    # Added with backend migration 023; optional, so older callers get the same number as before.
+    late_cancellations: int = Field(default=0, ge=0)
+    missed_payments: int = Field(default=0, ge=0)
+    on_time_payments: int = Field(default=0, ge=0)
 
 
 @app.post("/score/reliability", dependencies=[Depends(require_key)])
 def reliability(req: ReliabilityRequest):
     """The one reliability formula Matchify uses (the database computes the same): a new player starts at 80 and a
-    no-show counts double; reviews move it by up to 8 points."""
+    no-show counts double; late cancellations and unpaid holds lower it, payments made before the session raise it;
+    reviews move it by up to 8 points."""
     p, a = req.present_count, req.absent_count
-    score = 100 * (p + 4) / (p + 2 * a + 5) + ((req.average_rating - 3) * 4 if req.average_rating else 0)
+    ontime = 0.5 * req.on_time_payments
+    score = 100 * (p + 4 + ontime) / (p + 2 * a + req.late_cancellations + 2 * req.missed_payments + 5 + ontime) + (
+        (req.average_rating - 3) * 4 if req.average_rating else 0
+    )
     return {"reliability_score": round(max(0.0, min(100.0, score)))}

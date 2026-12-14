@@ -8,7 +8,8 @@ import { notifyMatchFound } from './matching.js';
 import { logEvent, sendOnce } from './notify.js';
 import { attendanceConfirmed } from './attendance.js';
 import { preferencesOf } from '../notifications/routes.js';
-import { demandFor, OWNER_ALERT_THRESHOLD, REMINDER_THRESHOLD, scoreBookings } from './predictions.js';
+import { demandFor, scoreBookings } from './predictions.js';
+import { freshPolicies } from '../admin/policies.js';
 import { expireChallenges } from './rivals.js';
 import { habitsOf, personalSuggestions } from './suggestions.js';
 import { suggestionCache } from './routes.js';
@@ -16,6 +17,7 @@ import { log } from '../logger.js';
 import { liveBooking } from '../bookings/eligibility.js';
 import { detectOpenMatches } from './openMatches.js';
 import { expireJoinRequests } from '../matches/requests.js';
+import { eventReminderSweep } from '../events/announce.js';
 
 /*
  * Smart notifications (proposal 6.14) and scheduled retraining. An event-driven part runs when something happens
@@ -28,6 +30,7 @@ import { expireJoinRequests } from '../matches/requests.js';
  *   - demand surge: at 6 PM, owners whose facility is forecast well above a usual day tomorrow
  *   - injury risk advisory: after a booking that takes a player to High or Critical
  *   - rematch challenges are sent when they happen (rivals.ts)
+ *   - reminders before a tournament game or a match, and new tournaments (events/announce.ts)
  * Each is sent once (ai_notification_log), and the optional ones respect the "Smart suggestions" setting.
  */
 
@@ -56,7 +59,7 @@ export async function onBookingCreated(bookingId: string, userId: string): Promi
   try {
     const scores = await scoreBookings([bookingId]);
     const s = scores.get(bookingId);
-    if (s && s.probability !== null && s.probability >= OWNER_ALERT_THRESHOLD) await alertOwner(bookingId);
+    if (s && s.probability !== null && s.probability >= (await freshPolicies()).noShow.ownerAlertAt) await alertOwner(bookingId);
     const risk = await injuryRisk(userId);
     if (risk.level === 'High' || risk.level === 'Critical') {
       const { rows } = await pool.query<{ week: string }>(`SELECT to_char(app_now(), 'IYYY-IW') AS week`);
@@ -124,7 +127,7 @@ export async function noShowSweep(): Promise<{ scored: number; reminders: number
        FROM bookings b JOIN slots s ON s.slot_id = b.slot_id JOIN courts c ON c.court_id = s.court_id JOIN grounds g ON g.ground_id = c.ground_id
       WHERE b.booking_status IN ('Pending', 'Confirmed') AND b.reminder_sent_at IS NULL AND b.no_show_risk >= $1
         AND (s.slot_date + s.start_time) BETWEEN app_now() AND app_now() + interval '2 hours 15 minutes'`,
-    [REMINDER_THRESHOLD],
+    [(await freshPolicies()).noShow.reminderAt],
   );
   let reminders = 0;
   const confirmed = await attendanceConfirmed(due.map((b) => b.booking_id));
@@ -147,7 +150,7 @@ export async function noShowSweep(): Promise<{ scored: number; reminders: number
     `SELECT b.booking_id FROM bookings b JOIN slots s ON s.slot_id = b.slot_id
       WHERE b.booking_status IN ('Pending', 'Confirmed') AND b.owner_alerted_at IS NULL AND b.no_show_risk >= $1
         AND (s.slot_date + s.start_time) BETWEEN app_now() AND app_now() + interval '26 hours'`,
-    [OWNER_ALERT_THRESHOLD],
+    [(await freshPolicies()).noShow.ownerAlertAt],
   );
   for (const r of risky) await alertOwner(r.booking_id);
   return { scored: rows.length, reminders, alerts: risky.length };
@@ -280,6 +283,7 @@ async function sweepOnce(): Promise<void> {
   await noShowSweep();
   if (config.NO_SHOW_AUTO_FLAG) await withTransaction((db) => detectNoShows(db));
   await expireChallenges();
+  await eventReminderSweep();
   if (c.minute < 5) {
     // hourly
     await matchFoundSweep();

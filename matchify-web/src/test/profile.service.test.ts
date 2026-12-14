@@ -3,11 +3,10 @@ import { matchService } from '@/services/matchService';
 import { profileService } from '@/services/profileService';
 import { authService } from '@/services/authService';
 import { bookingService } from '@/services/bookingService';
-import { discoveryService } from '@/services/discoveryService';
 import { DEMO_ACCOUNTS } from '@/data/demoAccounts';
 import { PLAYER_POOL, playerIdFor } from '@/data/bookingsData';
 import { LOW_RELIABILITY_THRESHOLD, computeReliability } from '@/utils/reliability';
-import { addDaysISO, todayISO } from '@/utils/slotTime';
+import { findOpenSlot } from '@/test/openSlot';
 import type { AuthUser, MatchDetail } from '@/types';
 
 const player = DEMO_ACCOUNTS.player;
@@ -109,8 +108,7 @@ describe('attendance', () => {
   });
 
   it('says so for a cancelled match', async () => {
-    const date = addDaysISO(todayISO(), 3);
-    const slot = (await discoveryService.getAvailability('grd_001', date)).flatMap((c) => c.slots)[0];
+    const { slot } = await findOpenSlot(player, 3);
     const booking = (await bookingService.createBooking(player, { slotId: slot.id, method: 'cash', idempotencyKey: 'attendance-cancelled' })).booking;
     const match = await matchService.create(player, { bookingId: booking.id, title: 'Soon cancelled', skillLevel: 'Beginner', maxPlayers: 4, description: '' });
     await matchService.cancelMatch(player, match.id);

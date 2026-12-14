@@ -46,6 +46,7 @@ export function Teams() {
   const debounced = useDebouncedValue(search, 300);
   const [creating, setCreating] = useState(false);
   const [withdrawTarget, setWithdrawTarget] = useState<MyTeamRequest | null>(null);
+  const [declineTarget, setDeclineTarget] = useState<MyTeamInvitation | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const key = useMemo(() => JSON.stringify({ tab, debounced, sportId, page }), [tab, debounced, sportId, page]);
@@ -223,7 +224,7 @@ export function Teams() {
                       <Button size="sm" disabled={busy === i.id} onClick={() => answer(i, 'accepted')} aria-label={`Accept invitation to ${i.team.name}`}>
                         Accept
                       </Button>
-                      <Button size="sm" variant="secondary" disabled={busy === i.id} onClick={() => answer(i, 'declined')} aria-label={`Decline invitation to ${i.team.name}`}>
+                      <Button size="sm" variant="secondary" disabled={busy === i.id} onClick={() => setDeclineTarget(i)} aria-label={`Decline invitation to ${i.team.name}`}>
                         Decline
                       </Button>
                     </div>
@@ -278,6 +279,17 @@ export function Teams() {
         />
       )}
 
+      <ConfirmDialog
+        open={!!declineTarget}
+        title="Decline this invitation?"
+        description={declineTarget ? `${declineTarget.team.captainName} will be told you won’t join ${declineTarget.team.name}. They’d have to invite you again.` : ''}
+        confirmLabel="Decline invitation"
+        busyLabel="Declining…"
+        cancelLabel="Keep it"
+        danger
+        onClose={() => setDeclineTarget(null)}
+        onConfirm={() => (declineTarget ? answer(declineTarget, 'declined') : undefined)}
+      />
       <ConfirmDialog
         open={!!withdrawTarget}
         title="Withdraw your request?"

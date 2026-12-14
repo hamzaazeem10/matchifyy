@@ -297,6 +297,18 @@ export interface RivalsView {
   blocked?: { teamId: string; rival: { id: string; name: string } }[];
 }
 
+/** A player met on the other side of saved pickup-match teams (GET /rivals/players). */
+export interface PlayerRival {
+  player: { id: string; name: string };
+  sport: string;
+  played: number;
+  lastPlayed: string;
+  tier: RivalTier;
+  active: boolean;
+  /** Both reviewed each other after playing. */
+  mutual: boolean;
+}
+
 export interface RivalryLeaderboardRow {
   rank: number;
   teamA: { id: string; name: string };
@@ -306,6 +318,8 @@ export interface RivalryLeaderboardRow {
   record: { winsA: number; winsB: number; draws: number };
   lastPlayed: string;
   tier: RivalTier;
+  /** Players of the two teams reviewed each other (added with player rivals; older servers leave it out). */
+  mutual?: boolean;
 }
 
 export type ChallengeAction =

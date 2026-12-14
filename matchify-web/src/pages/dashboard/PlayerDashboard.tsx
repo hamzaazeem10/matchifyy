@@ -12,6 +12,8 @@ import { PlayerPerformanceChart } from '@/components/player/PlayerPerformanceCha
 import { RecommendedFacilities } from '@/components/player/RecommendedFacilities';
 import { SmartSuggestions } from '@/components/ai/SmartSuggestions';
 import { InjuryRiskCard } from '@/components/ai/InjuryRisk';
+import { AdvertStrip } from '@/components/adverts/AdvertStrip';
+import { UpcomingEventsCard } from '@/components/events/UpcomingEventsCard';
 import { aiService } from '@/services/aiService';
 import { useAuth } from '@/hooks/useAuth';
 import { playerService } from '@/services/playerService';
@@ -81,7 +83,7 @@ export function PlayerDashboard() {
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
             <AnimatedStatCard label="Total bookings" target={state.data.stats.totalBookings} icon={CalendarCheck} helperText="All time" />
             <AnimatedStatCard label="Upcoming matches" target={state.data.stats.upcomingMatches} icon={Users} helperText="Next 7 days" />
             <AnimatedStatCard label="Games played" target={state.data.stats.gamesPlayed} icon={Activity} helperText="Across all sports" />
@@ -94,6 +96,10 @@ export function PlayerDashboard() {
             <UpcomingBookingCard booking={state.data.upcomingBooking} />
             <UpcomingMatchCard match={state.data.upcomingMatch} />
           </div>
+
+          <UpcomingEventsCard />
+
+          <AdvertStrip />
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <SmartSuggestions />

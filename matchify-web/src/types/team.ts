@@ -33,6 +33,7 @@ export interface TeamSummary {
 export interface TeamMemberView {
   playerId: string;
   name: string;
+  photoUrl?: string;
   isCaptain: boolean;
 }
 

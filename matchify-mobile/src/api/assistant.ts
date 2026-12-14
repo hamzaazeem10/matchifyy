@@ -1,4 +1,6 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { api } from './client';
 
 /* The chat assistant (the website's chat bubble), for signed-in people. Same API, same answers. */
@@ -38,13 +40,47 @@ export interface TicketResult {
 
 const KEY = ['assistant', 'conversation'];
 
+/** The reply language chosen on the Assistant screen: 'auto' (default) follows each message, as before. */
+export type LanguagePref = 'auto' | AssistantLanguage;
+export const LANGUAGE_OPTIONS: { value: LanguagePref; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: 'en', label: 'English' },
+  { value: 'ur', label: 'اردو' },
+  { value: 'ur-roman', label: 'Roman Urdu' },
+];
+const LANGUAGE_KEY = 'matchify.assistant.language';
+const isPref = (v: unknown): v is LanguagePref => v === 'auto' || v === 'en' || v === 'ur' || v === 'ur-roman';
+
+/** The saved reply language and a setter that keeps it on the phone. */
+export function useLanguagePref(): [LanguagePref, (next: LanguagePref) => void] {
+  const [pref, setPref] = useState<LanguagePref>('auto');
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(LANGUAGE_KEY)
+      .then((v) => active && isPref(v) && setPref(v))
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+  const set = (next: LanguagePref) => {
+    setPref(next);
+    (next === 'auto' ? AsyncStorage.removeItem(LANGUAGE_KEY) : AsyncStorage.setItem(LANGUAGE_KEY, next)).catch(() => undefined);
+  };
+  return [pref, set];
+}
+
 export const useConversation = () => useQuery({ queryKey: KEY, queryFn: ({ signal }) => api.get<Conversation>('/assistant/conversation', { signal }), staleTime: 0 });
 
 export function useAsk() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ message, conversationId }: { message: string; conversationId: string | null }) =>
-      api.post<{ conversationId: string; messages: AssistantMessage[]; language?: AssistantLanguage }>('/assistant/messages', { message, conversationId: conversationId ?? undefined }),
+    mutationFn: ({ message, conversationId, language }: { message: string; conversationId: string | null; language?: LanguagePref }) =>
+      api.post<{ conversationId: string; messages: AssistantMessage[]; language?: AssistantLanguage }>('/assistant/messages', {
+        message,
+        conversationId: conversationId ?? undefined,
+        ...(language && language !== 'auto' ? { preferredLanguage: language } : {}),
+      }),
     onSuccess: (reply) =>
       client.setQueryData<Conversation>(KEY, (old) => {
         const known = new Set((old?.messages ?? []).map((m) => m.id));

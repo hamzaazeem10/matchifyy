@@ -36,7 +36,7 @@ export function BookingSummary({ facility, chosen, children }: { facility: Facil
         </span>
       </div>
       <p className="mt-1 text-xs text-text-faint">No booking fees. You pay the slot price.</p>
-      {children && <div className="mt-5">{children}</div>}
+      {children && <div className="mt-5 flex flex-col gap-3">{children}</div>}
     </Card>
   );
 }

@@ -1,4 +1,5 @@
 import {
+  SlidersHorizontal,
   CalendarRange,
   LayoutDashboard,
   Building2,
@@ -24,6 +25,11 @@ import {
   LifeBuoy,
   BrainCircuit,
   Sparkles,
+  CalendarDays,
+  Contact,
+  History,
+  Lightbulb,
+  Megaphone,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { RoleName } from '@/types';
@@ -40,6 +46,18 @@ export interface NavSection {
 }
 
 const dashboard: NavItem = { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard };
+
+const howAiWorks: NavItem = { label: 'How the AI works', path: '/how-ai-works', icon: Lightbulb };
+
+const playerMoreSection: NavSection = {
+  title: 'Community',
+  items: [
+    { label: 'Events', path: '/events', icon: CalendarDays },
+    { label: 'Players', path: '/players', icon: Contact },
+    { label: 'History', path: '/history', icon: History },
+    howAiWorks,
+  ],
+};
 
 const systemSection: NavSection = {
   title: 'System',
@@ -62,6 +80,7 @@ const ownerManageSection: NavSection = {
     { label: 'Wallet', path: '/wallet', icon: PiggyBank },
     { label: 'Pricing', path: '/pricing', icon: BadgePercent },
     { label: 'Staff', path: '/staff', icon: IdCard },
+    { label: 'Adverts', path: '/adverts', icon: Megaphone },
   ],
 };
 
@@ -70,6 +89,7 @@ const ownerInsightsSection: NavSection = {
   items: [
     { label: 'Analytics', path: '/analytics', icon: BarChart3 },
     { label: 'Reports', path: '/reports', icon: FileBarChart },
+    howAiWorks,
   ],
 };
 
@@ -87,7 +107,9 @@ const adminManageSection: NavSection = {
     { label: 'Users', path: '/admin/users', icon: UserCog },
     { label: 'Facilities', path: '/admin/facilities', icon: Building2 },
     { label: 'Reviews', path: '/admin/reviews', icon: Star },
+    { label: 'Adverts', path: '/admin/adverts', icon: Megaphone },
     { label: 'Support', path: '/support', icon: LifeBuoy },
+    { label: 'Policies', path: '/admin/policies', icon: SlidersHorizontal },
   ],
 };
 
@@ -97,6 +119,7 @@ const adminInsightsSection: NavSection = {
     { label: 'Analytics', path: '/analytics', icon: BarChart3 },
     { label: 'Reports', path: '/reports', icon: FileBarChart },
     { label: 'AI', path: '/admin/ai', icon: BrainCircuit },
+    howAiWorks,
   ],
 };
 
@@ -112,7 +135,7 @@ export function getNavSections(role: RoleName): NavSection[] {
       return [{ items: [dashboard] }, staffSection, systemSection];
     case 'player':
     case 'team_captain':
-      return [{ items: [dashboard, { label: 'Discover', path: '/discover', icon: Compass }, { label: 'For you', path: '/recommendations', icon: Sparkles }, { label: 'Explore', path: '/explore', icon: MapPinned }, { label: 'Matches', path: '/matches', icon: Users }, { label: 'Teams', path: '/teams', icon: Shield }, { label: 'Rivals', path: '/rivals', icon: Swords }, { label: 'Tournaments', path: '/tournaments', icon: Trophy }, { label: 'My bookings', path: '/my-bookings', icon: CalendarCheck }, { label: 'Wallet', path: '/wallet', icon: PiggyBank }] }, systemSection];
+      return [{ items: [dashboard, { label: 'Discover', path: '/discover', icon: Compass }, { label: 'For you', path: '/recommendations', icon: Sparkles }, { label: 'Explore', path: '/explore', icon: MapPinned }, { label: 'Matches', path: '/matches', icon: Users }, { label: 'Teams', path: '/teams', icon: Shield }, { label: 'Rivals', path: '/rivals', icon: Swords }, { label: 'Tournaments', path: '/tournaments', icon: Trophy }, { label: 'My bookings', path: '/my-bookings', icon: CalendarCheck }, { label: 'Wallet', path: '/wallet', icon: PiggyBank }] }, playerMoreSection, systemSection];
     case 'admin':
       return [{ items: [dashboard] }, adminManageSection, adminInsightsSection, systemSection];
     default:

@@ -5,7 +5,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { authService } from '@/services/authService';
 import { LogoutDialog } from '@/components/auth/LogoutDialog';
-import { getInitials } from '@/utils/formatters';
+import { Avatar } from '@/components/ui/Avatar';
 import { demoRoleOrder, roleLabels } from '@/utils/roles';
 import type { RoleName } from '@/types';
 
@@ -56,9 +56,7 @@ export function ProfileMenu() {
         aria-expanded={open}
         className="flex items-center gap-2.5 rounded-lg py-1.5 pl-1.5 pr-2.5 transition-colors hover:bg-surface-raised"
       >
-        <span className="flex h-8 w-8 items-center justify-center rounded-full border border-border bg-surface-raised text-xs font-semibold text-text">
-          {getInitials(user.full_name)}
-        </span>
+        <Avatar name={user.full_name} src={user.avatar_url} size="xs" />
         <span className="hidden text-left leading-tight sm:block">
           <span className="block text-sm text-text">{user.full_name}</span>
           <span className="block text-xs text-text-faint">{roleLabels[user.role]}</span>

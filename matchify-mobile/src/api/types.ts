@@ -289,6 +289,8 @@ export interface UserProfile {
   email: string;
   phone: string;
   role: RoleName;
+  /** YYYY-MM-DD, optional; only its owner sees it. */
+  dateOfBirth?: string | null;
 }
 
 export interface DeviceSession {

@@ -30,7 +30,7 @@ export function ConfirmationStep({ result, onBookAnother }: ConfirmationStepProp
 
   return (
     <Card className="mx-auto max-w-xl text-center">
-      <span className={['mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full', text.done ? 'bg-brand-soft text-brand' : 'bg-warning-soft text-warning'].join(' ')}>
+      <span className={['animate-pop ring-out relative mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full', text.done ? 'bg-brand-soft text-brand' : 'bg-warning-soft text-warning'].join(' ')}>
         <Icon size={28} aria-hidden="true" />
       </span>
       <h2 className="text-xl text-text" role="status">

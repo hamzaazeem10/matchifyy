@@ -1,14 +1,15 @@
 import { api, ApiRequestError, isLive, mockDelay } from './api';
 import { matchService } from './matchService';
-import { nameFor, notifyUser } from './people';
+import { nameFor, notifyUser, playerDirectory } from './people';
 import { peekMySports } from './settingsService';
 import { teamService } from './teamService';
 import { PLAYER_POOL, playerIdFor } from '@/data/bookingsData';
+import { demoProfiles } from '@/data/demoProfiles';
 import { mockCredentials } from '@/data/mockCredentials';
 import { sportsCatalog } from '@/data/sportsData';
 import { computeReliability } from '@/utils/reliability';
 import { SKILL_LEVELS } from '@/types';
-import type { AuthUser, PlayerProfile, PlayerReviewView, PlayerSkill, ReliabilityBreakdown, ReviewEligibility, ReviewInput } from '@/types';
+import type { AuthUser, DirectoryPlayer, DirectoryQuery, DirectoryResult, PlayerProfile, PlayerReviewView, PlayerSkill, ReliabilityBreakdown, ReviewEligibility, ReviewInput } from '@/types';
 import type { ReliabilityTierView } from '@/types/profile';
 import { LOW_RELIABILITY_THRESHOLD } from '@/utils/reliability';
 
@@ -87,7 +88,7 @@ function eligibility(viewerId: string, playerId: string): ReviewEligibility {
 }
 
 /** Sports they actually play (from matches played, then their teams), each with a mock skill level. */
-async function skillsOf(playerId: string, matchesSports: string[], teamSports: string[]): Promise<PlayerSkill[]> {
+function skillsOf(playerId: string, matchesSports: string[], teamSports: string[]): PlayerSkill[] {
   const counts = new Map<string, number>();
   [...matchesSports, ...matchesSports, ...teamSports].forEach((id) => counts.set(id, (counts.get(id) ?? 0) + 1));
   return [...counts.entries()]
@@ -96,13 +97,67 @@ async function skillsOf(playerId: string, matchesSports: string[], teamSports: s
     .map(([sportId]) => ({ sportId, sportName: sportsCatalog.find((s) => s.id === sportId)?.name ?? 'Sport', level: SKILL_LEVELS[hash(`${playerId}${sportId}`) % SKILL_LEVELS.length] }));
 }
 
+/** Demo: what they chose in Settings, else the sports they play. The profile and the Players page both use this. */
+const demoSkillsOf = (playerId: string): PlayerSkill[] => peekMySports(playerId) ?? skillsOf(playerId, matchService.peekPlayedSports(playerId, 5), teamService.peekTeamSports(playerId));
+
 /** When someone joined: seeded players have a history, and people who signed up in this session joined when they did. */
 export function getMemberSince(playerId: string): string {
   if (/^usr_(player|captain|owner|admin)_\d+$/.test(playerId)) return new Date(Date.now() - (60 + (hash(playerId) % 500)) * 86_400_000).toISOString();
   return mockCredentials.findById(playerId)?.createdAt ?? new Date().toISOString();
 }
 
+export const DEFAULT_DIRECTORY_PAGE_SIZE = 12;
+
+/** Demo photo: what they uploaded in this tab, or what their sign-in carries. */
+const demoPhotoOf = (playerId: string, viewer: AuthUser) => demoProfiles.photo(playerId) ?? (playerId === viewer.id ? viewer.avatar_url : undefined);
+
 export const profileService = {
+  /** People who play, by sport (Players page). Only those who say which sports they play are listed. */
+  async listPlayers(query: DirectoryQuery, viewer: AuthUser): Promise<DirectoryResult> {
+    if (!isLive('community')) {
+      const everyone = playerDirectory()
+        .map((p) => ({ ...p, sports: demoSkillsOf(p.playerId) }))
+        .filter((p) => p.sports.length > 0);
+      const needle = query.search?.trim().toLowerCase();
+      const sportId = query.sportId && query.sportId !== 'all' ? query.sportId : null;
+      const level = query.level && query.level !== 'all' ? query.level : null;
+      const matching: DirectoryPlayer[] = everyone
+        .filter((p) => !needle || p.name.toLowerCase().includes(needle))
+        .filter((p) => p.sports.some((s) => (!sportId || s.sportId === sportId) && (!level || s.level === level)))
+        .map((p) => {
+          const ratings = allReviews().filter((r) => r.player_id === p.playerId).map((r) => r.rating);
+          return {
+            id: p.playerId,
+            name: p.name,
+            photoUrl: demoPhotoOf(p.playerId, viewer),
+            bio: demoProfiles.bio(p.playerId),
+            isCaptain: teamService.peekCaptainedTeams(p.playerId).length > 0,
+            sports: [...p.sports].sort((a, b) => Number(b.sportId === sportId) - Number(a.sportId === sportId)),
+            matchesPlayed: matchService.getPlayerHistory(p.playerId).matchesPlayed,
+            rating: ratings.length ? Math.round((ratings.reduce((t, r) => t + r, 0) / ratings.length) * 10) / 10 : null,
+            reviewsCount: ratings.length,
+          };
+        })
+        .sort((a, b) => b.matchesPlayed - a.matchesPlayed || a.name.localeCompare(b.name));
+      const pageSize = query.pageSize ?? DEFAULT_DIRECTORY_PAGE_SIZE;
+      const total = matching.length;
+      const totalPages = Math.max(1, Math.ceil(total / pageSize));
+      const page = Math.min(Math.max(1, query.page ?? 1), totalPages);
+      return mockDelay(
+        {
+          data: matching.slice((page - 1) * pageSize, page * pageSize),
+          page,
+          pageSize,
+          total,
+          totalPages,
+          sports: sportsCatalog.map((s) => ({ sportId: s.id, sportName: s.name, players: everyone.filter((p) => p.sports.some((x) => x.sportId === s.id)).length })),
+        },
+        350
+      );
+    }
+    return api.get<DirectoryResult>('/players', { params: { ...query } });
+  },
+
   async getProfile(playerId: string, viewer: AuthUser): Promise<PlayerProfile> {
     if (!isLive('community')) {
       const known = PLAYER_POOL.some((n) => playerIdFor(n) === playerId) || !!mockCredentials.findById(playerId);
@@ -119,9 +174,11 @@ export const profileService = {
           id: playerId,
           name: nameFor(playerId),
           role: mockCredentials.findById(playerId)?.user.role,
+          photoUrl: demoPhotoOf(playerId, viewer),
+          bio: demoProfiles.bio(playerId),
           memberSince: getMemberSince(playerId),
           isSelf: playerId === viewer.id,
-          skills: peekMySports(playerId) ?? (await skillsOf(playerId, recentMatches.map((r) => r.match.sportId), teams.map((t) => t.sportId))),
+          skills: demoSkillsOf(playerId),
           stats: { matchesPlayed: history.matchesPlayed, attendanceRate: marks > 0 ? Math.round((history.attended / marks) * 100) : null, teamsCount: teams.length },
           reliability: reliabilityOf(playerId),
           teams,

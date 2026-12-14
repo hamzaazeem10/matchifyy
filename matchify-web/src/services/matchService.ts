@@ -4,6 +4,7 @@ import { courtService } from './courtService';
 import { eventBus } from './eventBus';
 import { groundService } from './groundService';
 import { nameFor, notifyUser } from './people';
+import { demoProfiles } from '@/data/demoProfiles';
 import { createSeedMatches } from '@/data/matchesData';
 import type { SeedMatches, StoredMatch } from '@/data/matchesData';
 import { parseLocation } from '@/utils/location';
@@ -114,6 +115,7 @@ function detail(m: StoredMatch, ctx: Context, viewerId: string): MatchDetail {
         return {
           playerId: p.player_id,
           name: nameFor(p.player_id),
+          photoUrl: demoProfiles.photo(p.player_id),
           isOrganizer: p.player_id === booking.player_id,
           joinedAt: p.joined_at,
           attendance: (mark ? (mark.attended ? 'present' : 'absent') : 'not_marked') as PlayerAttendance,
@@ -417,6 +419,17 @@ export const matchService = {
     });
     const marks = data().attendance.filter((a) => a.player_id === playerId && played.some((m) => m.id === a.match_id));
     return { attended: marks.filter((a) => a.attended).length, noShows: marks.filter((a) => !a.attended).length, matchesPlayed: played.length };
+  },
+
+  /** Mock-only: the sports of a player's latest played matches, newest first. */
+  peekPlayedSports(playerId: string, limit: number): string[] {
+    const ctx = context();
+    return data()
+      .matches.map((m) => summarize(m, ctx, playerId))
+      .filter((m): m is MatchSummary => m !== null && m.lifecycle === 'completed' && data().players.some((p) => p.match_id === m.id && p.player_id === playerId))
+      .sort((a, b) => `${b.date}${b.startTime}`.localeCompare(`${a.date}${a.startTime}`))
+      .slice(0, limit)
+      .map((m) => m.sportId);
   },
 
   /** Mock-only: have these two players been in the same match that has since been played? (Gate for player reviews.) */

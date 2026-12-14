@@ -119,6 +119,16 @@ export interface CreateBookingRequest {
   method: PaymentMethod;
   /** One per payment attempt, so a double-click or a retried request can never book twice. */
   idempotencyKey: string;
+  /** The price on the page. If the venue changed it since, nothing is booked and the player is told. */
+  expectedAmount?: number;
+}
+
+/** Would this slot book right now? Asked when a player picks a time (GET /bookings/check); booking checks again. */
+export interface BookingCheck {
+  ok: boolean;
+  problems: { code: 'unavailable' | 'too_far_ahead' | 'own_facility' | 'paused' | 'clash'; message: string }[];
+  price: number | null;
+  cashAllowed: boolean;
 }
 
 /** What happened after the player paid: the next step for them, not just a status. */

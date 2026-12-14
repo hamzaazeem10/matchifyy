@@ -21,3 +21,6 @@ export * from './reports';
 export * from './pricing';
 export * from './staff';
 export * from './ai';
+export * from './policies';
+export * from './event';
+export * from './advert';

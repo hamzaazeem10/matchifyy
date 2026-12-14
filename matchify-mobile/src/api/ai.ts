@@ -172,6 +172,35 @@ export const useDemandInsights = (facilityId: string | null) =>
 export const useRevenueForecast = (facilityId: string | null) =>
   useQuery({ queryKey: ['ai', 'revenue', facilityId], queryFn: ({ signal }) => api.get<RevenueForecast>('/ai/revenue/forecast', { signal, params: { ground_id: facilityId!, days: 7 } }), enabled: !!facilityId });
 export const useRivals = () => useQuery({ queryKey: ['ai', 'rivals'], queryFn: ({ signal }) => api.get<RivalsView>('/rivals', { signal }) });
+/** One row of the rivalry leaderboard (GET /rivals/leaderboard, optionally for one venue). */
+export interface RivalryRow {
+  rank: number;
+  teamA: { id: string; name: string };
+  teamB: { id: string; name: string };
+  sport: string;
+  played: number;
+  record: { winsA: number; winsB: number; draws: number };
+  lastPlayed: string;
+  tier: RivalTier;
+}
+/** A player met on the other side of saved pickup-match teams (GET /rivals/players). */
+export interface PlayerRival {
+  player: { id: string; name: string };
+  sport: string;
+  played: number;
+  lastPlayed: string;
+  tier: RivalTier;
+  active: boolean;
+  mutual: boolean;
+}
+export const usePlayerRivals = () =>
+  useQuery({ queryKey: ['ai', 'rivals', 'players'], queryFn: ({ signal }) => api.get<PlayerRival[]>('/rivals/players', { signal }), retry: false });
+export const useVenueRivalries = (facilityId: string) =>
+  useQuery({
+    queryKey: ['ai', 'rivals', 'venue', facilityId],
+    queryFn: ({ signal }) => api.get<RivalryRow[]>('/rivals/leaderboard', { signal, params: { facility_id: facilityId } }),
+    retry: false,
+  });
 export const useTeamSuggestion = (matchId: string, enabled: boolean) =>
   useQuery({
     queryKey: ['ai', 'teams', matchId],

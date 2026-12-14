@@ -211,6 +211,12 @@ describe('Hosting a tournament (owner)', () => {
     await user.clear(second);
     await user.type(second, '1');
     await user.click(within(modal).getByRole('button', { name: 'Save result' }));
+    // A result is final, so the score is shown back first; the host can still change it.
+    expect(within(modal).getByText(/can’t be changed after you save it/)).toBeTruthy();
+    expect(screen.queryByText('Result saved')).toBeNull();
+    await user.click(within(modal).getByRole('button', { name: 'Change the score' }));
+    await user.click(within(modal).getByRole('button', { name: 'Save result' }));
+    await user.click(within(modal).getByRole('button', { name: 'Yes, save it' }));
     expect(await screen.findByText('Result saved', {}, WAIT)).toBeTruthy();
     await waitFor(() => expect(screen.getAllByRole('button', { name: /^Enter result/ })).toHaveLength(1), WAIT);
 
@@ -222,6 +228,7 @@ describe('Hosting a tournament (owner)', () => {
       await user.type(a, '3');
       await user.type(b, '0');
       await user.click(within(modal).getByRole('button', { name: 'Save result' }));
+      await user.click(within(modal).getByRole('button', { name: 'Yes, save it' }));
       await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Enter the result' })).toBeNull(), WAIT);
     }
     expect((await screen.findByRole('status', {}, WAIT)).textContent).toMatch(/won the tournament/);
@@ -282,6 +289,8 @@ describe('Leagues and cancelling', () => {
     await user.type(a, '2');
     await user.type(b, '2');
     await user.click(within(dialog).getByRole('button', { name: 'Save result' }));
+    expect(within(dialog).getByText('A draw')).toBeTruthy();
+    await user.click(within(dialog).getByRole('button', { name: 'Yes, save it' }));
     expect(await screen.findByText('Result saved', {}, WAIT)).toBeTruthy();
     // Two teams now show one draw (D = 1) and one point (Pts = 1).
     const drew = () => screen.getAllByRole('row').filter((r) => {

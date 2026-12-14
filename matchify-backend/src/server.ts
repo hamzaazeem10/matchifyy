@@ -1,5 +1,6 @@
 import { createApp } from './app.js';
 import { startAiJobs, stopAiJobs } from './ai/jobs.js';
+import { loadPolicies } from './admin/policies.js';
 import { settleDueBookings } from './bookings/view.js';
 import { stopListening } from './notifications/live.js';
 import { sendNotificationEmails } from './notifications/email.js';
@@ -62,6 +63,9 @@ async function main() {
   const emailOut = () => sendNotificationEmails().catch((error) => log.error('[mail] notification sweep', { error }));
   const emailer = setInterval(emailOut, 60_000);
   emailer.unref();
+
+  // Policies an admin set (no-show penalties, AI alert thresholds); the defaults apply until they load.
+  void loadPolicies();
 
   // Smart notifications, no-show scoring and the weekly retrain (AI_JOBS=on).
   startAiJobs();

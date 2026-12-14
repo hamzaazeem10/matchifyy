@@ -10,6 +10,8 @@ import { settleDueBookings } from '../bookings/view.js';
 import { MATCH_SELECT, SKILL_LEVELS, toSummary, webSkill, type MatchRow } from '../matches/view.js';
 import { teamsOf } from '../teams/routes.js';
 import { refreshReliability, reliabilityOf } from './reliability.js';
+import { photoUrl } from '../media/images.js';
+import { tournamentHistory } from './tournamentHistory.js';
 
 /**
  * Player profiles, player reviews and the sports a player plays.
@@ -79,8 +81,8 @@ profilesRouter.get('/:id', async (req, res) => {
   const me = authOf(req).userId;
   const playerId = parseId(req.params.id, 'Player');
   await settleDueBookings();
-  const { rows } = await pool.query<{ name: string; created_at: Date; roles: string[] }>(
-    `SELECT concat_ws(' ', u.first_name, u.last_name) AS name, u.created_at,
+  const { rows } = await pool.query<{ name: string; created_at: Date; roles: string[]; bio: string | null; profile_picture: string | null }>(
+    `SELECT concat_ws(' ', u.first_name, u.last_name) AS name, u.created_at, u.bio, u.profile_picture,
             coalesce(array_agg(r.role_name) FILTER (WHERE r.role_name IS NOT NULL), '{}') AS roles
        FROM users u LEFT JOIN user_roles ur ON ur.user_id = u.user_id LEFT JOIN roles r ON r.role_id = ur.role_id
       WHERE u.user_id = $1 AND u.is_active GROUP BY u.user_id`,
@@ -112,6 +114,8 @@ profilesRouter.get('/:id', async (req, res) => {
     id: playerId,
     name: u.name,
     ...(primaryRole(u.roles) ? { role: primaryRole(u.roles) } : {}),
+    ...(photoUrl(u.profile_picture) ? { photoUrl: photoUrl(u.profile_picture) } : {}),
+    ...(u.bio ? { bio: u.bio } : {}),
     memberSince: u.created_at.toISOString(),
     isSelf: playerId === me,
     skills: skills.rows.map((s) => ({ sportId: sportSlug(s.sport_name), sportName: s.sport_name, level: webSkill(s.skill_level) })),
@@ -129,6 +133,12 @@ profilesRouter.get('/:id/matches', async (req, res) => {
   // Larger asks are capped rather than refused.
   const limit = Math.min(z.coerce.number().int().min(1).default(5).parse(req.query.limit ?? 5), 500);
   res.json(await recentMatches(parseId(req.params.id, 'Player'), authOf(req).userId, limit));
+});
+
+/** The tournaments this player's teams entered, newest first, with how it went. */
+profilesRouter.get('/:id/tournaments', async (req, res) => {
+  const limit = Math.min(z.coerce.number().int().min(1).default(50).parse(req.query.limit ?? 50), 200);
+  res.json(await tournamentHistory(parseId(req.params.id, 'Player'), limit));
 });
 
 profilesRouter.get('/:id/teams', async (req, res) => {

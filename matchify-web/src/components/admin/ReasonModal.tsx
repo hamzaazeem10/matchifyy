@@ -12,19 +12,21 @@ interface ReasonModalProps {
   label: string;
   placeholder?: string;
   confirmLabel: string;
+  /** The shortest reason the server accepts for this action. */
+  minLength?: number;
   onSubmit: (reason: string) => Promise<void>;
   onClose: () => void;
 }
 
 /** Asks an admin for a reason before a consequential action. Mounted only while open, so it always starts empty. */
-export function ReasonModal({ title, description, label, placeholder, confirmLabel, onSubmit, onClose }: ReasonModalProps) {
+export function ReasonModal({ title, description, label, placeholder, confirmLabel, minLength = MIN_REASON_LENGTH, onSubmit, onClose }: ReasonModalProps) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (reason.trim().length < MIN_REASON_LENGTH) return setError(`Give a reason (at least ${MIN_REASON_LENGTH} characters).`);
+    if (reason.trim().length < minLength) return setError(`Give a reason (at least ${minLength} characters).`);
     setSaving(true);
     setError(null);
     try {

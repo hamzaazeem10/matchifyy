@@ -3,6 +3,7 @@ import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Clock, MapPin, Phone } from 'lucide-react-native';
 import { useState } from 'react';
 import { Linking, Pressable, ScrollView, View } from 'react-native';
+import { useVenueRivalries } from '@/api/ai';
 import { useReviewVenue } from '@/api/people';
 import { useAvailability, useFacility } from '@/api/queries';
 import type { FacilityDetail } from '@/api/types';
@@ -140,6 +141,33 @@ function VenueReview({ facility: f }: { facility: FacilityDetail }) {
   ) : null;
 }
 
+const TIER_LABEL = { casual: 'Casual', regular: 'Regular', top: 'Top rivals' } as const;
+
+/** The rivalry leaderboard for this venue (proposal 6.14). Nothing is shown when there are none. */
+function VenueRivalries({ facilityId }: { facilityId: string }) {
+  const { data } = useVenueRivalries(facilityId);
+  if (!data?.length) return null;
+  return (
+    <View style={{ gap: 10 }}>
+      <Text variant="heading">Rivalries here</Text>
+      {data.slice(0, 5).map((b) => (
+        <Card key={`${b.teamA.id}-${b.teamB.id}`} style={{ gap: 4 }}>
+          <Text variant="strong">
+            {b.rank}. {b.teamA.name} vs {b.teamB.name}
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+            <Badge label={TIER_LABEL[b.tier]} tone={b.tier === 'top' ? 'warning' : 'neutral'} />
+            <Text variant="small" color="textMuted">
+              {b.sport} · {b.record.winsA}–{b.record.winsB}
+              {b.record.draws ? ` (${b.record.draws} drawn)` : ''} · {b.played} {b.played === 1 ? 'game' : 'games'}
+            </Text>
+          </View>
+        </Card>
+      ))}
+    </View>
+  );
+}
+
 export default function FacilityScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { role } = useUser();
@@ -195,6 +223,7 @@ export default function FacilityScreen() {
       <Availability facility={f} canBook={isPlayer(role)} />
       <VenueDetails venue={f} />
       <VenueReview facility={f} />
+      <VenueRivalries facilityId={f.id} />
       {f.reviews.length > 0 && (
         <View style={{ gap: 10 }}>
           <Text variant="heading">Reviews</Text>

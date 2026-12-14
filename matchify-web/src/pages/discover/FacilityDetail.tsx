@@ -12,6 +12,7 @@ import { ApiRequestError } from '@/services/api';
 import { discoveryService } from '@/services/discoveryService';
 import { reviewService } from '@/services/reviewService';
 import { ReviewModal } from '@/components/profile/ReviewParts';
+import { VenueRivalries } from '@/components/ai/VenueRivalries';
 import { useToast } from '@/hooks/useToast';
 import { formatPKR } from '@/utils/formatters';
 import { formatDistance, haversineKm } from '@/utils/geo';
@@ -176,6 +177,7 @@ export function FacilityDetail() {
         </div>
         <aside aria-label="Facility information" className="flex flex-col gap-6">
           <FacilityInfo facility={f} />
+          {user && <VenueRivalries facilityId={f.id} />}
         </aside>
       </div>
 

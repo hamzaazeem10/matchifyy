@@ -4,7 +4,8 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { AttendanceBadge } from '@/components/bookings/AttendanceBadge';
-import { formatRelativeTime, getInitials } from '@/utils/formatters';
+import { Avatar } from '@/components/ui/Avatar';
+import { formatRelativeTime } from '@/utils/formatters';
 import type { MatchPlayerView, MatchRequestView } from '@/types';
 
 export function PlayersList({ players, viewerId, maxPlayers, showAttendance }: { players: MatchPlayerView[]; viewerId: string; maxPlayers: number; showAttendance?: boolean }) {
@@ -15,9 +16,7 @@ export function PlayersList({ players, viewerId, maxPlayers, showAttendance }: {
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {players.map((p) => (
           <li key={p.playerId} className="flex items-center gap-3 rounded-xl border border-border bg-surface-raised px-3 py-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-surface text-xs font-semibold text-text" aria-hidden="true">
-              {getInitials(p.name)}
-            </span>
+            <Avatar name={p.name} src={p.photoUrl} />
             <Link to={`/players/${p.playerId}`} className="min-w-0 flex-1 truncate text-sm text-text hover:text-brand">
               {p.name}
             </Link>

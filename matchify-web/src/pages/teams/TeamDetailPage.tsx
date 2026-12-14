@@ -18,7 +18,7 @@ import { teamService } from '@/services/teamService';
 import type { TeamDetail, TeamInvitationView, TeamMemberView, TeamRequestView } from '@/types';
 
 type State = { id: string; status: 'ready'; team: TeamDetail } | { id: string; status: 'notfound' | 'error' };
-type Confirm = { kind: 'leave' } | { kind: 'disband' } | { kind: 'withdraw' } | { kind: 'remove'; member: TeamMemberView } | { kind: 'decline'; request: TeamRequestView } | { kind: 'cancelInvite'; invitation: TeamInvitationView };
+type Confirm = { kind: 'leave' } | { kind: 'declineInvite' } | { kind: 'disband' } | { kind: 'withdraw' } | { kind: 'remove'; member: TeamMemberView } | { kind: 'decline'; request: TeamRequestView } | { kind: 'cancelInvite'; invitation: TeamInvitationView };
 
 const back = (
   <Link to="/teams" className="inline-flex items-center gap-1.5 text-sm text-text-muted hover:text-text">
@@ -162,7 +162,7 @@ export function TeamDetailPage() {
                   <Button fullWidth disabled={acting} onClick={() => user && t.myInvitationId && run(() => teamService.respondToInvitation(user, t.myInvitationId as string, 'accepted'), { title: `You joined ${t.name}` })}>
                     Accept invitation
                   </Button>
-                  <Button fullWidth variant="secondary" disabled={acting} onClick={() => user && t.myInvitationId && run(() => teamService.respondToInvitation(user, t.myInvitationId as string, 'declined'), { title: 'Invitation declined' })}>
+                  <Button fullWidth variant="secondary" disabled={acting} onClick={() => setConfirm({ kind: 'declineInvite' })}>
                     Decline
                   </Button>
                 </>
@@ -209,12 +209,14 @@ export function TeamDetailPage() {
 
       <ConfirmDialog
         open={!!confirm}
-        title={confirm?.kind === 'leave' ? 'Leave this team?' : confirm?.kind === 'disband' ? 'Disband this team?' : confirm?.kind === 'withdraw' ? 'Withdraw your request?' : confirm?.kind === 'remove' ? `Remove ${confirm.member.name}?` : confirm?.kind === 'cancelInvite' ? 'Cancel this invitation?' : 'Decline this request?'}
+        title={confirm?.kind === 'leave' ? 'Leave this team?' : confirm?.kind === 'disband' ? 'Disband this team?' : confirm?.kind === 'withdraw' ? 'Withdraw your request?' : confirm?.kind === 'remove' ? `Remove ${confirm.member.name}?` : confirm?.kind === 'cancelInvite' ? 'Cancel this invitation?' : confirm?.kind === 'declineInvite' ? 'Decline this invitation?' : 'Decline this request?'}
         description={
           confirm?.kind === 'leave'
             ? 'You’ll be removed from the team, and the captain will be told. You can ask to join again later.'
             : confirm?.kind === 'disband'
               ? `${t.name} will be deleted for everyone. Members are told, and pending requests and invitations are cancelled. This can’t be undone.`
+              : confirm?.kind === 'declineInvite'
+                ? `${t.captainName} will be told you won’t join ${t.name}. They’d have to invite you again.`
               : confirm?.kind === 'withdraw'
                 ? 'You’ll no longer be waiting to join. You can ask again later.'
                 : confirm?.kind === 'remove'
@@ -225,8 +227,8 @@ export function TeamDetailPage() {
                     ? `${confirm.request.playerName} will be told you declined, and won’t be able to ask again.`
                     : ''
         }
-        confirmLabel={confirm?.kind === 'leave' ? 'Leave team' : confirm?.kind === 'disband' ? 'Disband team' : confirm?.kind === 'withdraw' ? 'Withdraw request' : confirm?.kind === 'remove' ? 'Remove player' : confirm?.kind === 'cancelInvite' ? 'Cancel invitation' : 'Decline request'}
-        cancelLabel={confirm?.kind === 'disband' ? 'Keep team' : confirm?.kind === 'leave' ? 'Stay on team' : confirm?.kind === 'cancelInvite' ? 'Keep invitation' : 'Go back'}
+        confirmLabel={confirm?.kind === 'leave' ? 'Leave team' : confirm?.kind === 'disband' ? 'Disband team' : confirm?.kind === 'withdraw' ? 'Withdraw request' : confirm?.kind === 'remove' ? 'Remove player' : confirm?.kind === 'cancelInvite' ? 'Cancel invitation' : confirm?.kind === 'declineInvite' ? 'Decline invitation' : 'Decline request'}
+        cancelLabel={confirm?.kind === 'disband' ? 'Keep team' : confirm?.kind === 'leave' ? 'Stay on team' : confirm?.kind === 'cancelInvite' || confirm?.kind === 'declineInvite' ? 'Keep invitation' : 'Go back'}
         busyLabel="Working…"
         danger
         onClose={() => setConfirm(null)}
@@ -234,6 +236,7 @@ export function TeamDetailPage() {
           if (!confirm || !user) return;
           if (confirm.kind === 'leave') return run(() => teamService.leave(user, t.id), { title: `You left ${t.name}` }, true);
           if (confirm.kind === 'disband') return run(() => teamService.disband(user, t.id), { title: 'Team disbanded', description: 'Members have been told.' }, true);
+          if (confirm.kind === 'declineInvite' && t.myInvitationId) return run(() => teamService.respondToInvitation(user, t.myInvitationId as string, 'declined'), { title: 'Invitation declined' });
           if (confirm.kind === 'withdraw' && t.myRequestId) return run(() => teamService.withdrawRequest(user, t.myRequestId as string), { title: 'Request withdrawn' });
           if (confirm.kind === 'remove') return run(() => teamService.removeMember(user, t.id, confirm.member.playerId), { title: `${confirm.member.name} removed`, description: 'They’ve been told.' });
           if (confirm.kind === 'decline') return run(() => teamService.respondToRequest(user, confirm.request.id, 'rejected'), { title: 'Request declined', description: `${confirm.request.playerName} has been told.` });

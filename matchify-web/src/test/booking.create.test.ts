@@ -10,6 +10,7 @@ import { analyticsService } from '@/services/analyticsService';
 import { DEMO_ACCOUNTS } from '@/data/demoAccounts';
 import { postMockWallet } from '@/services/walletService';
 import { addDaysISO, hasTimePassed, todayISO } from '@/utils/slotTime';
+import { findOpenSlot } from '@/test/openSlot';
 import type { BookingSettings, PaymentMethod } from '@/types';
 
 const player = DEMO_ACCOUNTS.player;
@@ -27,9 +28,7 @@ const key = () => `test-attempt-${++counter}`;
 
 /** The next open slot at Green Valley Arena two days from now (one more is taken each time it's used). */
 async function openSlot(daysAhead = 2) {
-  const date = addDaysISO(todayISO(), daysAhead);
-  const slot = (await discoveryService.getAvailability('grd_001', date)).flatMap((c) => c.slots)[0];
-  expect(slot, 'expected an open slot').toBeTruthy();
+  const { slot, date } = await findOpenSlot(player, daysAhead);
   return { id: slot.id, date };
 }
 

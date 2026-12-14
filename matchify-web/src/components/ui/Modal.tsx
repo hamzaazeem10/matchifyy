@@ -50,7 +50,7 @@ export function Modal({
 
   return createPortal(
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-[#0b0d07]/70 backdrop-blur-[2px]" onClick={onClose} />
+      <div className="animate-fade-in absolute inset-0 bg-[#0b0d07]/70 backdrop-blur-[2px]" onClick={onClose} />
 
       <div
         ref={panelRef}
@@ -58,7 +58,7 @@ export function Modal({
         aria-modal="true"
         aria-label={title}
         className={[
-          'animate-fade-up relative flex w-full max-h-[88vh] flex-col overflow-hidden rounded-3xl border border-border bg-surface shadow-2xl',
+          'animate-scale-in relative flex w-full max-h-[88vh] flex-col overflow-hidden rounded-3xl border border-border bg-surface shadow-2xl',
           sizeClasses[size],
         ].join(' ')}
       >

@@ -131,6 +131,7 @@ const guestBody = z.object({
     })
     .optional()
     .nullable(),
+  preferredLanguage: z.enum(['auto', 'en', 'ur', 'ur-roman']).optional(),
 });
 
 assistantRouter.post('/guest/messages', guestLimiter, async (req, res) => {
@@ -156,6 +157,7 @@ assistantRouter.post('/guest/messages', guestLimiter, async (req, res) => {
   const history = body.history.filter((h) => h.role === 'user');
   const out = await respond({ userId: null, name: 'there', role: 'guest', db: pool }, body.message, history, {
     lang: isLang(body.language) ? body.language : null,
+    ...(body.preferredLanguage && body.preferredLanguage !== 'auto' ? { preferred: body.preferredLanguage } : {}),
     topic,
     strikes: 0,
   });
@@ -206,6 +208,8 @@ assistantRouter.delete('/conversation', async (req, res) => {
 const messageBody = z.object({
   message: MESSAGE,
   conversationId: z.union([z.string(), z.number()]).transform(String).optional().nullable(),
+  // The reply language chosen in the app ("auto" or left out: follow the user's own language, as before).
+  preferredLanguage: z.enum(['auto', 'en', 'ur', 'ur-roman']).optional(),
 });
 
 assistantRouter.post('/messages', async (req, res) => {
@@ -235,7 +239,12 @@ assistantRouter.post('/messages', async (req, res) => {
     { userId: auth.userId, name: await firstName(pool, auth.userId), role: auth.role as Role, db: pool },
     body.message,
     history,
-    { lang: conversation && isLang(conversation.language) ? (conversation.language as Lang) : null, topic: conversation?.last_topic ?? null, strikes },
+    {
+      lang: conversation && isLang(conversation.language) ? (conversation.language as Lang) : null,
+      topic: conversation?.last_topic ?? null,
+      strikes,
+      ...(body.preferredLanguage && body.preferredLanguage !== 'auto' ? { preferred: body.preferredLanguage } : {}),
+    },
   );
 
   const saved = await withTransaction(async (db) => {
@@ -460,6 +469,17 @@ supportRouter.patch('/tickets/:id', requireRole('admin'), async (req, res) => {
       await notifyLink(db, tk.user_id, `Support ticket #${id} resolved`, body.note!, '/support');
     } else if (body.status === 'in_progress' && body.note) {
       await notifyLink(db, tk.user_id, `Update on support ticket #${id}`, body.note, '/support');
+    }
+    // Live agent handoff (proposal: "escalates to live agent ... with full transcript attached"): the support team's
+    // reply also appears in the chat the ticket came from, so the user reads it where they asked.
+    if (body.note && tk.conversation_id) {
+      const text = `Support team (ticket #${id}${body.status === 'resolved' ? ', resolved' : ''}): ${body.note}`;
+      const { rowCount } = await db.query(
+        `INSERT INTO assistant_messages (conversation_id, sender, body, route)
+         SELECT $1, 'assistant', $2, 'handoff' FROM assistant_conversations WHERE conversation_id = $1 AND cleared_at IS NULL`,
+        [tk.conversation_id, JSON.stringify({ text, actions: [{ label: 'Open Support', path: '/support' }] })],
+      );
+      if (rowCount) await db.query('UPDATE assistant_conversations SET last_message_at = now() WHERE conversation_id = $1', [tk.conversation_id]);
     }
   });
   const { rows: after } = await pool.query<TicketRow>(`${TICKET_SELECT} WHERE st.ticket_id = $1`, [id]);

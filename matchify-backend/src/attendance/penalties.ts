@@ -10,14 +10,13 @@ import { pool, type Queryable } from '../db.js';
 import { HttpError, conflict, notFound } from '../errors.js';
 import { notify } from '../bookings/actions.js';
 import { refreshReliability } from '../people/reliability.js';
+import { freshPolicies } from '../admin/policies.js';
 import { ownerSettings } from '../bookings/settings.js';
 import {
   ATTENDANCE_WINDOW_DAYS,
   NO_SHOW_GRACE_MINUTES,
-  PENALTIES,
   PLATFORM_DEFAULT_POLICY,
   cancellationPolicySchema,
-  suspensionDaysFor,
   type CancellationPolicy,
 } from './rules.js';
 
@@ -139,6 +138,8 @@ export async function assertCanBook(userId: string, db: Queryable = pool): Promi
  * counts no-shows recorded after the previous (unrevoked) suspension, so re-running never punishes twice.
  */
 export async function applyPenalties(userId: string, db: Queryable): Promise<{ warned: boolean; suspendedDays: number | null }> {
+  // The ladder an admin set in Policies (admin/policies.ts); the defaults match attendance/rules.ts PENALTIES.
+  const ladder = (await freshPolicies(db)).penalties;
   const { rows } = await db.query<{ total: number; recent: number; warned: boolean; prior: number; active: boolean }>(
     `WITH last AS (
        SELECT max(p.created_at) AS at, count(*)::int AS n FROM penalty_log p
@@ -155,24 +156,24 @@ export async function applyPenalties(userId: string, db: Queryable): Promise<{ w
             EXISTS (SELECT 1 FROM penalty_log p WHERE p.user_id = $1 AND p.reason LIKE 'suspension:%' AND ${NOT_REVOKED}
                      AND p.created_at + make_interval(days => split_part(p.reason, ':', 2)::int) > now()) AS active
        FROM last`,
-    [userId, PENALTIES.windowDays],
+    [userId, ladder.windowDays],
   );
   const r = rows[0]!;
   let warned = false;
   let suspendedDays: number | null = null;
-  if (!r.warned && r.total >= PENALTIES.warnAfterNoShows) {
+  if (!r.warned && r.total >= ladder.warnAfterNoShows) {
     await logPenalty(db, userId, null, 'warning', 'system');
     await notify(db as PoolClient, userId, 'No-show warning', 'You missed a booked session. Repeated no-shows pause your bookings, so please cancel in time if you can’t make it.');
     warned = true;
   }
-  if (!r.active && r.recent >= PENALTIES.suspendAfterNoShows) {
-    suspendedDays = suspensionDaysFor(r.prior);
+  if (!r.active && r.recent >= ladder.suspendAfterNoShows) {
+    suspendedDays = ladder.suspensionDays[Math.min(r.prior, ladder.suspensionDays.length - 1)]!;
     await logPenalty(db, userId, null, `suspension:${suspendedDays}`, 'system');
     await notify(
       db as PoolClient,
       userId,
       'Bookings paused',
-      `You missed ${r.recent} sessions in ${PENALTIES.windowDays} days, so booking is paused for ${suspendedDays} days. Your existing bookings stay as they are.`,
+      `You missed ${r.recent} sessions in ${ladder.windowDays} days, so booking is paused for ${suspendedDays} days. Your existing bookings stay as they are.`,
     );
   }
   return { warned, suspendedDays };
@@ -191,7 +192,11 @@ export async function revokePenalty(logId: string, adminId: string, db: PoolClie
 
 /** A player cancelled after the free window (with a partial refund): recorded, not counted as a no-show. */
 export async function recordLateCancellation(userId: string, bookingId: string, db: Queryable): Promise<void> {
-  await logPenalty(db, userId, bookingId, 'late_cancellation', 'system');
+  const before = await scoreOf(userId, db);
+  const logId = await logPenalty(db, userId, bookingId, 'late_cancellation', 'system', before, before);
+  // A late cancellation lowers the reliability score (migration 023); record the new score on the same row.
+  const after = await refreshReliability(userId, db);
+  await db.query('UPDATE penalty_log SET score_after = $2, delta = $3 WHERE log_id = $1', [logId, after, after - before]);
 }
 
 // ------------------------------------------------------------------ detection

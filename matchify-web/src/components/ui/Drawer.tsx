@@ -42,7 +42,7 @@ export function Drawer({ open, onClose, title, description, children, footer }: 
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="animate-fade-up absolute bottom-2 right-2 top-2 flex w-[calc(100%-1rem)] max-w-md flex-col overflow-hidden rounded-3xl border border-border bg-surface shadow-2xl"
+        className="animate-drawer-in absolute bottom-2 right-2 top-2 flex w-[calc(100%-1rem)] max-w-md flex-col overflow-hidden rounded-3xl border border-border bg-surface shadow-2xl"
       >
         <div className="flex items-start justify-between gap-4 border-b border-border p-5">
           <div className="min-w-0">

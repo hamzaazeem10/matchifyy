@@ -46,6 +46,11 @@ import { routeRouter } from './geo/routing.js';
 import { migrationAdvice, missingMigrations } from './schemaCheck.js';
 import { attendanceRouter } from './attendance/routes.js';
 import { recommendedMatchesRouter } from './ai/openMatches.js';
+import { policiesRouter } from './admin/policies.js';
+import { adminAdvertsRouter, advertsRouter } from './adverts/routes.js';
+import { eventsRouter } from './events/routes.js';
+import { MEDIA_BODY_PATHS, mediaRouter } from './media/images.js';
+import { directoryRouter } from './people/directory.js';
 
 export function createApp() {
   const app = express();
@@ -64,8 +69,8 @@ export function createApp() {
     }),
   );
   app.use('/api/payments/stripe/webhook', retiredStripeWebhookRouter); // card payments retired: 410
-  // Bodies that carry an image (a QR code, a transfer receipt) get a larger limit; everything else stays at 100 kB.
-  app.use(IMAGE_BODY_PATHS, express.json({ limit: IMAGE_BODY_LIMIT }));
+  // Bodies that carry an image (a QR code, a transfer receipt, a photo) get a larger limit; everything else stays at 100 kB.
+  app.use([...IMAGE_BODY_PATHS, ...MEDIA_BODY_PATHS], express.json({ limit: IMAGE_BODY_LIMIT }));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 
@@ -106,13 +111,19 @@ export function createApp() {
   api.use('/pricing', pricingRouter);
   api.use('/staff', staffRouter);
   api.use('/players', playersRouter); // /players/reliability first, then profiles at /players/:id
+  api.use('/players', directoryRouter); // GET /players: people by sport
   api.use('/players', profilesRouter);
   api.use('/matches', recommendedMatchesRouter); // GET /matches/recommended, before /matches/:id
   api.use('/matches', matchInvitationsRouter); // invitations and suggested players, before /matches/:id
   api.use('/matches', matchesRouter);
   api.use('/teams', teamsRouter);
   api.use('/tournaments', tournamentsRouter);
+  api.use('/events', eventsRouter); // what's on: tournaments and matches together
+  api.use('/adverts', advertsRouter);
+  api.use('/media', mediaRouter); // profile photos and advert pictures (public, random ids)
   api.use('/notifications', notificationsRouter);
+  api.use('/admin/policies', policiesRouter); // system-level controls (no-show penalties, AI alert thresholds)
+  api.use('/admin/adverts', adminAdvertsRouter);
   api.use('/admin', adminReviewsRouter);
   api.use('/admin', adminUsersRouter);
   api.use('/admin/assistant', assistantAdminRouter);

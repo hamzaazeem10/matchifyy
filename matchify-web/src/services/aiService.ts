@@ -1,6 +1,7 @@
 import { api, ApiRequestError, isLive, mockDelay } from './api';
 import { discoveryService } from './discoveryService';
 import { demoAreas, demoRecommendations } from './recommendDemo';
+import { getAssistantLanguage } from './assistantPrefs';
 import type {
   AiStatus,
   AssistantLanguage,
@@ -24,6 +25,7 @@ import type {
   MatchDetail,
   NoShowScore,
   QuestionToLabel,
+  PlayerRival,
   RivalryLeaderboardRow,
   RivalsView,
   SlotSuggestion,
@@ -327,6 +329,11 @@ export const aiService = {
     return api.get<RivalryLeaderboardRow[]>('/rivals/leaderboard', { params: { facility_id: facilityId } });
   },
 
+  async playerRivals(): Promise<PlayerRival[]> {
+    if (!live()) return mockDelay([], 150);
+    return api.get<PlayerRival[]>('/rivals/players');
+  },
+
   async setRivalOptIn(optIn: boolean): Promise<{ optedIn: boolean }> {
     if (!live()) return mockDelay({ optedIn: optIn }, 150);
     return api.put<{ optedIn: boolean }>('/rivals/opt-in', { optIn });
@@ -362,7 +369,8 @@ export const aiService = {
       demoConversation.messages.push(q, a);
       return mockDelay({ conversationId: 'demo', messages: [q, a], intent: null, route: a.route }, 300);
     }
-    return api.post<AssistantReply>('/assistant/messages', { message, conversationId: conversationId ?? undefined });
+    const preferred = getAssistantLanguage();
+    return api.post<AssistantReply>('/assistant/messages', { message, conversationId: conversationId ?? undefined, ...(preferred !== 'auto' ? { preferredLanguage: preferred } : {}) });
   },
 
   /** A visitor's question (no account): general answers only, nothing stored on the server. */
@@ -372,7 +380,14 @@ export const aiService = {
       const a = { ...demoAnswer(message), id: `g-${demoMessageId++}` };
       return mockDelay({ messages: [q, a], language: language ?? 'en', topic: null, route: a.route, intent: null }, 300);
     }
-    return api.post<GuestReply>('/assistant/guest/messages', { message, history: history.slice(-6), language: language ?? undefined, topic: topic ?? undefined });
+    const preferred = getAssistantLanguage();
+    return api.post<GuestReply>('/assistant/guest/messages', {
+      message,
+      history: history.slice(-6),
+      language: language ?? undefined,
+      topic: topic ?? undefined,
+      ...(preferred !== 'auto' ? { preferredLanguage: preferred } : {}),
+    });
   },
 
   /** Clears the signed-in user's conversation: it's no longer shown or used for answers. */

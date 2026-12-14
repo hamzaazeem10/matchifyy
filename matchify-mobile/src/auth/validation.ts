@@ -102,3 +102,21 @@ export const changePasswordSchema = z
   .check(z.superRefine(confirmed, { when: () => true }));
 export const firstPasswordSchema = z.object({ currentPassword: z.string(), password: newPassword, confirmPassword: z.string() }).check(z.superRefine(confirmed, { when: () => true }));
 export const profileSchema = z.object({ fullName: fullNameField, phone: pkMobileField });
+
+/** Optional date of birth (YYYY-MM-DD, 10 to 100 years ago); '' means not given. The server checks the same. */
+export const dateOfBirthField = z
+  .string()
+  .trim()
+  .refine((v) => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v), 'Enter the date as YYYY-MM-DD, e.g. 1998-04-21.')
+  .refine((v) => {
+    if (v === '' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return true;
+    const d = new Date(`${v}T00:00:00Z`);
+    if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v) return false;
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+    const years = Number(today.slice(0, 4)) - Number(v.slice(0, 4)) - (today.slice(5) < v.slice(5) ? 1 : 0);
+    return years >= 10 && years <= 100;
+  }, 'Enter a real date of birth between 10 and 100 years ago.');
+
+/** Players also have the optional date of birth (it tunes the injury-risk advice). */
+export const playerProfileSchema = profileSchema.extend({ dateOfBirth: dateOfBirthField });

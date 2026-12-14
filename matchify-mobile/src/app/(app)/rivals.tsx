@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Swords } from 'lucide-react-native';
 import { useState } from 'react';
 import { Alert, Pressable, Switch, View } from 'react-native';
-import { useActOnChallenge, useBlockRival, useChallenge, useRivalOptIn, useRivals, useUnblockRival, type Challenge, type ChallengeAction, type ChallengeStage, type Rival, type SlotSuggestion } from '@/api/ai';
+import { useActOnChallenge, useBlockRival, useChallenge, usePlayerRivals, useRivalOptIn, useRivals, useUnblockRival, type Challenge, type ChallengeAction, type ChallengeStage, type Rival, type SlotSuggestion } from '@/api/ai';
 import { messageOf } from '@/api/http';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -216,6 +216,27 @@ function RivalCard({ r }: { r: Rival }) {
 }
 
 /** Players: the teams their teams keep meeting, and rematches between them (14.6). Only captains act for a team. */
+const PLAYER_TIER = { casual: 'Casual', regular: 'Regular', top: 'Top rival' } as const;
+
+/** Player-vs-player rivals from pickup matches (read-only). Nothing is shown when there are none. */
+function PlayerRivals() {
+  const { data } = usePlayerRivals();
+  if (!data?.length) return null;
+  return (
+    <Group title="Player rivals">
+      {data.map((r, i) => (
+        <Row
+          key={r.player.id}
+          label={r.player.name}
+          detail={`${PLAYER_TIER[r.tier]} · ${r.sport} · ${r.played} ${r.played === 1 ? 'game' : 'games'}${r.mutual ? ' · rated each other' : ''}`}
+          onPress={() => router.push(`/player/${r.player.id}`)}
+          last={i === data.length - 1}
+        />
+      ))}
+    </Group>
+  );
+}
+
 export default function Rivals() {
   const { colors } = useTheme();
   const toast = useToast();
@@ -245,6 +266,7 @@ export default function Rivals() {
           </Card>
         )}
       </View>
+      <PlayerRivals />
       {blocked.length > 0 && (
         <Group title="Blocked teams">
           {blocked.map((b, i) => (

@@ -32,6 +32,7 @@ const SCREENS: [Role, string][] = [
   ['ground_owner', '/pricing'], ['ground_owner', '/staff'], ['ground_owner', '/reports'], ['admin', '/analytics'], ['admin', '/reports'],
   ['facility_staff', '/dashboard'], ['facility_staff', '/schedule'], ['facility_staff', '/bookings'],
   ['player', '/rivals'], ['player', '/support'], ['admin', '/support'], ['admin', '/admin/ai'],
+  ['player', '/players'], ['player', '/events'], ['player', '/history'], ['player', '/how-ai-works'], ['ground_owner', '/how-ai-works'], ['ground_owner', '/adverts'], ['admin', '/admin/adverts'],
 ];
 
 describe('accessibility (axe) — public pages', () => {

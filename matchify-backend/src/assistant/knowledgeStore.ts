@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { DEFAULT_SETTINGS } from '../bookings/settings.js';
 import { config } from '../config.js';
 import { WEIGHTS } from '../ai/matching.js';
-import { OWNER_ALERT_THRESHOLD, REMINDER_THRESHOLD } from '../ai/predictions.js';
+import { policies } from '../admin/policies.js';
 import { ACTIVE_DAYS, CLOSE_MARGIN } from '../ai/rivals.js';
 import { LOW_RELIABILITY } from '../people/reliability.js';
 import { MAX_MEMBERS } from '../teams/routes.js';
@@ -29,8 +29,8 @@ export function knowledgeValues(): KnowledgeValues {
     'limits.lowReliability': LOW_RELIABILITY,
     'limits.teamMaxMembers': MAX_MEMBERS,
     'limits.passwordResetMinutes': config.passwordResetTtlMinutes,
-    'ai.reminderPercent': pct(REMINDER_THRESHOLD),
-    'ai.ownerAlertPercent': pct(OWNER_ALERT_THRESHOLD),
+    'ai.reminderPercent': pct(policies().noShow.reminderAt),
+    'ai.ownerAlertPercent': pct(policies().noShow.ownerAlertAt),
     'ai.matchWeightLocation': pct(WEIGHTS.location),
     'ai.matchWeightSkill': pct(WEIGHTS.skill),
     'ai.matchWeightAvailability': pct(WEIGHTS.availability),

@@ -1,7 +1,8 @@
 import { api, ApiRequestError, isLive, mockDelay } from './api';
 import { courtService } from './courtService';
 import { groundService } from './groundService';
-import { notifyUser } from './people';
+import { matchService } from './matchService';
+import { notifyUser, playerDirectory } from './people';
 import { teamService } from './teamService';
 import { isFacilityVisible } from '@/data/moderation';
 import { recordGame } from '@/data/tournamentResults';
@@ -11,6 +12,7 @@ import type { Fixture } from '@/utils/bracket';
 import { leagueStandings, planLeague } from '@/utils/league';
 import type { LeagueGame } from '@/utils/league';
 import { parseLocation } from '@/utils/location';
+import { formatDateLabel } from '@/utils/formatters';
 import { addDaysISO, todayISO } from '@/utils/slotTime';
 import { planSchedule } from '@/utils/tournament';
 import { minTeamsFor, sizesFor } from '@/types';
@@ -24,6 +26,7 @@ import type {
   StandingRow,
   TournamentDetail,
   TournamentFormat,
+  TournamentHistoryItem,
   TournamentInput,
   TournamentListResult,
   TournamentQuery,
@@ -145,9 +148,15 @@ function registered(t: StoredTournament): Registration[] {
   return data().registrations.filter((r) => r.tournament_id === t.id).sort((a, b) => a.registered_at.localeCompare(b.registered_at));
 }
 
-function notifyCaptain(teamId: string, title: string, message: string, tournamentId: string): void {
+/** Everyone in a team, the captain included, each once. */
+function peopleIn(teamId: string): string[] {
   const captainId = teamService.peekTeam(teamId)?.captainId;
-  if (captainId) notifyUser(captainId, 'tournament', title, message, `/tournaments/${tournamentId}`);
+  return [...new Set([...(captainId ? [captainId] : []), ...teamService.peekMemberIds(teamId)])];
+}
+
+/** Tells the whole team, not only the captain. `except` is whoever did it and doesn't need telling. */
+function notifyTeam(teamId: string, title: string, message: string, tournamentId: string, except?: string): void {
+  peopleIn(teamId).filter((id) => id !== except).forEach((id) => notifyUser(id, 'tournament', title, message, `/tournaments/${tournamentId}`));
 }
 
 /** League table for a tournament, from the games played so far. */
@@ -307,7 +316,44 @@ function requireOrganizer(t: StoredTournament, viewer: AuthUser): void {
 
 const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(new Date(v).getTime());
 
+/** A player's results in one tournament, from the games their team has finished. */
+function recordOf(t: StoredTournament, teamId: string) {
+  const games =
+    t.format === 'league'
+      ? (data().league[t.id] ?? []).filter((g) => g.scoreA !== undefined).map((g) => ({ a: g.teamA, b: g.teamB, winner: g.scoreA === g.scoreB ? null : g.scoreA! > g.scoreB! ? g.teamA : g.teamB, round: 0 }))
+      : (data().fixtures[t.id] ?? []).filter((f) => f.winner && !f.bye).map((f) => ({ a: f.teamA, b: f.teamB, winner: f.winner ?? null, round: f.round }));
+  const mine = games.filter((g) => g.a === teamId || g.b === teamId);
+  const won = mine.filter((g) => g.winner === teamId).length;
+  const drawn = mine.filter((g) => g.winner === null).length;
+  const rounds = Math.max(0, ...(data().fixtures[t.id] ?? []).map((f) => f.round));
+  const furthest = Math.max(0, ...mine.map((g) => g.round));
+  return { played: mine.length, won, drawn, lost: mine.length - won - drawn, ...(t.format !== 'league' && furthest > 0 ? { lastRound: roundName(furthest, rounds) } : {}) };
+}
+
 export const tournamentService = {
+  /** Mock-only: has a team this player is in entered the tournament? */
+  peekIsEntered(tournamentId: string, playerId: string): boolean {
+    const t = data().tournaments.find((x) => x.id === tournamentId);
+    return !!t && registered(t).some((r) => peopleIn(r.team_id).includes(playerId));
+  },
+
+  /** The tournaments a player's teams entered, newest first, with how it went. */
+  async historyOf(playerId: string, viewer: AuthUser): Promise<TournamentHistoryItem[]> {
+    if (communityMock()) {
+      const items = data().tournaments.flatMap((t) => {
+        const s = summarize(t, viewer);
+        return registered(t)
+          .filter((r) => peopleIn(r.team_id).includes(playerId))
+          .map((r): TournamentHistoryItem => ({
+            id: t.id, name: t.name, sportId: t.sport_id, sportName: s.sportName, facilityName: s.facilityName, startDate: t.start_date, endDate: t.end_date, format: t.format, status: s.status,
+            teamId: r.team_id, teamName: teamName(r.team_id), champion: championFor(t) === r.team_id, ...recordOf(t, r.team_id),
+          }));
+      });
+      return mockDelay(items.sort((a, b) => b.startDate.localeCompare(a.startDate)), 300);
+    }
+    return api.get<TournamentHistoryItem[]>(`/players/${playerId}/tournaments`);
+  },
+
   async list(query: TournamentQuery, viewer: AuthUser): Promise<TournamentListResult> {
     if (communityMock()) {
       const needle = query.search?.trim().toLowerCase();
@@ -356,6 +402,10 @@ export const tournamentService = {
 
       const t: StoredTournament = { id: `tour_new_${Math.random().toString(36).slice(2, 8)}`, ground_id: facility.id, name, sport_id: input.sportId, start_date: input.startDate, end_date: input.endDate, created_at: new Date().toISOString(), maxTeams: input.maxTeams, generated: false, format };
       data().tournaments.push(t);
+      // Players of this sport hear about it (Smart suggestions, as on the server).
+      playerDirectory()
+        .filter((p) => p.playerId !== viewer.id && (matchService.peekPlayedSports(p.playerId, 20).includes(t.sport_id) || teamService.peekTeamSports(p.playerId).includes(t.sport_id)))
+        .forEach((p) => notifyUser(p.playerId, 'suggestion', `New ${sportName(t.sport_id).toLowerCase()} tournament`, `${t.name} at ${facility.name} starts ${formatDateLabel(t.start_date)}. Registration is open for ${t.maxTeams} teams.`, `/tournaments/${t.id}`));
       return mockDelay(detail(t, viewer), 500);
     }
     return api.post<TournamentDetail>('/tournaments', input);
@@ -376,6 +426,7 @@ export const tournamentService = {
 
       data().registrations.push({ id: `reg_new_${Math.random().toString(36).slice(2, 8)}`, tournament_id: t.id, team_id: teamId, registered_at: new Date().toISOString() });
       notifyUser(facilityOf(t).owner_id, 'tournament', 'Team registered', `${team.name} registered for ${t.name}.`, `/tournaments/${t.id}`);
+      notifyTeam(teamId, 'You’re in a tournament', `Your captain entered ${team.name} in ${t.name} at ${facilityOf(t).name}, starting ${formatDateLabel(t.start_date)}.`, t.id, viewer.id);
       return mockDelay(detail(t, viewer), 400);
     }
     return api.post<TournamentDetail>(`/tournaments/${tournamentId}/teams`, { team_id: teamId });
@@ -390,6 +441,7 @@ export const tournamentService = {
       if (t.generated || t.cancelled) throw new ApiRequestError('The fixtures have been drawn, so teams can’t withdraw now.', 409);
       store = { ...data(), registrations: data().registrations.filter((r) => !(r.tournament_id === t.id && r.team_id === teamId)) };
       notifyUser(facilityOf(t).owner_id, 'tournament', 'Team withdrew', `${team.name} withdrew from ${t.name}.`, `/tournaments/${t.id}`);
+      notifyTeam(teamId, 'Team withdrew', `Your captain withdrew ${team.name} from ${t.name}.`, t.id, viewer.id);
       return mockDelay(detail(t, viewer), 400);
     }
     return api.delete<TournamentDetail>(`/tournaments/${tournamentId}/teams/${teamId}`);
@@ -411,7 +463,7 @@ export const tournamentService = {
       scheduleGames(data(), t.format === 'league' ? data().league[t.id]! : data().fixtures[t.id]!, t.start_date, t.end_date);
       t.generated = true;
       const what = t.format === 'league' ? 'fixtures are' : 'bracket is';
-      regs.forEach((r) => notifyCaptain(r.team_id, t.format === 'league' ? 'Fixtures published' : 'Bracket published', `The ${t.name} ${what} ready. Check your first game.`, t.id));
+      regs.forEach((r) => notifyTeam(r.team_id, t.format === 'league' ? 'Fixtures published' : 'Bracket published', `The ${t.name} ${what} ready. Check your first game.`, t.id));
       return mockDelay(detail(t, viewer), 500);
     }
     return api.post<TournamentDetail>(`/tournaments/${tournamentId}/bracket`, {});
@@ -440,7 +492,7 @@ export const tournamentService = {
 
       const { fixture } = applied;
       const line = `${teamName(fixture.teamA as string)} ${fixture.scoreA}–${fixture.scoreB} ${teamName(fixture.teamB as string)}`;
-      [fixture.teamA, fixture.teamB].forEach((id) => id && notifyCaptain(id, 'Match result', `${t.name}: ${line}.`, t.id));
+      [fixture.teamA, fixture.teamB].forEach((id) => id && notifyTeam(id, 'Match result', `${t.name}: ${line}.`, t.id));
       const champion = championOf(applied.fixtures);
       if (champion) announceChampion(t, champion);
       return mockDelay(detail(t, viewer), 400);
@@ -514,7 +566,7 @@ export const tournamentService = {
       const status = summarize(t, viewer).status;
       if (status === 'completed' || status === 'cancelled') throw new ApiRequestError(`This tournament is already ${status}.`, 409);
       t.cancelled = true;
-      registered(t).forEach((r) => notifyCaptain(r.team_id, 'Tournament cancelled', `${facilityOf(t).name} cancelled ${t.name}.`, t.id));
+      registered(t).forEach((r) => notifyTeam(r.team_id, 'Tournament cancelled', `${facilityOf(t).name} cancelled ${t.name}.`, t.id));
       return mockDelay(detail(t, viewer), 400);
     }
     return api.patch<TournamentDetail>(`/tournaments/${tournamentId}/cancel`, {});
@@ -522,7 +574,7 @@ export const tournamentService = {
 };
 
 function announceChampion(t: StoredTournament, champion: string): void {
-  registered(t).forEach((r) => notifyCaptain(r.team_id, r.team_id === champion ? 'You won the tournament!' : 'Tournament finished', r.team_id === champion ? `${teamName(champion)} are the ${t.name} champions!` : `${teamName(champion)} won ${t.name}.`, t.id));
+  registered(t).forEach((r) => notifyTeam(r.team_id, r.team_id === champion ? 'You won the tournament!' : 'Tournament finished', r.team_id === champion ? `${teamName(champion)} are the ${t.name} champions!` : `${teamName(champion)} won ${t.name}.`, t.id));
 }
 
 /** League result: draws are allowed; the champion is decided once every game has been played. */
@@ -537,7 +589,7 @@ function recordLeagueResult(t: StoredTournament, viewer: AuthUser, gameId: strin
   game.scoreB = scoreB;
   if (scoreA !== scoreB) recordGame(scoreA > scoreB ? game.teamA : game.teamB, scoreA > scoreB ? game.teamB : game.teamA);
   const line = `${teamName(game.teamA)} ${scoreA}–${scoreB} ${teamName(game.teamB)}`;
-  [game.teamA, game.teamB].forEach((id) => notifyCaptain(id, 'Match result', `${t.name}: ${line}.`, t.id));
+  [game.teamA, game.teamB].forEach((id) => notifyTeam(id, 'Match result', `${t.name}: ${line}.`, t.id));
   const champion = championFor(t);
   if (champion) announceChampion(t, champion);
   return detail(t, viewer);
