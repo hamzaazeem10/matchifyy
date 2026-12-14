@@ -1,7 +1,8 @@
 # Matchify module progress (14 Dec 2026)
 
-**6 of the 14 proposal modules are fully done. The other 8 are built**, and what is left on them is not app code: 3 wait
-for a supervisor decision and 5 wait for real keys, real data or a check on the live site. No module is unstarted.
+**Matchify is 95% built: 95% on the website and 95% on Android.** 6 of the 14 proposal modules are fully done (43%).
+The other 8 are built, and what is left on them is not app code: 3 wait for a supervisor decision and 5 wait for real
+keys, real data or a check on the live site. No module is unstarted.
 
 | | Modules | Count |
 |---|---|---|
@@ -18,26 +19,27 @@ checks. Nothing has been proven on a live site, because deployment is cancelled 
 
 ## Progress by module
 
-"Lines" are the checklist lines marked Done, out of those that apply to that platform.
+The percentage is the share of checklist lines marked Done, out of those that apply to that platform. "Overall" counts
+both platforms together. At 100% every line is built, but a check or a decision may still be open: see Status.
 
-| Module | Web lines | Android lines | Status | What is left |
-|---|---|---|---|---|
-| 6.1 Authentication and roles | 10 of 11 | 9 of 10 | Keys | Google sign-in is built on both. It needs a `GOOGLE_CLIENT_ID`, and an Android client in Google Cloud. Real emails not checked |
-| 6.2 Facility management | 7 of 7 | 7 of 7 | Live check | Add a real venue on the live site and approve it. Needs migration 022 |
-| 6.3 Ground listing and location | 7 of 7 | 5 of 5 | Decision | Is OpenStreetMap acceptable? The proposal says Google Maps. Try the map on a slow connection |
-| 6.4 Slots and bookings | 13 of 13 | 13 of 13 | **Done** | Nothing. Check-in codes need migration 021 |
-| 6.5 Smart player matching | 7 of 8 | 7 of 8 | Decision | Should the wrong skill level stop a player joining? Are the scoring weights final? |
-| 6.6 Tournaments and leagues | 11 of 11 | 11 of 11 | **Done** | Nothing |
-| 6.7 Payments and billing | 13 of 15 | 11 of 13 | Real money | Withdrawals are simulated on both: no payment provider is connected. Commission is undecided |
-| 6.8 No-show and attendance | 7 of 8 | 6 of 7 | Decision | Penalty values, and whether to flag no-shows automatically (off by default) |
-| 6.9 Notifications | 6 of 7 | 6 of 7 | Keys | Real emails (SMTP) and real phone push (Firebase) have not been checked |
-| 6.10 Admin dashboard and analytics | 7 of 7 | 7 of 7 | **Done** | Nothing |
-| 6.11 Pricing and ground management | 6 of 6 | 6 of 6 | **Done** | Nothing |
-| 6.12 Ratings and reviews | 6 of 6 | 6 of 6 | **Done** | Nothing |
-| 6.13 Reports | 6 of 6 | not planned | **Done** | Nothing. Reports are web only by design |
-| 6.14 AI recommendations | 9 of 9 | 8 of 8 | Real data | Retrain the models on real bookings once there are users |
-| Chatbot | 6 of 7 | 5 of 5 | Keys | Needs a `GROQ_API_KEY` check, and a native speaker to review the Urdu replies |
-| **Total** | **121 of 128** | **107 of 113** | | |
+| Module | Website | Android | Overall | Status | What is left |
+|---|---|---|---|---|---|
+| 6.1 Authentication and roles | 91% (10 of 11) | 90% (9 of 10) | **90%** | Keys | Google sign-in is built on both. It needs a `GOOGLE_CLIENT_ID`, and an Android client in Google Cloud. Real emails not checked |
+| 6.2 Facility management | 100% (7 of 7) | 100% (7 of 7) | **100%** | Live check | Add a real venue on the live site and approve it. Needs migration 022 |
+| 6.3 Ground listing and location | 100% (7 of 7) | 100% (5 of 5) | **100%** | Decision | Is OpenStreetMap acceptable? The proposal says Google Maps. Try the map on a slow connection |
+| 6.4 Slots and bookings | 100% (13 of 13) | 100% (13 of 13) | **100%** | **Done** | Nothing. Check-in codes need migration 021 |
+| 6.5 Smart player matching | 88% (7 of 8) | 88% (7 of 8) | **88%** | Decision | Should the wrong skill level stop a player joining? Are the scoring weights final? |
+| 6.6 Tournaments and leagues | 100% (11 of 11) | 100% (11 of 11) | **100%** | **Done** | Nothing |
+| 6.7 Payments and billing | 87% (13 of 15) | 85% (11 of 13) | **86%** | Real money | Withdrawals are simulated on both: no payment provider is connected. Commission is undecided |
+| 6.8 No-show and attendance | 88% (7 of 8) | 86% (6 of 7) | **87%** | Decision | Penalty values, and whether to flag no-shows automatically (off by default) |
+| 6.9 Notifications | 86% (6 of 7) | 86% (6 of 7) | **86%** | Keys | Real emails (SMTP) and real phone push (Firebase) have not been checked |
+| 6.10 Admin dashboard and analytics | 100% (7 of 7) | 100% (7 of 7) | **100%** | **Done** | Nothing |
+| 6.11 Pricing and ground management | 100% (6 of 6) | 100% (6 of 6) | **100%** | **Done** | Nothing |
+| 6.12 Ratings and reviews | 100% (6 of 6) | 100% (6 of 6) | **100%** | **Done** | Nothing |
+| 6.13 Reports | 100% (6 of 6) | not planned | **100%** | **Done** | Nothing. Reports are web only by design |
+| 6.14 AI recommendations | 100% (9 of 9) | 100% (8 of 8) | **100%** | Real data | Retrain the models on real bookings once there are users |
+| Chatbot | 86% (6 of 7) | 100% (5 of 5) | **92%** | Keys | Needs a `GROQ_API_KEY` check, and a native speaker to review the Urdu replies |
+| **Total** | **95%** (121 of 128) | **95%** (107 of 113) | **95%** |  |  |
 
 ## Built on 14 Dec
 
@@ -53,8 +55,8 @@ checks. Nothing has been proven on a live site, because deployment is cancelled 
 
 ## What to do next
 
-1. **Apply migrations 021 and 022** to Supabase (`npm run migrate`, after a backup) if they are not there yet. Without
-   them the new version of the API reports that a migration is needed.
+1. **Apply migrations 020, 021 and 022** to Supabase (`npm run migrate`, after a backup) if they are not there yet.
+   Without them the new version of the API reports that a migration is needed.
 2. **Ask the supervisor** about Google Maps (6.3), matching rules (6.5), penalties (6.8) and commission (6.7).
 3. **Add the keys and check by hand:** Google, SMTP, Firebase and Groq (6.1, 6.9, chatbot).
 4. **Try the new app screens on a phone.** They have automated tests only so far.
