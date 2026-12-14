@@ -12,6 +12,19 @@ export interface GoogleProfile {
   email: string;
   name: string;
   picture?: string;
+  /**
+   * Whether Google is the authority for this address, so it may be linked to an existing Matchify account with the same
+   * email: a Gmail address, or a Google Workspace address whose domain Google confirms in the "hd" claim. Any other
+   * address on a Google account was verified once by Google but is not controlled by it, so it alone proves nothing.
+   */
+  emailAuthoritative: boolean;
+}
+
+/** Google's guidance: trust the email for account linking only for @gmail.com or a matching Workspace "hd" domain. */
+export function isAuthoritativeGoogleEmail(email: string, hostedDomain: string | undefined): boolean {
+  const domain = email.split('@')[1]?.toLowerCase() ?? '';
+  if (domain === 'gmail.com' || domain === 'googlemail.com') return true;
+  return Boolean(hostedDomain) && hostedDomain!.toLowerCase() === domain;
 }
 
 export type GoogleVerifier = (credential: string, clientId: string) => Promise<GoogleProfile | null>;
@@ -26,7 +39,8 @@ const verifyWithGoogle: GoogleVerifier = async (credential, clientId) => {
     if (!p?.sub || !p.email || p.email_verified !== true) return null;
     if (p.iss !== 'accounts.google.com' && p.iss !== 'https://accounts.google.com') return null;
     const name = (p.name ?? [p.given_name, p.family_name].filter(Boolean).join(' ')).trim() || p.email.split('@')[0]!;
-    return { sub: p.sub, email: p.email.toLowerCase(), name, ...(p.picture ? { picture: p.picture } : {}) };
+    const email = p.email.toLowerCase();
+    return { sub: p.sub, email, name, emailAuthoritative: isAuthoritativeGoogleEmail(email, p.hd), ...(p.picture ? { picture: p.picture } : {}) };
   } catch {
     return null; // bad signature, wrong audience, expired, malformed
   }

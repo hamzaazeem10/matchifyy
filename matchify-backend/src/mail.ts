@@ -44,20 +44,67 @@ export function renderEmail(text: string): { text: string; html: string } {
   return { text, html };
 }
 
+export interface SmtpOptions {
+  host: string;
+  port: number;
+  user?: string;
+  pass?: string;
+  from: string;
+  secure?: boolean;
+}
+
+export const isGmailHost = (host: string | undefined) => /^smtp\.(gmail|googlemail)\.com$/i.test((host ?? '').trim());
+
+/** A mail server on this machine (a test or development catcher), which may not offer TLS. */
+const isLoopback = (host: string) => /^(localhost|127\.\d+\.\d+\.\d+|::1)$/i.test(host.trim());
+
+/**
+ * The nodemailer transport settings. Port 465 uses TLS from the start; any other port must upgrade with STARTTLS
+ * before signing in (requireTLS), so a password is never sent in the clear, except to a server on this machine.
+ * Gmail shows app passwords in groups of four ("abcd efgh ijkl mnop"); the spaces are not part of it.
+ */
+export function smtpTransportOptions(options: SmtpOptions) {
+  const secure = options.secure ?? options.port === 465;
+  const pass = isGmailHost(options.host) ? (options.pass ?? '').replace(/\s+/g, '') : (options.pass ?? '');
+  return {
+    host: options.host.trim(),
+    port: options.port,
+    secure,
+    requireTLS: !secure && !isLoopback(options.host),
+    tls: { minVersion: 'TLSv1.2' as const, servername: options.host.trim() },
+    auth: options.user ? { user: options.user.trim(), pass } : undefined,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
+  };
+}
+
+/**
+ * A one-line reason for a failed SMTP check or send, safe to log: nodemailer's messages never contain the password,
+ * and for Gmail the usual fixes are named.
+ */
+export function describeSmtpError(error: unknown, host: string | undefined): string {
+  const e = error as { code?: string; responseCode?: number; message?: string };
+  const base = (e?.message ?? String(error)).split('\n')[0]!.slice(0, 300);
+  if (!isGmailHost(host)) return base;
+  if (e?.code === 'EAUTH' || e?.responseCode === 535 || e?.responseCode === 534) {
+    return `${base} — Gmail refused the sign-in: SMTP_USER must be the full Gmail address and SMTP_PASS a 16-character App Password (Google Account -> Security -> 2-Step Verification on -> App passwords), not your normal Gmail password.`;
+  }
+  if (e?.code === 'ETIMEDOUT' || e?.code === 'ECONNECTION' || e?.code === 'ESOCKET') {
+    return `${base} — couldn't reach smtp.gmail.com: check the internet connection and that port 587 (or 465 with SMTP_SECURE=true) isn't blocked.`;
+  }
+  return base;
+}
+
+/** The bare address in "Name <address>" or "address". */
+export const addressOf = (from: string | undefined) => (from ?? '').match(/<([^>]+)>/)?.[1]?.trim().toLowerCase() ?? (from ?? '').trim().toLowerCase();
+
 /**
  * Real email over SMTP: any provider (Brevo, SendGrid, Mailgun, Amazon SES, Resend's SMTP, Gmail with an app
  * password). Configure with SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and MAIL_FROM.
  */
-export function smtpMailer(options: { host: string; port: number; user?: string; pass?: string; from: string; secure?: boolean }): Mailer {
-  const transport = nodemailer.createTransport({
-    host: options.host,
-    port: options.port,
-    secure: options.secure ?? options.port === 465,
-    auth: options.user ? { user: options.user, pass: options.pass ?? '' } : undefined,
-    connectionTimeout: 10_000,
-    greetingTimeout: 10_000,
-    socketTimeout: 20_000,
-  });
+export function smtpMailer(options: SmtpOptions): Mailer {
+  const transport = nodemailer.createTransport(smtpTransportOptions(options));
   const deliver = async (to: string, subject: string, text: string) => {
     await transport.sendMail({ from: options.from, to, subject, ...renderEmail(text) });
   };

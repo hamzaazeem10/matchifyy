@@ -290,6 +290,11 @@ authRouter.post('/google', sensitiveLimiter, async (req, res) => {
         throw conflict('This email is linked to a different Google account. Sign in with that account, or use your password.');
       }
       assertCanSignIn(user);
+      if (!linked && !profile.emailAuthoritative) {
+        // Found by email only, and Google doesn't control this address: linking would let anyone who adds this
+        // address to a Google account take over the Matchify account. The owner signs in with their password instead.
+        throw conflict('An account with this email already exists. Sign in with your email and password (or reset your password). Google can be linked automatically only for Gmail and Google Workspace addresses.');
+      }
       if (!linked) {
         // Google has verified the address, so linking proves ownership the same way our verification email would.
         // If the address was never verified here, whoever registered it may not own it (an attacker can sign up with

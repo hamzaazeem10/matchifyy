@@ -131,7 +131,7 @@ Every endpoint lives under `/api`. Errors are JSON: `{ "message": "...", "errors
 | DELETE | `/auth/sessions/:id` | token | Sign out one other device |
 | POST | `/auth/sessions/revoke-others` | token | Sign out all other devices |
 | GET | `/auth/providers` | – | `{ google: { clientId } \| null }`: which sign-in buttons to show |
-| POST | `/auth/google` | – | `credential` (Google ID token), and for a new account `role, phone, full_name?`. Existing account (same Google id or email): signs in and links Google. New account without role/phone: `{ needsSignup, email, full_name }`. Needs `GOOGLE_CLIENT_ID` |
+| POST | `/auth/google` | – | `credential` (Google ID token), and for a new account `role, phone, full_name?`. Existing account with the same Google id: signs in. Same email, not yet linked: links Google only for Gmail or a Google Workspace address (`hd` claim), otherwise 409 (sign in with the password). New account without role/phone: `{ needsSignup, email, full_name }`. Needs `GOOGLE_CLIENT_ID` |
 | GET / PATCH | `/users/me` | token | Profile (`full_name, phone`) |
 | POST | `/users/me/deactivate` | token | `confirm_email`; owners with upcoming bookings are refused |
 | GET | `/sports` | – | The six sports, with the ids the web app uses (`sport_futsal` ...) |

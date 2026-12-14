@@ -10,14 +10,16 @@ const as = (token: string) => ({ Authorization: `Bearer ${token}` });
 const key = () => crypto.randomUUID();
 const original = { google: config.GOOGLE_CLIENT_ID, mail: config.MAIL_MODE };
 
-// ------------------------------------------------------------------ fake Google: "valid:<sub>:<email>:<name>"
+// ------------------------------------------------------------------ fake Google: "<kind>|<sub>|<email>|<name>"
+// kind "valid": an address Google controls (Gmail / Workspace). "foreign": another provider's address on a Google account.
 const fakeGoogle = async (credential: string, clientId: string): Promise<GoogleProfile | null> => {
   if (clientId !== 'test-client.apps.googleusercontent.com') return null;
   const [kind, sub, email, name] = credential.split('|');
-  if (kind !== 'valid' || !sub || !email) return null;
-  return { sub, email, name: name ?? 'Google Player' };
+  if ((kind !== 'valid' && kind !== 'foreign') || !sub || !email) return null;
+  return { sub, email, name: name ?? 'Google Player', emailAuthoritative: kind === 'valid' };
 };
 const token = (sub: string, email: string, name = 'Ayesha Malik') => `valid|${sub}|${email}|${name}|padding-for-length`;
+const foreignToken = (sub: string, email: string, name = 'Ayesha Malik') => `foreign|${sub}|${email}|${name}|padding-for-length`;
 
 beforeAll(() => {
   setGoogleVerifier(fakeGoogle);
@@ -115,6 +117,52 @@ describe('Sign in with Google', () => {
     await pool.query(`UPDATE users SET is_active = false, suspended_at = now(), suspension_reason = 'Abuse' WHERE user_id = $1`, [user.user.id]);
     const res = await request(app).post('/api/auth/google').send({ credential: token(`g-${n()}-susp`, user.email) });
     expect(res.status).toBe(403);
+  });
+
+  it('an address Google does not control is never linked to an existing account by email alone', async () => {
+    const owner = await register(uniqueUser({ role: 'player' }));
+    await pool.query('UPDATE users SET email_verified = true WHERE user_id = $1', [owner.user.id]);
+    const res = await request(app).post('/api/auth/google').send({ credential: foreignToken(`g-${n()}-foreign`, owner.email) });
+    expect(res.status).toBe(409);
+    expect(res.body.message).toMatch(/Sign in with your email and password/);
+    expect(res.body.token).toBeUndefined();
+    // Nothing changed: no Google link, the password and the old session still work.
+    const { rows } = await pool.query('SELECT google_sub FROM users WHERE user_id = $1', [owner.user.id]);
+    expect(rows[0].google_sub).toBeNull();
+    expect((await request(app).post('/api/auth/login').send({ email: owner.email, password: owner.password })).status).toBe(200);
+    expect((await request(app).get('/api/auth/me').set(as(owner.token))).status).toBe(200);
+  });
+
+  it('an address Google does not control cannot take over an unverified account either', async () => {
+    const squatter = await register(uniqueUser({ role: 'player' }));
+    const res = await request(app).post('/api/auth/google').send({ credential: foreignToken(`g-${n()}-foreign2`, squatter.email) });
+    expect(res.status).toBe(409);
+    expect((await request(app).post('/api/auth/login').send({ email: squatter.email, password: squatter.password })).status).toBe(200);
+  });
+
+  it('an address Google does not control can still start a brand-new account', async () => {
+    const email = `new.${n()}@matchify.test`;
+    const res = await request(app).post('/api/auth/google').send({ credential: foreignToken(`g-${n()}-fresh`, email) });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ needsSignup: true, email });
+  });
+
+  it('once linked, that Google account signs in by its id even with an address Google does not control', async () => {
+    const email = `linked.${n()}@matchify.test`;
+    const sub = `g-${n()}-byid`;
+    const created = await request(app).post('/api/auth/google').send({ credential: foreignToken(sub, email), role: 'player', phone: `0302${n()}` });
+    expect(created.status, JSON.stringify(created.body)).toBe(201);
+    const again = await request(app).post('/api/auth/google').send({ credential: foreignToken(sub, email) });
+    expect(again.status).toBe(200);
+    expect(again.body.user.id).toBe(created.body.user.id);
+  });
+
+  it('rejects a missing, short or oversized credential and unknown fields before asking Google', async () => {
+    expect((await request(app).post('/api/auth/google').send({})).status).toBe(400);
+    expect((await request(app).post('/api/auth/google').send({ credential: 'short' })).status).toBe(400);
+    expect((await request(app).post('/api/auth/google').send({ credential: 'x'.repeat(5000) })).status).toBe(400);
+    expect((await request(app).post('/api/auth/google').send({ credential: token(`g-${n()}-extra`, `e.${n()}@matchify.test`), role: 'admin', phone: `0303${n()}` })).status).toBe(400);
+    expect((await request(app).post('/api/auth/google').send({ credential: token(`g-${n()}-x2`, `e2.${n()}@matchify.test`), email: 'someone@else.test' })).status).toBe(400);
   });
 
   it('a Google email outside the approved providers is refused for new accounts', async () => {

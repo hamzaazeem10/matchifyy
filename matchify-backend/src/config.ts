@@ -119,6 +119,16 @@ const parsed = schema
     if (env.MAIL_MODE === 'smtp') {
       if (!env.SMTP_HOST) ctx.addIssue({ code: 'custom', path: ['SMTP_HOST'], message: 'required when MAIL_MODE=smtp' });
       if (!env.MAIL_FROM) ctx.addIssue({ code: 'custom', path: ['MAIL_FROM'], message: 'required when MAIL_MODE=smtp' });
+      // A user without a password (or the reverse) is always a half-finished setup: say so now, not at the first email.
+      if (env.SMTP_USER?.trim() && !env.SMTP_PASS?.trim()) ctx.addIssue({ code: 'custom', path: ['SMTP_PASS'], message: 'required when SMTP_USER is set' });
+      if (env.SMTP_PASS?.trim() && !env.SMTP_USER?.trim()) ctx.addIssue({ code: 'custom', path: ['SMTP_USER'], message: 'required when SMTP_PASS is set' });
+      if (/^smtp\.(gmail|googlemail)\.com$/i.test(env.SMTP_HOST?.trim() ?? '')) {
+        if (!env.SMTP_USER?.trim()) ctx.addIssue({ code: 'custom', path: ['SMTP_USER'], message: 'Gmail needs your full Gmail address here' });
+        else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(env.SMTP_USER.trim())) ctx.addIssue({ code: 'custom', path: ['SMTP_USER'], message: 'Gmail needs the full address, e.g. name@gmail.com' });
+        if (env.SMTP_PASS?.trim() && env.SMTP_PASS.replace(/\s+/g, '').length !== 16) {
+          ctx.addIssue({ code: 'custom', path: ['SMTP_PASS'], message: 'Gmail needs a 16-character App Password (Google Account -> Security -> App passwords), not your normal password' });
+        }
+      }
     }
     if (env.COOKIE_SAMESITE === 'none' && env.NODE_ENV !== 'production') {
       ctx.addIssue({ code: 'custom', path: ['COOKIE_SAMESITE'], message: 'none needs HTTPS (Secure cookies): use it in production only; localhost ports already share a site' });

@@ -28,7 +28,7 @@ front-desk staff), Admin. **Platforms:** Web (website), Android (the mobile app)
 |---|---|---|---|---|
 | 1.1 | Anyone | Sign up as player, captain or ground owner, with a mobile number; weak passwords are refused | Done | Done |
 | 1.2 | Anyone | Sign in and sign out; a wrong password gives a clear message | Done | Done |
-| 1.3 | Anyone | Sign in with Google (new account picks a role; a verified existing email is linked; an unverified one loses its old password and sessions) | Manual (needs `GOOGLE_CLIENT_ID`) | Not built |
+| 1.3 | Anyone | Sign in with Google (new account picks a role; an existing account with the same Gmail/Workspace email is linked, and if it was unverified it loses its old password and sessions; other email providers are never linked by email alone) | Manual (needs `GOOGLE_CLIENT_ID`) | Not built |
 | 1.4 | Anyone | Verify the email address from the link; unverified accounts can't book or move money | Done | Done |
 | 1.5 | Anyone | Forgot password: reset link by email, new password works, old sessions end | Done | Done |
 | 1.6 | Anyone | Edit profile (name, phone); change password | Done | Done |
