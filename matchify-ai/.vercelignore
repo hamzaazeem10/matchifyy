@@ -1,9 +1,8 @@
-# Not needed by the running service on Vercel.
-tests/
-legacy/
-models/
+.venv
 .env
-.pytest_cache/
-__pycache__/
-requirements-dev.txt
+models
+tests
+legacy
+__pycache__
+.pytest_cache
 Dockerfile
