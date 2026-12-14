@@ -13,6 +13,7 @@ import { config } from '../config.js';
 import { limiterStore } from '../rateLimitStore.js';
 import { ownerSettings } from './settings.js';
 import { checkInBooking } from './checkIn.js';
+import { CHECK_IN_HINT } from './lifecycle.js';
 import { openTransfer } from '../payments/manual.js';
 import { applyPenalties, assertCanBook, cancellationFacts, recordLateCancellation, snapshotPolicy } from '../attendance/penalties.js';
 import { ATTENDANCE_WINDOW_DAYS, cancellationRefusal, computeCancellation } from '../attendance/rules.js';
@@ -202,7 +203,7 @@ bookingsRouter.post('/', requireRole('player', 'team_captain'), requireVerifiedE
         db,
         auth.userId,
         outcome === 'confirmed' ? 'Booking confirmed' : 'Booking requested',
-        `${row.ground_name}: ${describe(row)} ${outcome === 'confirmed' ? 'is confirmed.' : outcome === 'awaiting_payment' ? `is held for you. Send the payment to the venue’s bank account, then enter the amount and transaction reference in the booking.` : 'is awaiting confirmation.'}`,
+        `${row.ground_name}: ${describe(row)} ${outcome === 'confirmed' ? `is confirmed.${CHECK_IN_HINT}` : outcome === 'awaiting_payment' ? `is held for you. Send the payment to the venue’s bank account, then enter the amount and transaction reference in the booking.` : 'is awaiting confirmation.'}`,
         bookingId,
       );
       return { booking: toBooking(row, 'player'), outcome };
@@ -392,7 +393,7 @@ bookingsRouter.patch('/:id/confirm', requireRole('ground_owner', 'facility_staff
     const { rows } = await db.query<{ started: boolean }>('SELECT ($1::date + $2::time) <= app_now() AS started', [b.slot_date, b.start_time]);
     if (rows[0]!.started) throw conflict('This slot has already started, so the request can no longer be confirmed.');
     await db.query(`UPDATE bookings SET booking_status = 'Confirmed', confirmed_at = now() WHERE booking_id = $1`, [id]);
-    await notify(db, b.user_id, 'Booking confirmed', `${b.ground_name} confirmed ${describe(b)}.`, id);
+    await notify(db, b.user_id, 'Booking confirmed', `${b.ground_name} confirmed ${describe(b)}.${CHECK_IN_HINT}`, id);
     return loadBooking(id, db);
   });
   res.json(toBooking(row, 'venue'));
@@ -417,10 +418,10 @@ bookingsRouter.patch('/:id/cancel', async (req, res) => {
       const facts = await cancellationFacts(id, db);
       const outcome = computeCancellation(facts, facts.now);
       if (!outcome.allowed) throw conflict(cancellationRefusal(outcome, facts.policy), { reason: outcome.reason });
-      await cancelBooking(db, b, 'player', reason, outcome.refundAmount);
+      await cancelBooking(db, b, 'player', reason, outcome.refundAmount, authOf(req).userId);
       if (outcome.reason === 'partial') await recordLateCancellation(b.user_id, id, db);
     } else if (b.owner_id === auth.userId || (auth.role === 'facility_staff' && (await managesGround(db, b.ground_id, auth.userId)))) {
-      await cancelBooking(db, b, 'owner', reason);
+      await cancelBooking(db, b, 'owner', reason, undefined, authOf(req).userId);
     } else {
       throw notFound('Booking not found. It may have been removed.');
     }
@@ -452,6 +453,12 @@ bookingsRouter.post('/:id/mark-paid', requireRole('ground_owner', 'facility_staf
       [b.payment_id, ref],
     );
     await db.query(`UPDATE bookings SET payment_status = 'Paid' WHERE booking_id = $1`, [id]);
+    // Payment history: who recorded the cash as received, when, and how much (a record, not a verified transaction).
+    const auth = authOf(req);
+    await db.query(
+      `INSERT INTO payment_events (payment_id, booking_id, actor_id, actor_role, event, amount, note) VALUES ($1, $2, $3, $4, 'received', $5, $6)`,
+      [b.payment_id, id, auth.userId, auth.role === 'facility_staff' ? 'staff' : 'owner', b.payment_amount ?? b.amount, ref ? `Cash recorded as received (reference ${ref}).` : 'Cash recorded as received.'],
+    );
     await notify(db, b.user_id, 'Payment received', `${b.ground_name} received your ${pkr(b.payment_amount ?? b.amount)} for ${describe(b)}.`, id);
     return loadBooking(id, db);
   });

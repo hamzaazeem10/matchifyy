@@ -252,6 +252,10 @@ paymentsRouter.post('/:id/refund', requireRole('ground_owner'), async (req, res)
     }
     await db.query(`UPDATE payments SET payment_status = 'Refunded', refunded_amount = amount, refunded_at = now(), updated_at = CURRENT_TIMESTAMP WHERE payment_id = $1`, [id]);
     await db.query(`UPDATE bookings SET payment_status = 'Refunded' WHERE booking_id = $1`, [b.booking_id]);
+    await db.query(
+      `INSERT INTO payment_events (payment_id, booking_id, actor_id, actor_role, event, amount, note) VALUES ($1, $2, $3, 'owner', 'refunded', $4, $5)`,
+      [id, b.booking_id, authOf(req).userId, amount, b.payment_method === 'Wallet' ? 'Refunded to the player’s wallet.' : 'Refund recorded by the venue; the money is returned outside Matchify.'],
+    );
     await notify(
       db,
       b.user_id,

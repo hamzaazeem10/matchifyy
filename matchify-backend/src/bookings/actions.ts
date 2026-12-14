@@ -52,7 +52,7 @@ export async function lockBooking(db: PoolClient, id: string): Promise<BookingRo
  * omitted means a full refund (owner/admin/system cancellations, free cancellations). It is capped at what was paid,
  * and any part kept back is credited to the owner as earnings, so the money stays accounted for.
  */
-export async function cancelBooking(db: PoolClient, b: BookingRow, by: 'player' | 'owner' | 'admin', reason: string | null, refundAmount?: number) {
+export async function cancelBooking(db: PoolClient, b: BookingRow, by: 'player' | 'owner' | 'admin', reason: string | null, refundAmount?: number, actorId: string | null = null) {
   if (b.booking_status !== 'Pending' && b.booking_status !== 'Confirmed') {
     throw conflict(`This booking is ${b.booking_status === 'Rejected' ? 'cancelled' : b.booking_status.toLowerCase()}, so it can’t be cancelled.`);
   }
@@ -107,8 +107,14 @@ export async function cancelBooking(db: PoolClient, b: BookingRow, by: 'player' 
         ? `Cancelled by ${by} before the venue verified the transfer; any refund is settled with the venue directly.`
         : `Cancelled by ${by}.`;
     await db.query(
-      `INSERT INTO payment_events (payment_id, booking_id, actor_role, event, amount, note) VALUES ($1, $2, $3, 'cancelled', $4, $5)`,
-      [b.payment_id, b.booking_id, by, paid ? refund : null, note],
+      `INSERT INTO payment_events (payment_id, booking_id, actor_id, actor_role, event, amount, note) VALUES ($1, $2, $3, $4, 'cancelled', $5, $6)`,
+      [b.payment_id, b.booking_id, actorId, by, paid ? refund : null, note],
+    );
+  } else if (b.payment_id && paid) {
+    // Cash or wallet: the payment history records the refund (who cancelled, when, how much goes back).
+    await db.query(
+      `INSERT INTO payment_events (payment_id, booking_id, actor_id, actor_role, event, amount, note) VALUES ($1, $2, $3, $4, 'refunded', $5, $6)`,
+      [b.payment_id, b.booking_id, actorId, by, refund, b.payment_method === 'Wallet' ? `Cancelled by ${by}; ${pkr(refund)} returned to the player’s wallet.` : `Cancelled by ${by}; the venue returns ${pkr(refund)} directly.`],
     );
   }
 
