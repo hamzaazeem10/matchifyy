@@ -61,7 +61,7 @@ export function Settings() {
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[13rem_minmax(0,1fr)]">
-        <nav aria-label="Settings sections" className="flex gap-1 overflow-x-auto lg:flex-col">
+        <nav aria-label="Settings sections" className="flex gap-1 relative overflow-x-auto lg:flex-col">
           {allowed.map((s) => (
             <button
               key={s}

@@ -62,7 +62,7 @@ export function Players() {
         )}
       </div>
 
-      <div role="group" aria-label="Filter by sport" className="flex gap-2 overflow-x-auto pb-1">
+      <div role="group" aria-label="Filter by sport" className="flex gap-2 relative overflow-x-auto pb-1">
         <button type="button" aria-pressed={sportId === 'all'} className={chip(sportId === 'all')} onClick={() => chooseSport('all')}>
           All sports
         </button>

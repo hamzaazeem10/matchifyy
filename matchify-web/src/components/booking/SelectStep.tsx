@@ -178,7 +178,7 @@ export function SelectStep({ facility, chosen, initial, onChoose, refreshKey, no
 
       <Card>
         <CardHeader title="Date and time" description={court ? `Open slots on ${court.name}` : undefined} />
-        <div role="group" aria-label="Choose a date" className="mb-5 flex gap-2 overflow-x-auto pb-1">
+        <div role="group" aria-label="Choose a date" className="mb-5 flex gap-2 relative overflow-x-auto pb-1">
           {dates.map((d) => (
             <button
               key={d}

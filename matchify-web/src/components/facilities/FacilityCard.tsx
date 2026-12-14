@@ -67,7 +67,7 @@ export function FacilityCard({
           <FacilityStatusBadge status={facility.status} />
             {(facility.approvalStatus ?? approvalStatusOf(facility.id)) === 'pending' && <Badge tone="warning">Awaiting approval</Badge>}
             {(facility.approvalStatus ?? approvalStatusOf(facility.id)) === 'rejected' && <Badge tone="danger">Not approved</Badge>}
-          <Dropdown items={menuItems} />
+          <Dropdown items={menuItems} label={`Actions for ${facility.name}`} />
         </div>
       </div>
 

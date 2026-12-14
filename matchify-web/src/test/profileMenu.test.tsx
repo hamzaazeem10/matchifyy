@@ -66,3 +66,33 @@ describe('logging out from the profile menu', () => {
     expect(logout).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('profile menu keyboard and dismissal', () => {
+  it('opens on the first item from the keyboard, moves with arrows, and Escape returns focus to the button', async () => {
+    signInAs('player');
+    show();
+    const user = userEvent.setup();
+    const trigger = await screen.findByRole('button', { name: /Account menu: Ahmed/i });
+    trigger.focus();
+    await user.keyboard('{Enter}');
+    const items = screen.getAllByRole('menuitem');
+    expect(document.activeElement).toBe(items[0]);
+    await user.keyboard('{End}');
+    expect(document.activeElement).toBe(screen.getByRole('menuitem', { name: /Log out/ }));
+    await user.keyboard('{ArrowDown}');
+    expect(document.activeElement).toBe(items[0]);
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it('closes on a click outside', async () => {
+    signInAs('player');
+    show();
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Account menu/i }));
+    expect(screen.getByRole('menu')).toBeTruthy();
+    await user.click(document.body);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+});
