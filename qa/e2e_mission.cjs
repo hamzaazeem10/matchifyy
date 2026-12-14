@@ -1,7 +1,8 @@
 // End-to-end journeys for the booking tracker, check-in codes, manual payments, notifications and the venue page's
 // "Getting there" (map, start point, bike/car road distance and time, directions), with role and adversarial checks.
-// Real browser, real backend and a local Postgres replica. Routing uses fake_osrm.cjs (a MOCK provider: start the API
-// with OSRM_URL pointing at it); it proves how routes are shown, not real road data.
+// Real browser, real backend and a local Postgres replica. Routing uses fake_routing.cjs (MOCK OSRM and Valhalla servers:
+// start the API with OSRM_URL=http://localhost:5599 VALHALLA_URL=http://localhost:5599/valhalla); it proves how routes
+// are shown, not real road data.
 // Usage: node e2e_mission.cjs <baseUrl> <shotsDir> [apiLog]
 const { chromium } = require('playwright');
 const { execSync } = require('child_process');
@@ -108,24 +109,26 @@ async function login(page, email) {
     check('player: no location requested or route fetched before asking', routeCalls.length === 0);
     await player.getByRole('button', { name: 'Use my location' }).click();
     await player.getByText('Road distance').waitFor({ timeout: 10000 });
-    const bikeLabel = await player.getByText(/^By bike/).textContent();
-    check('player: bike figure is labelled approximate with the car-only provider', bikeLabel.includes('approx.'), bikeLabel);
-    check('player: the approximation is explained', await player.getByText(/motorcycle routing isn’t available/).isVisible());
+    check('player: bike shows the motorcycle route, not labelled approximate', await player.getByText('By motorbike', { exact: true }).isVisible() && (await player.getByText(/approx/i).count()) === 0);
     check('player: route drawn on the map with the start point', (await player.locator('path.matchify-route').count()) === 1 && (await player.locator('path.matchify-origin').count()) === 1);
-    const distBike = await player.locator('dd').filter({ hasText: /km|m$/ }).first().textContent();
+    const figures = async () => (await player.locator('dl').filter({ hasText: 'Road distance' }).locator('dd').allTextContents()).join(' / ');
+    const bikeFig = await figures();
+    check('player: motorcycle attribution shown', await player.getByText(/Motorcycle route © Valhalla/).isVisible());
     await player.getByRole('radio', { name: 'Car' }).click();
     await player.getByText('By car', { exact: true }).waitFor({ timeout: 10000 });
-    check('player: car figure is not labelled approximate', (await player.getByText(/approx\./).count()) === 0);
-    const distCar = await player.locator('dd').filter({ hasText: /km|m$/ }).first().textContent();
-    check('player: same road distance by car and approximate bike (same route)', distBike === distCar, `${distBike} / ${distCar}`);
+    const carFig = await figures();
+    check('player: car has its own distance and time from OSRM (differs from the motorcycle route)', bikeFig !== carFig && /km/.test(carFig), `bike ${bikeFig}; car ${carFig}`);
+    check('player: car attribution is OSRM', await player.getByText(/Route © OSRM/).isVisible());
     const sent = routeCalls.map((u) => new URL(u).searchParams);
     check('player: start point sent rounded to 4 decimals', sent.every((p) => /^\d+\.\d{1,4}$/.test(p.get('fromLat')) && /^\d+\.\d{1,4}$/.test(p.get('fromLng'))), sent.map((p) => `${p.get('fromLat')},${p.get('fromLng')}`).join(' '));
     await player.getByRole('radio', { name: 'Bike' }).click();
-    await player.getByText(/^By bike/).waitFor();
+    await player.getByText('By motorbike', { exact: true }).waitFor();
     check('player: switching back to Bike is served from the cache', routeCalls.length === 2, `${routeCalls.length} requests`);
     const dir = await player.getByRole('link', { name: /Get directions/ }).getAttribute('href');
-    check('player: Get directions opens Google Maps to the venue', dir.startsWith('https://www.google.com/maps/dir/?api=1&destination=33.7215,73.056'), dir);
-    check('player: directions from a device location leave the start to Google Maps', !dir.includes('origin='));
+    check('player: Get directions opens OpenStreetMap directions to the venue', dir === 'https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=33.6844,73.0479;33.7215,73.056', dir);
+    const gdir = await player.getByRole('link', { name: 'Navigate in the Google Maps app' }).getAttribute('href');
+    check('player: Google Maps is only a plain navigation link (no key), without the device position', gdir.startsWith('https://www.google.com/maps/dir/?api=1&destination=33.7215,73.056') && !gdir.includes('origin=') && !/key=/.test(gdir), gdir);
+    check('player: no Google API is called by the page', !(await player.evaluate(() => performance.getEntriesByType('resource').some((e) => /googleapis|maps\.google|gstatic\.com\/maps/.test(e.name)))));
     check('player: stored location is coarse (about 100 m)', JSON.parse(await player.evaluate(() => localStorage.getItem('matchify_location'))).lat === 33.684);
     await player.screenshot({ path: `${shots}/m-getting-there-desktop.png`, fullPage: true });
 
@@ -136,7 +139,7 @@ async function login(page, email) {
     const rb = await rmap.boundingBox();
     await player.mouse.click(rb.x + rb.width * 0.75, rb.y + rb.height * 0.4);
     await player.getByText('Starting from: Point chosen on the map.').waitFor({ timeout: 5000 });
-    check('player: a point picked on the map becomes the start and is used in directions', (await player.getByRole('link', { name: /Get directions/ }).getAttribute('href')).includes('origin='));
+    check('player: a point picked on the map becomes the start and is used in directions', !(await player.getByRole('link', { name: /Get directions/ }).getAttribute('href')).includes('33.6844,73.0479') && (await player.getByRole('link', { name: 'Navigate in the Google Maps app' }).getAttribute('href')).includes('origin='));
 
     // Phone size.
     await player.setViewportSize({ width: 390, height: 844 });
@@ -162,9 +165,9 @@ async function login(page, email) {
     check('guest: a chosen area gives a route without signing in', true);
     await deniedCtx.close();
 
-    // Routing provider down: the page keeps the map and directions.
+    // Routing servers down: the page keeps the map and directions, and never shows the car figure as a bike one.
     step = 'provider down';
-    execSync("pkill -f '[f]ake_osrm.cjs' || true");
+    execSync("pkill -f '[f]ake_routing.cjs' || true");
     await new Promise((r) => setTimeout(r, 300));
     const downCtx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
     const down = await downCtx.newPage();
@@ -172,10 +175,11 @@ async function login(page, email) {
     await down.goto(`${base}/discover/${groundId}`);
     await down.getByRole('combobox', { name: 'Or choose your starting area' }).selectOption('Bahria Town, Rawalpindi');
     const downMsg = await down.getByRole('alert').first().textContent({ timeout: 15000 });
-    check('provider down: clear message, straight line labelled as not road distance', /aren’t available right now/.test(downMsg) && /not the road distance/.test(downMsg), downMsg);
-    check('provider down: map and directions still there', (await down.locator('.leaflet-marker-icon').count()) >= 1 && (await down.getByRole('link', { name: /Get directions/ }).count()) === 1);
+    check('routing down: no bike estimate, straight line labelled as not road distance', /no bike estimate is shown/.test(downMsg) && /not the road distance/.test(downMsg), downMsg);
+    check('routing down: map and directions still there', (await down.locator('.leaflet-marker-icon').count()) >= 1 && (await down.getByRole('link', { name: /Get directions/ }).count()) === 1);
     await downCtx.close();
-    execSync(`bash -c "cd ${__dirname} && (nohup node fake_osrm.cjs 5599 > /tmp/osrm.log 2>&1 &)"`);
+    execSync(`bash -c "cd ${__dirname} && (nohup node fake_routing.cjs 5599 > /tmp/routing.log 2>&1 &)"`);
+    await new Promise((r) => setTimeout(r, 500));
 
     // ------------------------------------------------------------ player books (cash), owner confirms
     step = 'booking';

@@ -1,18 +1,21 @@
 /*
- * Road route, distance and travel time from a player to a venue, by car or by motorcycle.
+ * Road route, distance and travel time from a player to a venue, by car or by motorcycle. OpenStreetMap data only, no
+ * API keys and no paid services:
  *
- * Providers (ROUTING_PROVIDER, default auto):
- *   google  Google Routes API (GOOGLE_ROUTES_API_KEY). Car = DRIVE, motorcycle = TWO_WHEELER, which Google lists as
- *           supported in Pakistan. Both are real routes for that vehicle.
- *   osrm    An OSRM server (OSRM_URL, default the free public demo). OSRM's public server routes cars only, so the
- *           motorcycle answer is the car route and time, flagged `approximate` with a note that says so. It is never
- *           presented as a motorcycle route.
- *   auto    google when a key is set, otherwise osrm.
- *   off     the endpoint answers 503; the page still shows the venue, its address and the Google Maps link.
+ *   car   OSRM (OSRM_URL), profile "driving".
+ *   bike  Valhalla (VALHALLA_URL), costing "motorcycle": a real motorcycle route and time from a motorcycle profile,
+ *         never the car route relabelled. If Valhalla isn't configured or doesn't answer, there is no bike estimate.
+ *
+ * The defaults are the free public servers (OSRM's demo server and FOSSGIS's Valhalla, the one openstreetmap.org uses):
+ * fine for development and a demo, not for production traffic. Their usage policies ask for an identifying
+ * User-Agent, no heavy use and at most about one request per second, so requests to each server are queued here at one
+ * per second and answers are cached. For production, run your own OSRM and Valhalla on the Pakistan extract and point
+ * OSRM_URL and VALHALLA_URL at them (see docs/ROUTING_AND_LOCATION.md). An empty URL switches that mode off;
+ * ROUTING=off switches both off.
  *
  * Privacy: the start point is rounded to 4 decimals (about 11 m) before it is used, it is never stored or logged, and
  * the destination is always a venue's own pin (looked up by id), so the endpoint can't be used as a free routing relay.
- * Answers are cached for 30 minutes per (start, venue, mode); no traffic data is requested.
+ * No live traffic data is used.
  */
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
@@ -26,19 +29,16 @@ import { limiterStore } from '../rateLimitStore.js';
 import { parseId } from '../venues/access.js';
 
 export type TravelMode = 'car' | 'bike';
-type Provider = 'google' | 'osrm';
+type Engine = 'osrm' | 'valhalla';
 type Point = { lat: number; lng: number };
 
 export interface RouteAnswer {
   mode: TravelMode;
-  provider: Provider;
+  /** osrm (car) or valhalla (motorcycle profile). */
+  provider: Engine;
   distanceMeters: number;
   durationSeconds: number;
-  /** True when the figures are not from a route for this vehicle (motorcycle via a car-only provider). */
-  approximate: boolean;
-  /** Plain sentence explaining an approximation, or null. */
-  note: string | null;
-  /** Live traffic is never requested: times are typical, not current. */
+  /** Live traffic is never used: times are typical, not current. */
   traffic: false;
   /** The road path as [lat, lng] pairs, thinned to at most MAX_POINTS. */
   path: [number, number][];
@@ -50,20 +50,35 @@ const CACHE_MS = 30 * 60 * 1000;
 const CACHE_MAX = 1000;
 const MAX_POINTS = 400;
 const cache = new Map<string, { at: number; value: RouteAnswer }>();
+const nextSlot: Record<Engine, number> = { osrm: 0, valhalla: 0 };
 
 /** For tests. */
 export function resetRoutingState(): void {
   cache.clear();
+  nextSlot.osrm = 0;
+  nextSlot.valhalla = 0;
 }
 
-export function routingProvider(): Provider | null {
-  if (config.ROUTING_PROVIDER === 'off') return null;
-  if (config.ROUTING_PROVIDER === 'google') return config.GOOGLE_ROUTES_API_KEY ? 'google' : null;
-  if (config.ROUTING_PROVIDER === 'osrm') return 'osrm';
-  return config.GOOGLE_ROUTES_API_KEY ? 'google' : 'osrm';
+const ENGINE: Record<TravelMode, Engine> = { car: 'osrm', bike: 'valhalla' };
+const urlOf = (engine: Engine) => (engine === 'osrm' ? config.OSRM_URL : config.VALHALLA_URL).trim().replace(/\/+$/, '');
+
+/** Whether a mode can be routed with the current settings. */
+export function modeAvailable(mode: TravelMode): boolean {
+  return config.ROUTING === 'on' && urlOf(ENGINE[mode]) !== '';
 }
 
-const UNAVAILABLE = 'Route and travel times aren’t available right now. The venue’s location and Google Maps directions still work.';
+// At most one request per second to each routing server, across all users of this instance (public server policies).
+async function waitForSlot(engine: Engine): Promise<void> {
+  const now = Date.now();
+  const at = Math.max(now, nextSlot[engine]);
+  nextSlot[engine] = at + 1000;
+  if (at > now) await new Promise((r) => setTimeout(r, at - now));
+}
+
+const UNAVAILABLE: Record<TravelMode, string> = {
+  car: 'Car distance and travel time aren’t available right now. The venue’s location and directions still work.',
+  bike: 'Motorcycle distance and travel time aren’t available right now, so no bike estimate is shown. The venue’s location and directions still work.',
+};
 
 class ProviderError extends Error {
   constructor(message: string, readonly noRoute = false) {
@@ -71,24 +86,31 @@ class ProviderError extends Error {
   }
 }
 
-async function getJson(url: string, init: RequestInit): Promise<unknown> {
+async function fetchJson(engine: Engine, url: string, init: RequestInit = {}): Promise<{ status: number; body: unknown }> {
+  await waitForSlot(engine);
   let res: Response;
   try {
-    res = await fetch(url, { ...init, signal: AbortSignal.timeout(config.ROUTING_TIMEOUT_MS) });
+    res = await fetch(url, {
+      ...init,
+      headers: { 'User-Agent': config.geocoderUserAgent, Accept: 'application/json', ...(init.headers ?? {}) },
+      signal: AbortSignal.timeout(config.ROUTING_TIMEOUT_MS),
+    });
   } catch (error) {
     const e = error as Error;
     throw new ProviderError(e.name === 'TimeoutError' || e.name === 'AbortError' ? 'timeout' : e.message);
   }
-  if (!res.ok) throw new ProviderError(`status ${res.status}`);
+  let body: unknown = null;
   try {
-    return await res.json();
+    body = await res.json();
   } catch {
-    throw new ProviderError('bad json');
+    if (res.ok) throw new ProviderError('bad json');
   }
+  return { status: res.status, body };
 }
 
-/** Google's encoded polyline format (precision 5). */
-export function decodePolyline(encoded: string): [number, number][] {
+/** Encoded polyline (Google's format, used by OSRM and Valhalla). Valhalla uses 6 decimal places. */
+export function decodePolyline(encoded: string, precision = 5): [number, number][] {
+  const factor = 10 ** precision;
   const out: [number, number][] = [];
   let i = 0;
   let lat = 0;
@@ -108,7 +130,7 @@ export function decodePolyline(encoded: string): [number, number][] {
       if (axis === 0) lat += delta;
       else lng += delta;
     }
-    out.push([lat / 1e5, lng / 1e5]);
+    out.push([lat / factor, lng / factor]);
   }
   return out;
 }
@@ -125,39 +147,14 @@ interface Leg {
   path: [number, number][];
 }
 
-async function googleRoute(from: Point, to: Point, mode: TravelMode): Promise<Leg> {
-  const body = {
-    origin: { location: { latLng: { latitude: from.lat, longitude: from.lng } } },
-    destination: { location: { latLng: { latitude: to.lat, longitude: to.lng } } },
-    travelMode: mode === 'bike' ? 'TWO_WHEELER' : 'DRIVE',
-    routingPreference: 'TRAFFIC_UNAWARE',
-    units: 'METRIC',
-    languageCode: 'en',
-  };
-  const data = (await getJson(`${config.GOOGLE_ROUTES_URL.replace(/\/+$/, '')}/directions/v2:computeRoutes`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Goog-Api-Key': config.GOOGLE_ROUTES_API_KEY,
-      'X-Goog-FieldMask': 'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline',
-    },
-    body: JSON.stringify(body),
-  })) as { routes?: { distanceMeters?: number; duration?: string; polyline?: { encodedPolyline?: string } }[] };
-  const r = data.routes?.[0];
-  const seconds = r?.duration ? Number(r.duration.replace(/s$/, '')) : NaN;
-  if (!r || !Number.isFinite(seconds) || typeof r.distanceMeters !== 'number') throw new ProviderError('no route', true);
-  return { distanceMeters: r.distanceMeters, durationSeconds: Math.round(seconds), path: decodePolyline(r.polyline?.encodedPolyline ?? '') };
-}
-
-async function osrmRoute(from: Point, to: Point): Promise<Leg> {
-  const url = `${config.OSRM_URL.replace(/\/+$/, '')}/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson&alternatives=false&steps=false`;
-  const data = (await getJson(url, { headers: { 'User-Agent': config.geocoderUserAgent } })) as {
-    code?: string;
-    routes?: { distance?: number; duration?: number; geometry?: { coordinates?: [number, number][] } }[];
-  };
-  const r = data.routes?.[0];
-  if (data.code !== 'Ok' || !r || typeof r.distance !== 'number' || typeof r.duration !== 'number') {
-    throw new ProviderError(`no route (${data.code ?? 'unknown'})`, data.code === 'NoRoute' || data.code === 'NoSegment');
+async function osrmCar(from: Point, to: Point): Promise<Leg> {
+  const url = `${urlOf('osrm')}/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson&alternatives=false&steps=false`;
+  const { status, body } = await fetchJson('osrm', url);
+  const data = body as { code?: string; routes?: { distance?: number; duration?: number; geometry?: { coordinates?: [number, number][] } }[] } | null;
+  const r = data?.routes?.[0];
+  if (data?.code === 'NoRoute' || data?.code === 'NoSegment') throw new ProviderError(`no route (${data.code})`, true);
+  if (status >= 400 || data?.code !== 'Ok' || !r || typeof r.distance !== 'number' || typeof r.duration !== 'number') {
+    throw new ProviderError(`status ${status} (${data?.code ?? 'unknown'})`);
   }
   return {
     distanceMeters: Math.round(r.distance),
@@ -166,34 +163,54 @@ async function osrmRoute(from: Point, to: Point): Promise<Leg> {
   };
 }
 
-const APPROX_NOTE =
-  'Approximate: motorcycle routing isn’t available from the current map provider, so this uses the car route and car travel time.';
+// Valhalla error codes meaning "no road between these points" rather than "the service failed".
+const VALHALLA_NO_ROUTE = new Set([170, 171, 442, 443]);
 
-async function computeRoute(from: Point, to: Point, mode: TravelMode, provider: Provider): Promise<RouteAnswer> {
-  const key = `${provider}|${mode}|${from.lat},${from.lng}|${to.lat},${to.lng}`;
+async function valhallaMotorcycle(from: Point, to: Point): Promise<Leg> {
+  const { status, body } = await fetchJson('valhalla', `${urlOf('valhalla')}/route`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      locations: [{ lat: from.lat, lon: from.lng }, { lat: to.lat, lon: to.lng }],
+      costing: 'motorcycle',
+      units: 'kilometers',
+      directions_type: 'none',
+    }),
+  });
+  const data = body as { error_code?: number; trip?: { status?: number; summary?: { length?: number; time?: number }; legs?: { shape?: string }[] } } | null;
+  if (data?.error_code !== undefined && VALHALLA_NO_ROUTE.has(data.error_code)) throw new ProviderError(`no route (${data.error_code})`, true);
+  const s = data?.trip?.summary;
+  if (status >= 400 || data?.trip?.status !== 0 || typeof s?.length !== 'number' || typeof s?.time !== 'number') {
+    throw new ProviderError(`status ${status} (${data?.error_code ?? 'unknown'})`);
+  }
+  return {
+    distanceMeters: Math.round(s.length * 1000),
+    durationSeconds: Math.round(s.time),
+    path: (data!.trip!.legs ?? []).flatMap((l) => decodePolyline(l.shape ?? '', 6)),
+  };
+}
+
+const ATTRIBUTION: Record<Engine, string> = {
+  osrm: 'Route © OSRM, map data © OpenStreetMap contributors',
+  valhalla: 'Motorcycle route © Valhalla, map data © OpenStreetMap contributors',
+};
+
+async function computeRoute(from: Point, to: Point, mode: TravelMode): Promise<RouteAnswer> {
+  const engine = ENGINE[mode];
+  const key = `${mode}|${urlOf(engine)}|${from.lat},${from.lng}|${to.lat},${to.lng}`;
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
-
-  let value: RouteAnswer;
-  if (provider === 'osrm' && mode === 'bike') {
-    // Same road route as the car; reuse its cached answer instead of a second request.
-    const car = await computeRoute(from, to, 'car', provider);
-    value = { ...car, mode: 'bike', approximate: true, note: APPROX_NOTE };
-  } else {
-    const leg = provider === 'google' ? await googleRoute(from, to, mode) : await osrmRoute(from, to);
-    value = {
-      mode,
-      provider,
-      distanceMeters: leg.distanceMeters,
-      durationSeconds: leg.durationSeconds,
-      approximate: false,
-      note: null,
-      traffic: false,
-      path: thin(leg.path),
-      destination: to,
-      attribution: provider === 'google' ? 'Route © Google' : 'Route © OSRM, map data © OpenStreetMap contributors',
-    };
-  }
+  const leg = engine === 'osrm' ? await osrmCar(from, to) : await valhallaMotorcycle(from, to);
+  const value: RouteAnswer = {
+    mode,
+    provider: engine,
+    distanceMeters: leg.distanceMeters,
+    durationSeconds: leg.durationSeconds,
+    traffic: false,
+    path: thin(leg.path),
+    destination: to,
+    attribution: ATTRIBUTION[engine],
+  };
   if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value!);
   cache.set(key, { at: Date.now(), value });
   return value;
@@ -227,8 +244,7 @@ export const routeRouter = Router();
 routeRouter.get('/', routeLimiter, async (req, res) => {
   const q = query.parse(req.query);
   const id = parseId(q.facility, 'Facility');
-  const provider = routingProvider();
-  if (!provider) throw new HttpError(503, UNAVAILABLE, { reason: 'routing_off' });
+  if (!modeAvailable(q.mode)) throw new HttpError(503, UNAVAILABLE[q.mode], { reason: 'routing_off' });
 
   const { rows } = await pool.query<{ lat: number | null; lng: number | null }>(
     `SELECT g.latitude::float AS lat, g.longitude::float AS lng FROM grounds g WHERE g.ground_id = $1 AND ${GROUND_VISIBLE_SQL}`,
@@ -243,13 +259,13 @@ routeRouter.get('/', routeLimiter, async (req, res) => {
   const to = { lat: venue.lat, lng: venue.lng };
 
   try {
-    res.json(await computeRoute(from, to, q.mode, provider));
+    res.json(await computeRoute(from, to, q.mode));
   } catch (error) {
     if (error instanceof ProviderError && error.noRoute) {
       throw new HttpError(422, 'No road route was found from that starting point. Try another starting point.', { reason: 'no_route' });
     }
-    // Never log the start point: only the provider and what went wrong.
-    log.warn('[route] provider failed', { provider, mode: q.mode, error: (error as Error).message });
-    throw new HttpError(503, UNAVAILABLE, { reason: 'provider_unavailable' });
+    // Never log the start point: only the engine and what went wrong.
+    log.warn('[route] routing server failed', { engine: ENGINE[q.mode], mode: q.mode, error: (error as Error).message });
+    throw new HttpError(503, UNAVAILABLE[q.mode], { reason: 'provider_unavailable' });
   }
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Bike, Car, ExternalLink, Info, LoaderCircle, MapPin, MousePointerClick, Navigation, X } from 'lucide-react';
+import { Bike, Car, ExternalLink, LoaderCircle, MapPin, MousePointerClick, Navigation, X } from 'lucide-react';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Select';
@@ -9,7 +9,7 @@ import type { useUserLocation } from '@/hooks/useUserLocation';
 import { ApiRequestError } from '@/services/api';
 import { formatDuration, routeService, type RouteInfo, type TravelMode } from '@/services/routeService';
 import { formatDistance, haversineKm } from '@/utils/geo';
-import { directionsUrl, osmUrl } from '@/utils/mapConfig';
+import { directionsUrl, osmDirectionsUrl } from '@/utils/mapConfig';
 import type { FacilityDetail } from '@/types';
 
 type RouteState =
@@ -19,21 +19,23 @@ type RouteState =
   | { status: 'error'; message: string };
 
 const MODES: { id: TravelMode; label: string; Icon: typeof Bike }[] = [
-  { id: 'bike', label: 'Bike', Icon: Bike },
+  { id: 'bike', label: 'Bike', Icon: Bike }, // motorbike: routed with a motorcycle profile
   { id: 'car', label: 'Car', Icon: Car },
 ];
 
-function routeError(error: unknown): string {
+function routeError(error: unknown, mode: TravelMode): string {
   const status = error instanceof ApiRequestError ? error.statusCode : undefined;
   if (status === 422) return 'No road route was found from that starting point. Try a different one.';
   if (status === 429) return 'Too many route requests just now. Wait a few minutes and try again.';
   if (status === 409) return 'This venue hasn’t set its exact map location yet, so a route can’t be worked out.';
-  return 'Road distance and travel time aren’t available right now. The map and Google Maps directions still work.';
+  return mode === 'bike'
+    ? 'Motorcycle distance and travel time aren’t available right now, so no bike estimate is shown. The map and directions still work.'
+    : 'Car distance and travel time aren’t available right now. The map and directions still work.';
 }
 
 /**
  * Venue page, before booking: the address, a map with the venue and the player's starting point, the road route,
- * its distance and travel time by bike (motorcycle) or car, and a Google Maps link. Location is asked for only when the
+ * its distance and travel time by bike (motorcycle) or car, and directions links. Location is asked for only when the
  * player presses "Use my location"; an area or a point on the map can be chosen instead.
  */
 export function GettingThere({ facility, where }: { facility: FacilityDetail; where: ReturnType<typeof useUserLocation> }) {
@@ -57,7 +59,7 @@ export function GettingThere({ facility, where }: { facility: FacilityDetail; wh
     routeService
       .route(facility.id, location, mode)
       .then((route) => live && setState({ status: 'ready', route }))
-      .catch((error: unknown) => live && setState({ status: 'error', message: routeError(error) }));
+      .catch((error: unknown) => live && setState({ status: 'error', message: routeError(error, mode) }));
     return () => {
       live = false;
     };
@@ -66,7 +68,12 @@ export function GettingThere({ facility, where }: { facility: FacilityDetail; wh
 
   const straightKm = venue && location ? haversineKm(location, venue) : null;
   const route = state.status === 'ready' ? state.route : null;
-  const navUrl = venue ? directionsUrl(venue, { mode, origin: location && location.source !== 'device' ? location : undefined }) : null;
+  // OpenStreetMap directions (primary, the app's own map data) start from the chosen point, rounded to about 11 m and
+  // sent only when the player follows the link. The Google Maps link is a plain navigation link, no API or key: from a
+  // device location it lets the phone use its own position.
+  const start = location ? { lat: Math.round(location.lat * 1e4) / 1e4, lng: Math.round(location.lng * 1e4) / 1e4 } : undefined;
+  const osmNavUrl = venue ? osmDirectionsUrl(venue, start) : null;
+  const googleNavUrl = venue ? directionsUrl(venue, { mode, origin: location && location.source !== 'device' ? start : undefined }) : null;
   const presetValue = location ? (location.source === 'preset' ? location.label : '__custom') : '';
 
   return (
@@ -80,8 +87,8 @@ export function GettingThere({ facility, where }: { facility: FacilityDetail; wh
       {!venue ? (
         <p role="note" className="mt-4 rounded-xl bg-surface-raised p-3 text-sm text-text-muted">
           This venue hasn’t set its exact location on the map yet. Use the address above, or{' '}
-          <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand hover:underline">
-            search for it in Google Maps
+          <a href={`https://www.openstreetmap.org/search?query=${encodeURIComponent(address)}`} target="_blank" rel="noopener noreferrer" className="font-semibold text-brand hover:underline">
+            search for it on OpenStreetMap
           </a>
           .
         </p>
@@ -165,15 +172,10 @@ export function GettingThere({ facility, where }: { facility: FacilityDetail; wh
                     <dd className="mt-0.5 font-display text-xl font-semibold text-text">{formatDistance(route.distanceMeters / 1000)}</dd>
                   </div>
                   <div className="rounded-2xl bg-surface-raised p-3">
-                    <dt className="text-xs text-text-muted">{mode === 'bike' ? 'By bike' : 'By car'}{route.approximate ? ' (approx.)' : ''}</dt>
-                    <dd className="mt-0.5 font-display text-xl font-semibold text-text">{route.approximate ? '≈ ' : ''}{formatDuration(route.durationSeconds)}</dd>
+                    <dt className="text-xs text-text-muted">{mode === 'bike' ? 'By motorbike' : 'By car'}</dt>
+                    <dd className="mt-0.5 font-display text-xl font-semibold text-text">{formatDuration(route.durationSeconds)}</dd>
                   </div>
                 </dl>
-                {route.approximate && route.note && (
-                  <p className="mt-2 flex items-start gap-1.5 text-xs text-warning">
-                    <Info size={13} className="mt-0.5 shrink-0" aria-hidden="true" /> {route.note}
-                  </p>
-                )}
                 <p className="mt-1 text-xs text-text-faint">Typical time without live traffic. {route.attribution}.</p>
               </div>
             ) : null}
@@ -190,11 +192,11 @@ export function GettingThere({ facility, where }: { facility: FacilityDetail; wh
           </div>
 
           <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
-            <a href={navUrl!} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-full bg-brand px-5 font-semibold text-on-brand hover:bg-brand-dim">
-              <Navigation size={15} aria-hidden="true" /> Get directions <ExternalLink size={13} aria-hidden="true" /> <span className="sr-only">(opens Google Maps in a new tab)</span>
+            <a href={osmNavUrl!} target="_blank" rel="noopener noreferrer" className="inline-flex h-10 items-center gap-2 rounded-full bg-brand px-5 font-semibold text-on-brand hover:bg-brand-dim">
+              <Navigation size={15} aria-hidden="true" /> Get directions <ExternalLink size={13} aria-hidden="true" /> <span className="sr-only">(opens OpenStreetMap directions in a new tab)</span>
             </a>
-            <a href={osmUrl(venue)} target="_blank" rel="noopener noreferrer" className="text-text-muted hover:underline">
-              View on OpenStreetMap
+            <a href={googleNavUrl!} target="_blank" rel="noopener noreferrer" className="text-text-muted hover:underline">
+              Navigate in the Google Maps app
             </a>
           </div>
         </>

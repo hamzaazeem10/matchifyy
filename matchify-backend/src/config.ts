@@ -62,15 +62,13 @@ const schema = z.object({
   GEOCODER_COUNTRY: z.string().regex(/^([a-z]{2}(,[a-z]{2})*)?$/, 'comma-separated two-letter country codes').default('pk'),
   GEOCODER_CONTACT: z.string().max(200).optional(),
   /**
-   * Road routes from a player to a venue (geo/routing.ts). With GOOGLE_ROUTES_API_KEY, Google's Routes API gives car
-   * (DRIVE) and real motorcycle (TWO_WHEELER, supported in Pakistan) routes. Without it, an OSRM server gives car
-   * routes and the motorcycle figure is labelled as an approximation from the car route. The default OSRM_URL is the
-   * free public demo server (light use only); point it at your own OSRM for real traffic. ROUTING_PROVIDER=off hides it.
+   * Road routes from a player to a venue (geo/routing.ts), OpenStreetMap only, no keys: OSRM for cars, Valhalla's
+   * motorcycle profile for bikes. Defaults are the free public servers (light use only); for production point both at
+   * your own servers. An empty URL turns that mode off; ROUTING=off turns both off.
    */
-  ROUTING_PROVIDER: z.enum(['auto', 'google', 'osrm', 'off']).default('auto'),
-  GOOGLE_ROUTES_API_KEY: z.string().default(''),
-  GOOGLE_ROUTES_URL: z.string().url().default('https://routes.googleapis.com'),
-  OSRM_URL: z.string().url().default('https://router.project-osrm.org'),
+  ROUTING: z.enum(['on', 'off']).default('on'),
+  OSRM_URL: z.union([z.string().url(), z.literal('')]).default('https://router.project-osrm.org'),
+  VALHALLA_URL: z.union([z.string().url(), z.literal('')]).default('https://valhalla1.openstreetmap.de'),
   ROUTING_TIMEOUT_MS: z.coerce.number().int().min(500).max(20_000).default(6000),
   /** Email providers accepted for new accounts (auth/emailDomains.ts). Comma separated; REPLACES the built-in list. */
   EMAIL_DOMAIN_ALLOWLIST: z.string().optional(),

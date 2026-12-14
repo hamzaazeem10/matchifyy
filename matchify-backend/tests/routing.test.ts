@@ -1,6 +1,7 @@
-// Road routes from a player to a venue (src/geo/routing.ts). fetch is replaced by a fake: these tests never reach
-// Google or OSRM. They check the request each provider is sent, how answers are shaped and labelled (a car-only
-// provider must never be shown as a motorcycle route), caching, privacy and failures. Local test database only.
+// Road routes from a player to a venue (src/geo/routing.ts): OSRM for cars, Valhalla's motorcycle profile for bikes.
+// fetch is replaced by a fake: these tests never reach a routing server. They check the request each engine is sent,
+// how answers are shaped, that a bike answer only ever comes from the motorcycle profile (never the car route), caching,
+// the one-request-per-second queue, privacy and failures. Local test database only.
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { config } from '../src/config.js';
 import { decodePolyline, resetRoutingState } from '../src/geo/routing.js';
@@ -37,13 +38,11 @@ beforeEach(() => {
   resetRoutingState();
   fetchMock = vi.fn();
   globalThis.fetch = fetchMock as unknown as typeof fetch;
-  cfg.ROUTING_PROVIDER = 'auto';
-  cfg.GOOGLE_ROUTES_API_KEY = '';
 });
+const defaults = { ROUTING: 'on', OSRM_URL: 'https://router.project-osrm.org', VALHALLA_URL: 'https://valhalla1.openstreetmap.de' };
 afterEach(() => {
   globalThis.fetch = realFetch;
-  cfg.ROUTING_PROVIDER = 'auto';
-  cfg.GOOGLE_ROUTES_API_KEY = '';
+  Object.assign(cfg, defaults);
 });
 afterAll(async () => {
   await pool.end();
@@ -55,99 +54,134 @@ const osrmOk = (distance = 5234.6, duration = 611.2) =>
 const from = { fromLat: '33.690012345', fromLng: '73.050098765' };
 const route = (q: Record<string, string>) => request(app).get('/api/geo/route').query(q);
 
-describe('GET /api/geo/route with OSRM (no Google key)', () => {
-  it('gives the real car road distance and time, open to guests, with the path as [lat, lng]', async () => {
-    fetchMock.mockResolvedValue(osrmOk());
+// A fake answer for each engine, by URL.
+const valhallaOk = (km = 4.812, seconds = 540.4) =>
+  ok({ trip: { status: 0, summary: { length: km, time: seconds }, legs: [{ shape: '_izlhA~rlgdF_{geC~ywl@_kwzCn`{nI' }] } });
+function engines(osrm: () => unknown = osrmOk, valhalla: () => unknown = valhallaOk) {
+  fetchMock.mockImplementation(async (url: string) => (String(url).includes('valhalla') ? valhalla() : osrm()));
+}
+
+describe('GET /api/geo/route: car by OSRM', () => {
+  it('gives the car road distance and time, open to guests, with the path as [lat, lng]', async () => {
+    engines();
     const r = await route({ facility: visible, mode: 'car', ...from });
     expect(r.status).toBe(200);
-    expect(r.body).toMatchObject({
-      mode: 'car', provider: 'osrm', distanceMeters: 5235, durationSeconds: 611, approximate: false, note: null, traffic: false,
+    expect(r.body).toEqual({
+      mode: 'car', provider: 'osrm', distanceMeters: 5235, durationSeconds: 611, traffic: false,
       path: [[33.69, 73.05], [33.7215, 73.056]], destination: { lat: 33.7215, lng: 73.056 },
+      attribution: 'Route © OSRM, map data © OpenStreetMap contributors',
     });
-    const url = String(fetchMock.mock.calls[0]![0]);
+    const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
     // The start point is rounded to about 11 m before it leaves Matchify; the venue's pin comes from the database.
-    expect(url).toContain('/route/v1/driving/73.0501,33.69;73.056,33.7215?');
+    expect(url).toContain('https://router.project-osrm.org/route/v1/driving/73.0501,33.69;73.056,33.7215?');
     expect(url).not.toContain('73.050098765');
-  });
-
-  it('bike mode never passes the car route off as a motorcycle route: it is flagged approximate, with a note', async () => {
-    fetchMock.mockResolvedValue(osrmOk());
-    const bike = await route({ facility: visible, mode: 'bike', ...from });
-    expect(bike.status).toBe(200);
-    expect(bike.body).toMatchObject({ mode: 'bike', provider: 'osrm', approximate: true, distanceMeters: 5235, durationSeconds: 611 });
-    expect(bike.body.note).toMatch(/Approximate: motorcycle routing isn’t available/);
-    // The car answer is now cached: switching to car (and back) sends nothing more to the provider.
-    expect((await route({ facility: visible, mode: 'car', ...from })).body.approximate).toBe(false);
-    await route({ facility: visible, mode: 'bike', ...from });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    // Public-server policy: an identifying User-Agent, no keys.
+    expect(init.headers).toMatchObject({ 'User-Agent': expect.stringMatching(/^Matchify\/1\.0 \(/) });
+    expect(JSON.stringify(init)).not.toMatch(/key/i);
   });
 
   it('nearby start points within the rounding share one cached answer', async () => {
-    fetchMock.mockResolvedValue(osrmOk());
+    engines();
     await route({ facility: visible, mode: 'car', fromLat: '33.69001', fromLng: '73.05001' });
     await route({ facility: visible, mode: 'car', fromLat: '33.69002', fromLng: '73.05002' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('a provider outage, a timeout or an error status is a clear 503, never a crash or an invented figure', async () => {
+  it('an outage, a timeout, an error status or a bad answer is a clear 503, never a crash or an invented figure', async () => {
     for (const failure of [
       () => fetchMock.mockRejectedValueOnce(new Error('network down')),
       () => fetchMock.mockRejectedValueOnce(Object.assign(new Error('timed out'), { name: 'TimeoutError' })),
-      () => fetchMock.mockResolvedValueOnce({ ok: false, status: 502, json: async () => ({}) } as Response),
+      () => fetchMock.mockResolvedValueOnce({ ok: false, status: 502, json: async () => { throw new SyntaxError('html'); } } as unknown as Response),
       () => fetchMock.mockResolvedValueOnce({ ok: true, status: 200, json: async () => { throw new SyntaxError('bad'); } } as unknown as Response),
+      () => fetchMock.mockResolvedValueOnce(ok({ code: 'Ok', routes: [{}] })),
     ]) {
       resetRoutingState();
       failure();
       const r = await route({ facility: visible, mode: 'car', ...from });
       expect(r.status).toBe(503);
-      expect(r.body).toEqual({ message: expect.stringMatching(/Google Maps directions still work/), errors: { reason: 'provider_unavailable' } });
+      expect(r.body).toEqual({ message: expect.stringMatching(/Car distance and travel time aren’t available/), errors: { reason: 'provider_unavailable' } });
     }
   });
 
   it('no road between the points is a 422 the page can explain', async () => {
-    fetchMock.mockResolvedValue(ok({ code: 'NoRoute', routes: [] }));
+    fetchMock.mockResolvedValue({ ok: false, status: 400, json: async () => ({ code: 'NoRoute', routes: [] }) } as Response);
     const r = await route({ facility: visible, mode: 'car', ...from });
     expect(r.status).toBe(422);
     expect(r.body.errors.reason).toBe('no_route');
   });
 });
 
-describe('GET /api/geo/route with Google (key set)', () => {
-  beforeEach(() => {
-    cfg.GOOGLE_ROUTES_API_KEY = 'test-key';
-  });
-
-  it('asks for a real TWO_WHEELER route for bike and DRIVE for car, without traffic, and labels neither approximate', async () => {
-    fetchMock.mockImplementation(async (_url: string, init: RequestInit) => {
-      const body = JSON.parse(String(init.body));
-      return ok({ routes: [{ distanceMeters: body.travelMode === 'TWO_WHEELER' ? 4800 : 5200, duration: body.travelMode === 'TWO_WHEELER' ? '540s' : '600s', polyline: { encodedPolyline: '_p~iF~ps|U_ulLnnqC' } }] });
-    });
+describe('GET /api/geo/route: bike by Valhalla’s motorcycle profile', () => {
+  it('asks Valhalla for a motorcycle route and returns its own distance, time and path (precision 6)', async () => {
+    engines();
     const bike = await route({ facility: visible, mode: 'bike', ...from });
-    const car = await route({ facility: visible, mode: 'car', ...from });
-    expect(bike.body).toMatchObject({ mode: 'bike', provider: 'google', distanceMeters: 4800, durationSeconds: 540, approximate: false, note: null, traffic: false });
-    expect(car.body).toMatchObject({ mode: 'car', provider: 'google', distanceMeters: 5200, durationSeconds: 600, approximate: false });
-    expect(bike.body.path).toEqual([[38.5, -120.2], [40.7, -120.95]]);
+    expect(bike.status).toBe(200);
+    expect(bike.body).toEqual({
+      mode: 'bike', provider: 'valhalla', distanceMeters: 4812, durationSeconds: 540, traffic: false,
+      path: [[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]], destination: { lat: 33.7215, lng: 73.056 },
+      attribution: 'Motorcycle route © Valhalla, map data © OpenStreetMap contributors',
+    });
     const [url, init] = fetchMock.mock.calls[0]! as [string, RequestInit];
-    expect(url).toBe('https://routes.googleapis.com/directions/v2:computeRoutes');
-    expect(init.headers).toMatchObject({ 'X-Goog-Api-Key': 'test-key', 'X-Goog-FieldMask': expect.stringContaining('routes.distanceMeters') });
-    expect(JSON.parse(String(init.body))).toMatchObject({ travelMode: 'TWO_WHEELER', routingPreference: 'TRAFFIC_UNAWARE', origin: { location: { latLng: { latitude: 33.69, longitude: 73.0501 } } } });
-    expect(JSON.parse(String(fetchMock.mock.calls[1]![1].body)).travelMode).toBe('DRIVE');
+    expect(url).toBe('https://valhalla1.openstreetmap.de/route');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({
+      locations: [{ lat: 33.69, lon: 73.0501 }, { lat: 33.7215, lon: 73.056 }], costing: 'motorcycle', units: 'kilometers', directions_type: 'none',
+    });
   });
 
-  it('an empty Google answer (no route for that vehicle) is a 422, not a car route in disguise', async () => {
-    fetchMock.mockResolvedValue(ok({}));
+  it('never falls back to the car route: Valhalla down means no bike figure, and OSRM is not asked', async () => {
+    engines(osrmOk, () => { throw new Error('valhalla down'); });
     const r = await route({ facility: visible, mode: 'bike', ...from });
-    expect(r.status).toBe(422);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(r.status).toBe(503);
+    expect(r.body.message).toMatch(/no bike estimate is shown/);
+    expect(fetchMock.mock.calls.every(([u]) => String(u).includes('valhalla'))).toBe(true);
+    // Car still works on its own.
+    expect((await route({ facility: visible, mode: 'car', ...from })).status).toBe(200);
   });
 
-  it('ROUTING_PROVIDER=google without a key, or off, answers 503 and calls nobody', async () => {
-    cfg.GOOGLE_ROUTES_API_KEY = '';
-    cfg.ROUTING_PROVIDER = 'google';
-    expect((await route({ facility: visible, mode: 'car', ...from })).status).toBe(503);
-    cfg.ROUTING_PROVIDER = 'off';
-    expect((await route({ facility: visible, mode: 'car', ...from })).body.errors.reason).toBe('routing_off');
+  it('Valhalla’s "no path" errors are a 422; its other errors a 503', async () => {
+    for (const [code, status] of [[442, 422], [171, 422], [150, 503]] as const) {
+      resetRoutingState();
+      engines(osrmOk, () => ({ ok: false, status: 400, json: async () => ({ error_code: code, error: 'x', status_code: 400 }) }));
+      expect((await route({ facility: visible, mode: 'bike', ...from })).status).toBe(status);
+    }
+  });
+
+  it('switching Bike/Car back and forth is served from the cache', async () => {
+    engines();
+    for (const mode of ['bike', 'car', 'bike', 'car']) await route({ facility: visible, mode, ...from });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends at most one request per second to each routing server', async () => {
+    engines();
+    const t0 = Date.now();
+    await route({ facility: visible, mode: 'bike', fromLat: '33.60', fromLng: '73.00' });
+    await route({ facility: visible, mode: 'bike', fromLat: '33.61', fromLng: '73.01' });
+    expect(Date.now() - t0).toBeGreaterThanOrEqual(950);
+  });
+});
+
+describe('GET /api/geo/route settings', () => {
+  it('an empty VALHALLA_URL turns bike off (503, nobody called) and leaves car working; ROUTING=off turns both off', async () => {
+    engines();
+    cfg.VALHALLA_URL = '';
+    const bike = await route({ facility: visible, mode: 'bike', ...from });
+    expect(bike.status).toBe(503);
+    expect(bike.body.errors.reason).toBe('routing_off');
     expect(fetchMock).not.toHaveBeenCalled();
+    expect((await route({ facility: visible, mode: 'car', ...from })).status).toBe(200);
+    cfg.ROUTING = 'off';
+    expect((await route({ facility: visible, mode: 'car', ...from })).body.errors.reason).toBe('routing_off');
+  });
+
+  it('can point at self-hosted servers', async () => {
+    engines();
+    Object.assign(cfg, { OSRM_URL: 'http://osrm.internal:5000/', VALHALLA_URL: 'http://valhalla.internal:8002' });
+    await route({ facility: visible, mode: 'car', ...from });
+    await route({ facility: visible, mode: 'bike', ...from });
+    expect(String(fetchMock.mock.calls[0]![0])).toMatch(/^http:\/\/osrm\.internal:5000\/route\/v1\/driving\//);
+    expect(String(fetchMock.mock.calls[1]![0])).toBe('http://valhalla.internal:8002/route');
   });
 });
 
@@ -218,8 +252,9 @@ describe('owner location management', () => {
 });
 
 describe('decodePolyline', () => {
-  it('decodes Google’s documented example', () => {
+  it('decodes the format’s documented example, at precision 5 and 6', () => {
     expect(decodePolyline('_p~iF~ps|U_ulLnnqC_mqNvxq`@')).toEqual([[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]]);
+    expect(decodePolyline('_izlhA~rlgdF_{geC~ywl@_kwzCn`{nI', 6)).toEqual([[38.5, -120.2], [40.7, -120.95], [43.252, -126.453]]);
     expect(decodePolyline('')).toEqual([]);
   });
 });

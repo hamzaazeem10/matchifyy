@@ -3,15 +3,15 @@ import type { GeoPoint } from '@/types';
 
 export type TravelMode = 'bike' | 'car';
 
-/** A road route from the player to a venue, as the API sends it (matchify-backend/src/geo/routing.ts). */
+/**
+ * A road route from the player to a venue, as the API sends it (matchify-backend/src/geo/routing.ts): OSRM for cars,
+ * Valhalla's motorcycle profile for bikes. A bike answer is always a motorcycle route, never the car route.
+ */
 export interface RouteInfo {
   mode: TravelMode;
-  provider: 'google' | 'osrm';
+  provider: 'osrm' | 'valhalla';
   distanceMeters: number;
   durationSeconds: number;
-  /** True when the figure is not from a route for this vehicle (a motorcycle estimate from the car route). */
-  approximate: boolean;
-  note: string | null;
   traffic: false;
   path: [number, number][];
   destination: GeoPoint;

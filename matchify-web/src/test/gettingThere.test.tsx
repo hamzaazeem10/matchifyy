@@ -1,6 +1,6 @@
 // Venue page "Getting there": address, map, starting point (device, area, or a click on the map), bike/car road
-// distance and time from the API, and Google Maps directions. The route API is replaced by a spy (these tests never
-// reach a routing provider); the backend's own tests cover the providers.
+// distance and time from the API (OSRM for cars, Valhalla's motorcycle profile for bikes), and directions links. The
+// route API is replaced by a spy (these tests never reach a routing server); the backend's own tests cover the engines.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -8,7 +8,7 @@ import { GettingThere } from '@/components/facility/GettingThere';
 import { geolocationMessage, useUserLocation } from '@/hooks/useUserLocation';
 import { ApiRequestError } from '@/services/api';
 import { formatDuration, routeService, type RouteInfo } from '@/services/routeService';
-import { directionsUrl } from '@/utils/mapConfig';
+import { directionsUrl, osmDirectionsUrl } from '@/utils/mapConfig';
 import type { FacilityDetail } from '@/types';
 
 const WAIT = { timeout: 8000 };
@@ -22,7 +22,7 @@ function Harness({ f = facility }: { f?: FacilityDetail }) {
 }
 
 const answer = (over: Partial<RouteInfo> = {}): RouteInfo => ({
-  mode: 'car', provider: 'osrm', distanceMeters: 5234, durationSeconds: 611, approximate: false, note: null, traffic: false,
+  mode: 'car', provider: 'osrm', distanceMeters: 5234, durationSeconds: 611, traffic: false,
   path: [[33.69, 73.05], [33.7215, 73.056]], destination: { lat: 33.7215, lng: 73.056 }, attribution: 'Route © OSRM, map data © OpenStreetMap contributors', ...over,
 });
 
@@ -43,7 +43,7 @@ describe('Getting there', () => {
   it('asks for nothing until the player chooses; then shows the real road figures and switches Bike/Car', async () => {
     const user = userEvent.setup();
     const spy = vi.spyOn(routeService, 'route').mockImplementation(async (_id, _from, mode) =>
-      mode === 'bike' ? answer({ mode: 'bike', approximate: true, note: 'Approximate: motorcycle routing isn’t available from the current map provider, so this uses the car route and car travel time.' }) : answer());
+      mode === 'bike' ? answer({ mode: 'bike', provider: 'valhalla', distanceMeters: 4812, durationSeconds: 540 }) : answer());
     render(<Harness />);
     expect(screen.getByText(/Plot 5, Main Road, F-7, Islamabad/)).toBeTruthy();
     expect(geoMock.getCurrentPosition).not.toHaveBeenCalled();
@@ -55,18 +55,22 @@ describe('Getting there', () => {
     expect(geoMock.getCurrentPosition).toHaveBeenCalledTimes(1);
     expect(await screen.findByText('Road distance', {}, WAIT)).toBeTruthy();
     expect(spy).toHaveBeenLastCalledWith('42', expect.objectContaining({ lat: 33.690012, source: 'device' }), 'bike');
-    expect(screen.getByText('By bike (approx.)')).toBeTruthy();
-    expect(screen.getByText(/≈ 10 min/)).toBeTruthy();
-    expect(screen.getByText(/Approximate: motorcycle routing isn’t available/)).toBeTruthy();
-    expect(screen.getByText('5.2 km')).toBeTruthy();
+    // The motorcycle route's own figures, with nothing marking them as borrowed from the car route.
+    expect(screen.getByText('By motorbike')).toBeTruthy();
+    expect(screen.getByText('9 min')).toBeTruthy();
+    expect(screen.getByText('4.8 km')).toBeTruthy();
+    expect(screen.queryByText(/approx/i)).toBeNull();
 
     await user.click(screen.getByRole('radio', { name: 'Car' }));
     expect(await screen.findByText('By car', {}, WAIT)).toBeTruthy();
-    expect(screen.queryByText(/approx\./)).toBeNull();
     expect(screen.getByText('10 min')).toBeTruthy();
-    // Directions: device start is left to Google Maps (no coordinates in the link); car opens in driving mode.
-    const link = screen.getByRole('link', { name: /Get directions/ }).getAttribute('href')!;
-    expect(link).toBe('https://www.google.com/maps/dir/?api=1&destination=33.7215,73.056&travelmode=driving');
+    expect(screen.getByText('5.2 km')).toBeTruthy();
+    // Directions: OpenStreetMap first, from the rounded start; Google Maps as a plain navigation link without the
+    // device's coordinates, in driving mode for a car.
+    expect(screen.getByRole('link', { name: /Get directions/ }).getAttribute('href')).toBe(
+      'https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=33.69,73.0501;33.7215,73.056');
+    expect(screen.getByRole('link', { name: 'Navigate in the Google Maps app' }).getAttribute('href')).toBe(
+      'https://www.google.com/maps/dir/?api=1&destination=33.7215,73.056&travelmode=driving');
     // Stored on this device only to about 100 m.
     expect(JSON.parse(localStorage.getItem('matchify_location')!)).toMatchObject({ lat: 33.69, lng: 73.05 });
   });
@@ -83,7 +87,8 @@ describe('Getting there', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Or choose your starting area' }), 'G-11, Islamabad');
     expect(await screen.findByText('Road distance', {}, WAIT)).toBeTruthy();
     // A chosen area is a real origin, so it is put in the Google Maps link.
-    expect(screen.getByRole('link', { name: /Get directions/ }).getAttribute('href')).toContain('origin=33.6685,72.9985');
+    expect(screen.getByRole('link', { name: /Get directions/ }).getAttribute('href')).toContain('route=33.6685,72.9985;');
+    expect(screen.getByRole('link', { name: 'Navigate in the Google Maps app' }).getAttribute('href')).toContain('origin=33.6685,72.9985');
   });
 
   it('a browser without geolocation does not crash', async () => {
@@ -100,7 +105,8 @@ describe('Getting there', () => {
     render(<Harness />);
     await user.selectOptions(screen.getByRole('combobox', { name: 'Or choose your starting area' }), 'Saddar, Rawalpindi');
     const alert = await screen.findByRole('alert', {}, WAIT);
-    expect(alert.textContent).toMatch(/aren’t available right now/);
+    // Bike (the default) with the motorcycle router down: no bike estimate at all, never the car's.
+    expect(alert.textContent).toMatch(/no bike estimate is shown/);
     expect(alert.textContent).toMatch(/not the road distance/);
     expect(screen.queryByText('Road distance')).toBeNull();
     expect(screen.getByRole('link', { name: /Get directions/ })).toBeTruthy();
@@ -131,7 +137,8 @@ describe('Getting there', () => {
   it('a venue without a map pin shows its address and an address search link, and no route controls', () => {
     render(<Harness f={{ ...facility, latitude: undefined, longitude: undefined }} />);
     expect(screen.getByText(/hasn’t set its exact location/)).toBeTruthy();
-    expect(screen.getByRole('link', { name: /search for it in Google Maps/ }).getAttribute('href')).toContain(encodeURIComponent('Plot 5, Main Road'));
+    expect(screen.getByRole('link', { name: /search for it on OpenStreetMap/ }).getAttribute('href')).toBe(
+      `https://www.openstreetmap.org/search?query=${encodeURIComponent('Plot 5, Main Road, F-7, Islamabad')}`);
     expect(screen.queryByRole('button', { name: 'Use my location' })).toBeNull();
   });
 });
@@ -144,6 +151,7 @@ describe('helpers', () => {
     expect(formatDuration(3900)).toBe('1 h 5 min');
     expect(directionsUrl({ lat: 1, lng: 2 })).toBe('https://www.google.com/maps/dir/?api=1&destination=1,2');
     expect(directionsUrl({ lat: 1, lng: 2 }, { mode: 'bike', origin: { lat: 3, lng: 4 } })).toBe('https://www.google.com/maps/dir/?api=1&destination=1,2&origin=3,4');
+    expect(osmDirectionsUrl({ lat: 1, lng: 2 })).toBe('https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=;1,2');
     expect(geolocationMessage({ code: 99 })).toMatch(/couldn’t find your location/);
   });
 });

@@ -25,11 +25,16 @@ export const DEFAULT_CENTER: GeoPoint = { lat: 33.66, lng: 73.06 };
 export const DEFAULT_ZOOM = 11;
 
 /** The place on openstreetmap.org (free, no account), for anyone who prefers it to Google Maps. */
+/**
+ * Directions on openstreetmap.org (free, no account, OSRM car routing there). With no start point, the site asks for one.
+ */
+export const osmDirectionsUrl = (to: GeoPoint, from?: GeoPoint) =>
+  `https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route=${from ? `${from.lat},${from.lng}` : ''};${to.lat},${to.lng}`;
 export const osmUrl = (p: GeoPoint) => `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=17/${p.lat}/${p.lng}`;
 /**
- * Google Maps directions to a point. Without an origin, Google Maps starts from the device's own location. Car opens in
- * driving mode; for a motorcycle no mode is set (the Maps URL API has no two-wheeler mode), so the app's own default
- * applies and the rider can pick two-wheeler there where Google offers it.
+ * A plain link that opens the Google Maps app or site for turn-by-turn navigation (no API, no key, no billing). Without
+ * an origin it starts from the device's own location. Car opens in driving mode; for a motorcycle no mode is set (the
+ * link format has no motorcycle mode), so the rider picks one there.
  */
 export const directionsUrl = (p: GeoPoint, opts: { origin?: GeoPoint; mode?: 'car' | 'bike' } = {}) => {
   const q = new URLSearchParams({ api: '1', destination: `${p.lat},${p.lng}` });
