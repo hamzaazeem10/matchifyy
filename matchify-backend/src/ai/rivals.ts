@@ -20,7 +20,8 @@ import { liveBooking } from '../bookings/eligibility.js';
  * Rematch: a ground near the midpoint of both captains, with 2-3 open slots at times both usually play; the captain
  * sends a challenge, the rival accepts a time (or declines, or suggests other times), one of them books the court, and
  * after the game one captain records the score and the other confirms it. Teams whose captain switched rivals off are
- * left out entirely.
+ * left out entirely. A captain can also block one team (rival_blocks, migration 013): the two teams leave each other's
+ * rivals and can't send each other challenges until the captain who blocked lifts it.
  */
 
 export const ACTIVE_DAYS = 60;
@@ -134,6 +135,16 @@ async function myTeams(db: Queryable, userId: string): Promise<{ team_id: string
     `SELECT t.team_id, t.captain_id = $1 AS is_captain FROM teams t
       WHERE t.is_active AND (t.captain_id = $1 OR EXISTS (SELECT 1 FROM team_members tm WHERE tm.team_id = t.team_id AND tm.user_id = $1 AND tm.is_active))`,
     [userId],
+  );
+  return rows;
+}
+
+/** Blocks that involve any of these teams, whichever side made them. */
+async function blocksOf(db: Queryable, teamIds: string[]): Promise<{ team_id: string; blocked_team_id: string; blocked_name: string }[]> {
+  const { rows } = await db.query<{ team_id: string; blocked_team_id: string; blocked_name: string }>(
+    `SELECT rb.team_id, rb.blocked_team_id, t.team_name AS blocked_name FROM rival_blocks rb JOIN teams t ON t.team_id = rb.blocked_team_id
+      WHERE rb.team_id = ANY($1::bigint[]) OR rb.blocked_team_id = ANY($1::bigint[]) ORDER BY rb.created_at DESC`,
+    [teamIds],
   );
   return rows;
 }
@@ -312,7 +323,7 @@ rivalsRouter.get('/', async (req, res) => {
   const optedIn = opt[0]?.opt_in ?? true;
   const mine = await myTeams(pool, me);
   const myIds = mine.map((t) => t.team_id);
-  if (!myIds.length) return void res.json({ optedIn, teams: [], rivals: [], challenges: [] });
+  if (!myIds.length) return void res.json({ optedIn, teams: [], rivals: [], challenges: [], blocked: [] });
   await expireChallenges(pool);
   const rivalries = rivalriesFrom(await encounters(pool, myIds), await today(pool)).filter((r) => r.tier !== null);
   const { rows: chRows } = await pool.query<ChallengeRow>(
@@ -324,13 +335,15 @@ rivalsRouter.get('/', async (req, res) => {
   const allIds = [...new Set([...myIds, ...rivalries.flatMap((r) => [r.a, r.b]), ...chRows.flatMap((c) => [c.challenger_team_id, c.challenged_team_id])])];
   const teams = await teamInfo(pool, allIds);
   const mySet = new Set(myIds);
+  const blocks = await blocksOf(pool, myIds);
+  const blockedPair = (x: string, y: string) => blocks.some((b) => (b.team_id === x && b.blocked_team_id === y) || (b.team_id === y && b.blocked_team_id === x));
   const rivals = [];
   for (const r of rivalries) {
     const myTeam = mySet.has(r.a) ? r.a : r.b;
     const other = myTeam === r.a ? r.b : r.a;
     const t = teams.get(other);
     const m = teams.get(myTeam);
-    if (!t || !m || !t.is_active || !t.opt_in || !optedIn) continue;
+    if (!t || !m || !t.is_active || !t.opt_in || !optedIn || blockedPair(r.a, r.b)) continue;
     const meFirst = myTeam === r.a;
     const open = chRows.find((c) => ['pending', 'accepted'].includes(c.status) && [c.challenger_team_id, c.challenged_team_id].includes(other) && [c.challenger_team_id, c.challenged_team_id].includes(myTeam));
     const captain = mine.find((x) => x.team_id === myTeam)?.is_captain ?? false;
@@ -354,6 +367,8 @@ rivalsRouter.get('/', async (req, res) => {
     teams: mine.map((t) => ({ id: t.team_id, name: teams.get(t.team_id)?.team_name ?? '', isCaptain: t.is_captain })),
     rivals,
     challenges,
+    // Only what my own teams blocked: nobody is told that another team blocked them.
+    blocked: blocks.filter((b) => mySet.has(b.team_id)).map((b) => ({ teamId: b.team_id, rival: { id: b.blocked_team_id, name: b.blocked_name } })),
   });
 });
 
@@ -385,6 +400,38 @@ rivalsRouter.put('/opt-in', async (req, res) => {
   res.json({ optedIn: optIn });
 });
 
+const teamPair = z.object({ teamId: z.union([z.string(), z.number()]).transform(String), rivalTeamId: z.union([z.string(), z.number()]).transform(String) }).strict();
+
+/** The captain of `teamId` blocks a rival: no more challenges either way, and challenges not yet accepted are closed. */
+rivalsRouter.post('/blocks', async (req, res) => {
+  const me = authOf(req).userId;
+  const body = teamPair.parse(req.body);
+  const team = parseId(body.teamId, 'Team');
+  const rival = parseId(body.rivalTeamId, 'Team');
+  if (team === rival) throw badRequest('A team can’t block itself.');
+  await withTransaction(async (db) => {
+    const teams = await teamInfo(db, [team, rival]);
+    if (!teams.has(team) || !teams.has(rival)) throw notFound('That team no longer exists.');
+    if (!isCaptainOf(teams, team, me)) throw forbidden('Only the team captain can block a rival.');
+    await db.query('INSERT INTO rival_blocks (team_id, blocked_team_id, blocked_by) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING', [team, rival, me]);
+    await db.query(
+      `UPDATE team_challenges SET status = CASE WHEN challenged_team_id = $1 THEN 'declined' ELSE 'cancelled' END, responded_at = now()
+        WHERE status = 'pending' AND ((challenger_team_id = $1 AND challenged_team_id = $2) OR (challenger_team_id = $2 AND challenged_team_id = $1))`,
+      [team, rival],
+    );
+  });
+  res.status(201).json({ success: true });
+});
+
+rivalsRouter.delete('/blocks/:teamId/:rivalTeamId', async (req, res) => {
+  const me = authOf(req).userId;
+  const team = parseId(req.params.teamId, 'Team');
+  const rival = parseId(req.params.rivalTeamId, 'Team');
+  if (!isCaptainOf(await teamInfo(pool, [team]), team, me)) throw forbidden('Only the team captain can unblock a rival.');
+  await pool.query('DELETE FROM rival_blocks WHERE team_id = $1 AND blocked_team_id = $2', [team, rival]);
+  res.json({ success: true });
+});
+
 const slotIds = z.array(z.union([z.string(), z.number()]).transform(String)).min(1, 'Choose at least one time.').max(3, 'Offer at most three times.');
 
 async function checkSlots(db: Queryable, ids: string[], sportId: number): Promise<void> {
@@ -404,6 +451,9 @@ async function createChallenge(db: Queryable, me: string, fromTeam: string, toTe
   if (!to.opt_in) throw conflict('That team’s captain has turned rival challenges off.');
   const { rows: opt } = await db.query<{ opt_in: boolean }>('SELECT coalesce(rival_opt_in, true) AS opt_in FROM users WHERE user_id = $1', [me]);
   if (!opt[0]?.opt_in) throw conflict('Turn rivals on in your settings to send challenges.');
+  const blocks = (await blocksOf(db, [fromTeam])).filter((b) => [b.team_id, b.blocked_team_id].includes(toTeam));
+  if (blocks.some((b) => b.team_id === fromTeam)) throw conflict('Your team blocked this team. Unblock it to send a challenge.');
+  if (blocks.length) throw conflict('That team isn’t taking challenges from yours.');
   const met = (await encounters(db, [fromTeam])).some((e) => [e.a, e.b].includes(toTeam));
   if (!met) throw conflict('You can challenge teams you’ve played before.');
   await checkSlots(db, ids, from.sport_id);
