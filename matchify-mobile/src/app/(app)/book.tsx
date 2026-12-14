@@ -7,6 +7,7 @@ import { ApiError, messageOf } from '@/api/http';
 import { newBookingKey, useCreateBooking, useWallet } from '@/api/queries';
 import type { PaymentMethod } from '@/api/types';
 import { useUser } from '@/auth/session';
+import { InjuryAdvice } from '@/components/ai/InjuryAdvice';
 import { SuggestionCard } from '@/components/ai/SuggestionCard';
 import { Meta } from '@/components/cards/cards';
 import { Button } from '@/components/ui/Button';
@@ -42,6 +43,8 @@ export default function BookScreen() {
   const alternatives = useAlternatives(p.slotId, taken);
   // The player's own training load with this session added; shown only when it's worth a word (14.5).
   const injury = useInjuryRisk(p.slotId, isPlayer(role) && !!p.slotId);
+  const [accepted, setAccepted] = useState(false);
+  const mustAccept = injury.data?.level === 'Critical' && !accepted;
   // One key per screen: tapping again after a lost answer is the same booking, never a second one.
   const key = useMemo(() => newBookingKey(), []);
 
@@ -110,11 +113,7 @@ export default function BookScreen() {
       </Group>
 
       {email_verified === false && <Notice tone="warning">Confirm your email address first: we sent you a link when you signed up.</Notice>}
-      {injury.data && injury.data.level !== 'Low' && injury.data.advice && (
-        <Notice tone={injury.data.level === 'Moderate' ? 'info' : 'warning'}>
-          {injury.data.advice} This week: {injury.data.week.sessions} sessions, {injury.data.week.hours} hours.
-        </Notice>
-      )}
+      {injury.data && <InjuryAdvice risk={injury.data} accepted={accepted} onAccept={setAccepted} />}
       {problem && <Notice>{problem}</Notice>}
       {taken && alternatives.data && alternatives.data.length > 0 && (
         <View style={{ gap: 10 }} testID="alternatives">
@@ -124,7 +123,7 @@ export default function BookScreen() {
           ))}
         </View>
       )}
-      <Button label={`Book for ${formatPKR(price)}`} loading={book.isPending} disabled={short || email_verified === false} onPress={confirm} testID="confirm-booking" />
+      <Button label={`Book for ${formatPKR(price)}`} loading={book.isPending} disabled={short || email_verified === false || mustAccept} onPress={confirm} testID="confirm-booking" />
     </Screen>
   );
 }
