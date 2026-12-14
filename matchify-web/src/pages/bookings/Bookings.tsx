@@ -15,6 +15,7 @@ import { BookingsList } from '@/components/bookings/BookingsList';
 import { BookingDrawer } from '@/components/bookings/BookingDrawer';
 import type { DrawerContent } from '@/components/bookings/BookingDrawer';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useBookingUpdates } from '@/hooks/useBookingUpdates';
 import { useToast } from '@/hooks/useToast';
 import { ApiRequestError } from '@/services/api';
 import { bookingService, DEFAULT_PAGE_SIZE } from '@/services/bookingService';
@@ -109,7 +110,9 @@ export function Bookings() {
     }),
     [debouncedSearch, status, filters.paymentStatus, filters.facilityId, filters.courtId, filters.sportId, filters.from, filters.to, filters.sort, page]
   );
-  const queryKey = `${JSON.stringify(query)}#${attempt}`;
+  // New bookings and players' cancellations notify the venue: reload the list and the open booking when they arrive.
+  const updates = useBookingUpdates();
+  const queryKey = `${JSON.stringify(query)}#${attempt}#${updates}`;
 
   useEffect(() => {
     let active = true;
@@ -144,7 +147,7 @@ export function Bookings() {
     return () => {
       active = false;
     };
-  }, [openId, detailAttempt]);
+  }, [openId, detailAttempt, updates]);
 
   useEffect(() => {
     const ids = [...(result?.data ?? []).map((b) => b.player_id), ...(detail?.content.status === 'ready' ? [detail.content.booking.player_id] : [])];
@@ -345,6 +348,11 @@ export function Bookings() {
           onCancel={(booking) => setPending({ type: 'cancel', booking })}
           onMarkPaid={(booking) => setPending({ type: 'mark_paid', booking })}
           onMarkAttendance={(booking, status) => (status === 'absent' ? setPending({ type: 'no_show', booking }) : void markPresent(booking))}
+          onCheckedIn={(booking) => {
+            setDetail({ id: booking.id, content: { status: 'ready', booking } });
+            setAttempt((a) => a + 1);
+            toast({ title: 'Checked in', description: `${booking.player_name} is checked in for ${booking.courtName}. Their code can’t be used again.`, tone: 'success' });
+          }}
           onPaymentChanged={() => {
             setDetailAttempt((a) => a + 1);
             setAttempt((a) => a + 1);

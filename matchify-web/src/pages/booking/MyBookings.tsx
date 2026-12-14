@@ -24,6 +24,10 @@ import { ReliabilityStatus } from '@/components/bookings/ReliabilityStatus';
 import { TransferPanel } from '@/components/bookings/TransferPanel';
 import { transferService } from '@/services/transferService';
 import { attendanceService, previewSentence, type CancellationPreview } from '@/services/attendanceService';
+import { BookingTracker } from '@/components/bookings/BookingTracker';
+import { CheckInCode } from '@/components/bookings/CheckInCode';
+import { useBookingUpdates } from '@/hooks/useBookingUpdates';
+import { checkInOf, lifecycleOf } from '@/utils/bookingLifecycle';
 
 type TabKey = 'upcoming' | 'past' | 'cancelled';
 type State = { status: 'loading' } | { status: 'error' } | { status: 'ready'; bookings: BookingWithDetails[] };
@@ -72,6 +76,8 @@ export function MyBookings() {
     };
   }, [cancelTarget]);
   const [cancelling, setCancelling] = useState<string | null>(null);
+  // A venue confirming, rejecting or checking a booking in notifies the player: reload so the tracker moves at once.
+  const updates = useBookingUpdates();
 
   useEffect(() => {
     if (!user) return;
@@ -90,7 +96,7 @@ export function MyBookings() {
     return () => {
       active = false;
     };
-  }, [user, attempt]);
+  }, [user, attempt, updates]);
 
   const cancel = useCallback(
     async (booking: BookingWithDetails) => {
@@ -181,6 +187,19 @@ export function MyBookings() {
                       </div>
                       {note && <p className="mt-3 text-xs text-text-muted">{note}</p>}
                       {b.status === 'cancelled' && b.cancellationReason && <p className="mt-3 text-xs text-text-muted">Reason: {b.cancellationReason}</p>}
+                      {(b.status === 'confirmed' || b.status === 'completed' || b.status === 'pending') && tabOf(b) === 'upcoming' && (
+                        <div className="mt-4">
+                          <CheckInCode checkIn={checkInOf(b)} reference={b.reference} />
+                        </div>
+                      )}
+                      <details className="group mt-4 border-t border-border pt-4" open={tabOf(b) === 'upcoming'}>
+                        <summary className="cursor-pointer text-sm font-medium text-text">
+                          Track booking <span className="font-normal text-text-muted">· {lifecycleOf(b).label}</span>
+                        </summary>
+                        <div className="mt-4">
+                          <BookingTracker lifecycle={lifecycleOf(b)} />
+                        </div>
+                      </details>
                       {b.payment.method === 'bank_transfer' && transferService.available() && (
                         <details className="mt-4 border-t border-border pt-4" open={b.status === 'pending'}>
                           <summary className="cursor-pointer text-sm font-medium text-text">Payment</summary>
