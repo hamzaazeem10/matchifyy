@@ -4,6 +4,7 @@ import { Shield, Swords } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Input } from '@/components/ui/Input';
@@ -129,7 +130,7 @@ function ChallengeCard({ c, captain, onAct, busy }: { c: Challenge; captain: boo
   );
 }
 
-function RivalCard({ r, onChallenge, busy }: { r: Rival; onChallenge: (slotIds: string[], message: string) => void; busy: boolean }) {
+function RivalCard({ r, onChallenge, onBlock, busy }: { r: Rival; onChallenge: (slotIds: string[], message: string) => void; onBlock: () => void; busy: boolean }) {
   const slots = r.suggestion?.slots ?? [];
   const [chosen, setChosen] = useState<string[]>(slots.map((s) => s.slotId));
   const [message, setMessage] = useState('');
@@ -189,6 +190,13 @@ function RivalCard({ r, onChallenge, busy }: { r: Rival; onChallenge: (slotIds: 
       {r.myTeam.isCaptain && r.active && !r.openChallengeId && r.suggestion === null && (
         <p className="mt-2 text-xs text-text-faint">No open slots suit both teams in the next two weeks. Check back soon.</p>
       )}
+      {r.myTeam.isCaptain && (
+        <div className="mt-3">
+          <Button size="sm" variant="ghost" disabled={busy} onClick={onBlock} aria-label={`Block ${r.rival.name}`}>
+            Block this team
+          </Button>
+        </div>
+      )}
     </li>
   );
 }
@@ -196,6 +204,7 @@ function RivalCard({ r, onChallenge, busy }: { r: Rival; onChallenge: (slotIds: 
 export function Rivals() {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [blocking, setBlocking] = useState<Rival | null>(null);
   const { state, reload } = useLoad<{ view: RivalsView; board: RivalryLeaderboardRow[] }>(async () => {
     const [view, board] = await Promise.all([aiService.rivals(), aiService.rivalsLeaderboard().catch(() => [])]);
     return { view, board };
@@ -278,11 +287,34 @@ export function Rivals() {
                 ) : (
                   <ul className="flex flex-col gap-3">
                     {state.data.view.rivals.map((r) => (
-                      <RivalCard key={`${r.myTeam.id}-${r.rival.id}`} r={r} busy={busy} onChallenge={(slotIds, message) => act(() => aiService.challenge(r.myTeam.id, r.rival.id, slotIds, message || undefined), `Challenge sent to ${r.rival.name}`)} />
+                      <RivalCard key={`${r.myTeam.id}-${r.rival.id}`} r={r} busy={busy} onBlock={() => setBlocking(r)} onChallenge={(slotIds, message) => act(() => aiService.challenge(r.myTeam.id, r.rival.id, slotIds, message || undefined), `Challenge sent to ${r.rival.name}`)} />
                     ))}
                   </ul>
                 )}
               </Card>
+
+              {!!state.data.view.blocked?.length && (
+                <Card aria-label="Blocked teams">
+                  <CardHeader title="Blocked teams" description="They can’t challenge your team, and you don’t appear as rivals" />
+                  <ul className="flex flex-col divide-y divide-border">
+                    {state.data.view.blocked.map((b) => {
+                      const team = state.data.view.teams.find((t) => t.id === b.teamId);
+                      return (
+                        <li key={`${b.teamId}-${b.rival.id}`} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                          <span className="text-text">
+                            {b.rival.name} <span className="text-text-muted">· blocked by {team?.name}</span>
+                          </span>
+                          {team?.isCaptain && (
+                            <Button size="sm" variant="secondary" disabled={busy} aria-label={`Unblock ${b.rival.name}`} onClick={() => act(() => aiService.unblockRival(b.teamId, b.rival.id), `${b.rival.name} unblocked`)}>
+                              Unblock
+                            </Button>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </Card>
+              )}
             </>
           )}
 
@@ -309,6 +341,21 @@ export function Rivals() {
           </Card>
         </>
       )}
+
+      <ConfirmDialog
+        open={!!blocking}
+        title={`Block ${blocking?.rival.name ?? 'this team'}?`}
+        description={`They won’t be able to challenge ${blocking?.myTeam.name ?? 'your team'}, and challenges waiting for an answer are closed. You can unblock them here at any time.`}
+        confirmLabel="Block"
+        danger
+        onClose={() => setBlocking(null)}
+        onConfirm={() => {
+          if (!blocking) return;
+          const { myTeam, rival } = blocking;
+          setBlocking(null);
+          void act(() => aiService.blockRival(myTeam.id, rival.id), `${rival.name} blocked`);
+        }}
+      />
     </div>
   );
 }

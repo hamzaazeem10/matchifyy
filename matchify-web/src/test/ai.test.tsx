@@ -145,6 +145,22 @@ describe('rivals', () => {
     await user.click(within(ch).getByRole('button', { name: 'Accept' }));
     await waitFor(() => expect(act).toHaveBeenCalledWith('7', { action: 'accept', slotId: '60' }));
   });
+
+  it('blocks a rival after asking, and lists blocked teams to unblock', async () => {
+    vi.spyOn(aiService, 'rivals').mockResolvedValue({ ...view, blocked: [{ teamId: '1', rival: { id: '4', name: 'Crows' } }] });
+    const block = vi.spyOn(aiService, 'blockRival').mockResolvedValue();
+    const unblock = vi.spyOn(aiService, 'unblockRival').mockResolvedValue();
+    const user = userEvent.setup();
+    signInAs('team_captain');
+    renderApp('/rivals');
+    await user.click(await screen.findByRole('button', { name: 'Block Hawks' }, WAIT));
+    const dialog = await screen.findByRole('dialog', { name: 'Block Hawks?' });
+    expect(block).not.toHaveBeenCalled();
+    await user.click(within(dialog).getByRole('button', { name: 'Block' }));
+    await waitFor(() => expect(block).toHaveBeenCalledWith('1', '2'));
+    await user.click(await screen.findByRole('button', { name: 'Unblock Crows' }, WAIT));
+    await waitFor(() => expect(unblock).toHaveBeenCalledWith('1', '4'));
+  });
 });
 
 describe('chat assistant', () => {

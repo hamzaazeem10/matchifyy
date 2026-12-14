@@ -336,6 +336,14 @@ export const aiService = {
     return api.post<{ id: string }>('/rivals/challenges', { teamId, rivalTeamId, slotIds, message });
   },
 
+  async blockRival(teamId: string, rivalTeamId: string): Promise<void> {
+    await api.post('/rivals/blocks', { teamId, rivalTeamId });
+  },
+
+  async unblockRival(teamId: string, rivalTeamId: string): Promise<void> {
+    await api.delete(`/rivals/blocks/${teamId}/${rivalTeamId}`);
+  },
+
   async actOnChallenge(id: string, action: ChallengeAction): Promise<void> {
     await api.patch(`/rivals/challenges/${id}`, action);
   },
