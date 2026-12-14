@@ -1,4 +1,5 @@
 import type { Sport } from './entities';
+import type { EquipmentItem, Lighting } from './facility';
 import type { PaginatedResponse } from './api';
 import type { BookingRules } from './settings';
 import type { ReviewEligibility } from './profile';
@@ -121,6 +122,10 @@ export interface FacilityDetail extends DiscoverFacility {
   latitude?: number;
   longitude?: number;
   amenities: string[];
+  lighting?: Lighting;
+  parkingAvailable?: boolean;
+  parkingSpaces?: number | null;
+  equipment?: EquipmentItem[];
   /** Despite the name: the slot times on offer this week, as a sentence from the backend (there are no opening hours). */
   openingHours: string;
   rules: BookingRules;

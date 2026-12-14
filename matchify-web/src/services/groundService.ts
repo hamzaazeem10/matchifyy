@@ -4,6 +4,7 @@ import { api, isLive, mockDelay } from './api';
 const venuesMock = () => !isLive('venues');
 import { mockFacilities } from '@/data/facilitiesData';
 import { approvals } from '@/data/moderation';
+import { amenitiesWithDetails } from '@/utils/facilityDetails';
 import type { FacilityWithDetails, FacilityFormValues } from '@/types';
 
 // In-memory demo store, used until the "venues" module is live.
@@ -20,7 +21,11 @@ function toFacilityPatch(values: FacilityFormValues) {
     latitude: values.latitude ? Number(values.latitude) : undefined,
     longitude: values.longitude ? Number(values.longitude) : undefined,
     status: values.status,
-    amenities: values.amenities ?? [],
+    amenities: amenitiesWithDetails(values),
+    lighting: values.lighting ?? 'none',
+    parkingAvailable: values.parkingAvailable ?? false,
+    parkingSpaces: values.parkingAvailable && values.parkingSpaces ? Number(values.parkingSpaces) : null,
+    equipment: (values.equipment ?? []).map((i) => ({ name: i.name.trim(), quantity: Number(i.quantity) })),
   };
 }
 

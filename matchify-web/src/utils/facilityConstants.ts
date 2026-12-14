@@ -18,4 +18,8 @@ export const emptyFacilityFormValues: FacilityFormValues = {
   sportIds: [],
   status: 'active',
   amenities: [],
+  lighting: 'none',
+  parkingAvailable: false,
+  parkingSpaces: '',
+  equipment: [],
 };

@@ -13,6 +13,7 @@ import { FacilityDetailsModal } from '@/components/facilities/FacilityDetailsMod
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { useToast } from '@/hooks/useToast';
 import { groundService } from '@/services/groundService';
+import { detailFormValues } from '@/utils/facilityDetails';
 import type {
   FacilityWithDetails,
   FacilityFormValues,
@@ -252,6 +253,7 @@ export function Facilities() {
                     sportIds: formMode.facility.sports.map((s) => s.id),
                     status: formMode.facility.status,
                     amenities: formMode.facility.amenities ?? [],
+                    ...detailFormValues(formMode.facility),
                   }
                 : emptyFacilityFormValues
             }

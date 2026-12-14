@@ -12,7 +12,8 @@ import { MultiSelect } from '@/components/ui/MultiSelect';
 import { sportsCatalog, getSportsByIds } from '@/data/sportsData';
 import { facilityStatusOptions } from '@/utils/facilityConstants';
 import type { FacilityFormValues, Sport } from '@/types';
-import { AMENITIES } from '@/utils/amenities';
+import { detailErrors, filledEquipment, LISTED_AMENITIES } from '@/utils/facilityDetails';
+import { FacilityDetailFields } from './FacilityDetailFields';
 
 type FormErrors = Partial<Record<keyof FacilityFormValues, string>>;
 
@@ -55,7 +56,7 @@ function validate(values: FacilityFormValues): FormErrors {
     errors.sportIds = 'Select at least one sport offered.';
   }
 
-  return errors;
+  return { ...errors, ...detailErrors(values) };
 }
 
 interface FacilityFormProps {
@@ -147,7 +148,7 @@ export function FacilityForm({ formId, initialValues, onSubmit }: FacilityFormPr
     const nextErrors = validate(values);
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length > 0) return;
-    onSubmit(values, getSportsByIds(values.sportIds));
+    onSubmit({ ...values, equipment: filledEquipment(values) }, getSportsByIds(values.sportIds));
   }
 
   return (
@@ -270,10 +271,12 @@ export function FacilityForm({ formId, initialValues, onSubmit }: FacilityFormPr
         error={errors.sportIds}
       />
 
+      <FacilityDetailFields values={values} errors={errors} onChange={setField} />
+
       <MultiSelect
-        label="Amenities"
-        options={AMENITIES.map((a) => ({ id: a, label: a }))}
-        selectedIds={values.amenities ?? []}
+        label="Other amenities"
+        options={LISTED_AMENITIES.map((a) => ({ id: a, label: a }))}
+        selectedIds={(values.amenities ?? []).filter((a) => (LISTED_AMENITIES as string[]).includes(a))}
         onChange={(ids) => setField('amenities', ids)}
       />
 
