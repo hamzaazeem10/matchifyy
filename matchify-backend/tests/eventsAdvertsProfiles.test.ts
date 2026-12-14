@@ -160,7 +160,7 @@ describe('reminders', () => {
   it('both teams are reminded of a game in the next day, once, and again if it is moved', async () => {
     const { rows } = await pool.query<{ tournament_id: string }>(
       `INSERT INTO tournaments (organizer_id, ground_id, sport_id, tournament_name, registration_start, registration_end, tournament_start, tournament_end, entry_fee, max_teams, tournament_status, tournament_format)
-       SELECT $1, $2, sport_id, 'Reminder Cup', CURRENT_TIMESTAMP, app_now()::date, app_now()::date, app_now()::date + 2, 0, 4, 'Ongoing', 'SingleElimination' FROM sports WHERE sport_name = 'Futsal' RETURNING tournament_id`,
+       SELECT $1, $2, sport_id, 'Reminder Cup', app_now()::date - 1, app_now()::date, app_now()::date, app_now()::date + 2, 0, 4, 'Ongoing', 'SingleElimination' FROM sports WHERE sport_name = 'Futsal' RETURNING tournament_id`,
       [owner.user.id, facilityId],
     );
     const id = rows[0]!.tournament_id;
@@ -199,7 +199,10 @@ describe('upcoming events and history', () => {
     expect(when).toEqual([...when].sort());
     // A tournament further ahead isn't pushed out by nearer matches.
     expect(((await get(member, '/events/upcoming', { limit: 3 })).body as { path: string }[]).some((e) => e.path === `/tournaments/${tid}`)).toBe(true);
-    expect(((await get(member, '/events/upcoming', { sportId: 'sport_cricket' })).body as unknown[]).length).toBe(0);
+    // Other test files can leave cricket events in the shared database, so only check that ours are filtered out.
+    const cricket = ((await get(member, '/events/upcoming', { sportId: 'sport_cricket' })).body as { path: string }[]).map((e) => e.path);
+    expect(cricket).not.toContain(`/tournaments/${tid}`);
+    expect(cricket).not.toContain(`/matches/${match.body.id}`);
     expect((await get(owner, '/events/upcoming')).status).toBe(403);
   });
 
