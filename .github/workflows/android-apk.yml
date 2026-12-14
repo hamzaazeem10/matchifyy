@@ -15,7 +15,7 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, claude/project-thread-u90g7t]
+    branches: [main]
     paths:
       - matchify-mobile/**
       - .github/workflows/android-apk.yml

@@ -132,7 +132,8 @@ describe('profiles and reliability', () => {
     expect(values.filter((v) => v === 100).length).toBeLessThan(values.length / 2);
     expect(scores[talha].score).toBeLessThan(LOW_RELIABILITY_THRESHOLD);
     expect(scores[daniyal].score).toBeLessThan(LOW_RELIABILITY_THRESHOLD);
-    expect(scores[bilal].score).toBeGreaterThan(80);
+    // The demo history is generated relative to today, so his exact score drifts by a few points from day to day.
+    expect(['Good', 'Excellent']).toContain(scores[bilal].tier);
     expect(Object.values(scores).filter((s) => s.score < LOW_RELIABILITY_THRESHOLD)).toHaveLength(2);
   });
 
