@@ -131,7 +131,7 @@ export function BookingDrawer({ content, reliability, acting, onClose, onRetry, 
           </div>
 
           <Section title="Progress">
-            <BookingTracker lifecycle={lifecycleOf(booking)} layout="vertical" />
+            <BookingTracker lifecycle={lifecycleOf(booking, 'venue')} layout="vertical" />
           </Section>
 
           {onCheckedIn && (booking.status === 'pending' || booking.status === 'confirmed' || booking.status === 'completed') && (

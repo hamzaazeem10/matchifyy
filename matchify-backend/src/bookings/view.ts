@@ -248,7 +248,7 @@ export function toBooking(r: BookingRow, viewer: BookingViewer = 'other') {
             : 'not_marked',
     history: history(r),
     /** The booking tracker (bookings/lifecycle.ts): its stage and every step with its time. */
-    lifecycle: lifecycleOf(r),
+    lifecycle: lifecycleOf(r, viewer === 'player' ? 'player' : 'venue'),
     // (rows.map(toBooking) passes an index as the second argument: anything unexpected is 'other'.)
     checkIn: checkInOf(r, viewer === 'player' || viewer === 'venue' ? viewer : 'other'),
     ...(r.cancellation_reason ? { cancellationReason: r.cancellation_reason } : {}),

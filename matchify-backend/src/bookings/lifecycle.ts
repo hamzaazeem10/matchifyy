@@ -107,7 +107,8 @@ export function checkInOpensAt(startsAt: Date): Date {
 /** Ended by the system: a hold that ran out (Cancelled) or a request never confirmed in time (Rejected). */
 const isExpiry = (f: LifecycleFacts) => f.cancelled_by === 'system';
 
-export function lifecycleOf(f: LifecycleFacts): Lifecycle {
+/** `viewer` only changes the wording of `detail`: the player is told what to do, the venue what it is waiting for. */
+export function lifecycleOf(f: LifecycleFacts, viewer: 'player' | 'venue' | 'other' = 'player'): Lifecycle {
   const reached: Partial<Record<StepKey, Date | null>> = { placed: f.booked_at };
   if (f.confirmed_at || f.booking_status === 'Confirmed' || f.booking_status === 'Completed') {
     const confirmedAt = f.confirmed_at ?? f.booked_at;
@@ -160,7 +161,7 @@ export function lifecycleOf(f: LifecycleFacts): Lifecycle {
 
   const stage: Stage = exception ? exception.key : ORDER[lastReached]!;
   const waitingOn = stage === 'placed' ? (f.payment_method === 'Bank Transfer' && f.payment_status === 'Pending' ? 'payment' : 'venue') : null;
-  return { stage, label: stageLabel(stage), detail: stageDetail(stage, f, waitingOn), final: ended, waitingOn, steps, exception };
+  return { stage, label: stageLabel(stage), detail: viewer === 'player' ? stageDetail(stage, f, waitingOn) : venueDetail(stage, f, waitingOn), final: ended, waitingOn, steps, exception };
 }
 
 function stageLabel(stage: Stage): string {
@@ -201,6 +202,29 @@ function stageDetail(stage: Stage, f: LifecycleFacts, waitingOn: Lifecycle['wait
       return f.cancellation_reason ?? 'This booking ran out of time and was released.';
     case 'no_show':
       return 'The session ended without a check-in, so it was recorded as a no-show.';
+  }
+}
+
+/** The same stages, worded for the venue (and anyone else who isn't the player). */
+function venueDetail(stage: Stage, f: LifecycleFacts, waitingOn: Lifecycle['waitingOn']): string {
+  switch (stage) {
+    case 'placed':
+      return waitingOn === 'payment'
+        ? 'Waiting for the player’s bank transfer.'
+        : f.payment_status === 'Submitted'
+          ? 'The player sent payment details: check your account and approve or reject them under Payment.'
+          : 'Waiting for you to confirm or reject this request.';
+    case 'confirmed':
+    case 'awaiting_check_in':
+      return `Waiting for the player to arrive. Check-in opens at ${pkTime(checkInOpensAt(f.starts_at))}: enter the code they show you.`;
+    case 'checked_in':
+      return 'The player is checked in.';
+    case 'completed':
+      return f.checked_in_at ? 'Session complete.' : 'Session ended without a code check-in.';
+    case 'no_show':
+      return 'The session ended without a check-in, so it was recorded as a no-show.';
+    default:
+      return stageDetail(stage, f, waitingOn);
   }
 }
 

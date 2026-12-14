@@ -21,7 +21,7 @@ export function sessionInstants(b: Pick<BookingWithDetails, 'booking_date' | 'st
   return { startsAt: at(b.start_time), endsAt: at(b.end_time) };
 }
 
-function demoLifecycle(b: BookingWithDetails): BookingLifecycle {
+function demoLifecycle(b: BookingWithDetails, viewer: 'player' | 'venue'): BookingLifecycle {
   const event = (test: (label: string) => boolean) => b.history.find((e) => test(e.label))?.at ?? null;
   const confirmedAt = event((l) => l.startsWith('Confirmed'));
   const checkedInAt = event((l) => l.startsWith('Checked in')) ?? (b.attendance === 'present' ? event((l) => l === 'Marked present') : null);
@@ -57,7 +57,9 @@ function demoLifecycle(b: BookingWithDetails): BookingLifecycle {
         ? 'Waiting for your bank transfer. The venue confirms once it has checked the money arrived.'
         : 'Waiting for the venue to confirm.'
       : stage === 'awaiting_check_in'
-        ? 'Show your check-in code at the venue.'
+        ? viewer === 'venue'
+          ? 'Waiting for the player to arrive: enter the code they show you.'
+          : 'Show your check-in code at the venue.'
         : stage === 'checked_in'
           ? 'You’re checked in. Enjoy your game!'
           : stage === 'completed'
@@ -71,8 +73,9 @@ function demoLifecycle(b: BookingWithDetails): BookingLifecycle {
   return { stage, label, detail, final: ended, waitingOn, steps, exception };
 }
 
-export function lifecycleOf(b: BookingWithDetails): BookingLifecycle {
-  return b.lifecycle ?? demoLifecycle(b);
+/** `viewer` words the demo's detail line; the backend words it for whoever asked. */
+export function lifecycleOf(b: BookingWithDetails, viewer: 'player' | 'venue' = 'player'): BookingLifecycle {
+  return b.lifecycle ?? demoLifecycle(b, viewer);
 }
 
 export function checkInOf(b: BookingWithDetails, now = Date.now()): BookingCheckIn {
