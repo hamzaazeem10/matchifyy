@@ -14,7 +14,7 @@ export function SectionLoader<T>({ state, onRetry, children, errorTitle }: Secti
   if (state.status === 'error') return <ErrorState title={errorTitle} onRetry={onRetry} />;
   if (state.status === 'loading') {
     return (
-      <div className="flex flex-col gap-4" aria-busy="true" aria-label="Loading settings">
+      <div className="flex flex-col gap-4" role="status" aria-busy="true" aria-label="Loading settings">
         <Skeleton className="h-10 w-1/3" />
         <Skeleton className="h-12" />
         <Skeleton className="h-12" />
