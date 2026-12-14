@@ -412,5 +412,5 @@ manualPaymentsRouter.post('/:id/payment/balance', requireRole('ground_owner', 'f
     await event(db, t.payment_id, id, me.userId, viewer, 'balance_received', Number(t.amount) - Number(t.approved_amount ?? 0), null);
     return loadBooking(id, db);
   });
-  res.json(toBooking(row));
+  res.json(toBooking(row, 'venue'));
 });

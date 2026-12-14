@@ -11,6 +11,7 @@ import { mockCredentials } from '@/data/mockCredentials';
 import { createSeedBookings } from '@/data/bookingsData';
 import { addDaysISO, hasTimePassed, todayISO } from '@/utils/slotTime';
 import { formatDateLabel, formatTimeRange } from '@/utils/formatters';
+import { checkInOf, normaliseCheckInCode, pkTime } from '@/utils/bookingLifecycle';
 import type {
   AuthUser,
   BookingCounts,
@@ -72,6 +73,26 @@ function refundToWallet(b: BookingWithDetails): void {
 
 function describeSlot(b: BookingWithDetails): string {
   return `${b.courtName}, ${formatDateLabel(b.booking_date)} ${formatTimeRange(b.start_time, b.end_time)}`;
+}
+
+// Mock-only check-in codes, one per booking (the backend makes them with a cryptographic random source).
+const mockCodes = new Map<string, string>();
+const CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+function mockCode(id: string): string {
+  let code = mockCodes.get(id);
+  if (!code) {
+    const bytes = crypto.getRandomValues(new Uint8Array(8));
+    code = Array.from(bytes, (n) => CODE_ALPHABET[n % 32]).join('');
+    mockCodes.set(id, code);
+  }
+  return code;
+}
+/** Mock-only: the player's own view of a booking includes their code once the venue has confirmed it. */
+function withPlayerCode(b: BookingWithDetails): BookingWithDetails {
+  const checkIn = checkInOf(b);
+  if (checkIn.state === 'awaiting_confirmation' || (checkIn.state === 'closed' && b.status !== 'completed')) return { ...b, checkIn };
+  const code = mockCode(b.id);
+  return { ...b, checkIn: { ...checkIn, code: `${code.slice(0, 4)}-${code.slice(4)}` } };
 }
 
 export const DEFAULT_PAGE_SIZE = 10;
@@ -228,7 +249,7 @@ export const bookingService = {
   async listForPlayer(player: AuthUser): Promise<BookingWithDetails[]> {
     if (bookingsMock()) {
       const mine = bookings().filter((b) => b.player_id === player.id);
-      return mockDelay(mine.sort((a, b) => `${b.booking_date}${b.start_time}`.localeCompare(`${a.booking_date}${a.start_time}`)).map(clone), 350);
+      return mockDelay(mine.sort((a, b) => `${b.booking_date}${b.start_time}`.localeCompare(`${a.booking_date}${a.start_time}`)).map((b) => withPlayerCode(clone(b))), 350);
     }
     return api.get<BookingWithDetails[]>('/bookings/mine');
   },
@@ -404,6 +425,31 @@ export const bookingService = {
       return mockDelay(clone(booking), 350);
     }
     return api.put<BookingWithDetails>(`/bookings/${id}/attendance`, { status });
+  },
+
+  /**
+   * The venue verifies the code the player shows and checks them in. The backend checks the code belongs to this
+   * booking, that it is confirmed and inside its check-in window, and that the code hasn't been used; wrong codes
+   * are limited. Only the facility's owner or staff can do this.
+   */
+  async checkIn(id: string, code: string): Promise<BookingWithDetails> {
+    if (bookingsMock()) {
+      const booking = find(id);
+      const state = checkInOf(booking);
+      if (state.state === 'verified') throw new ApiRequestError(`${booking.reference} was already checked in. A check-in code works only once.`, 409);
+      if (booking.status === 'pending') throw new ApiRequestError(`${booking.reference} isn’t confirmed yet. Confirm it before checking the player in.`, 409);
+      if (booking.status === 'cancelled') throw new ApiRequestError(`${booking.reference} was cancelled, so it can’t be checked in.`, 409);
+      if (state.state === 'closed') throw new ApiRequestError(`The session for ${booking.reference} has ended, so its check-in code has expired.`, 409);
+      if (state.state === 'not_open') throw new ApiRequestError(`Check-in for ${booking.reference} opens at ${pkTime(state.opensAt)}, an hour before the session.`, 409);
+      if (normaliseCheckInCode(code) !== mockCode(booking.id)) throw new ApiRequestError(`That code doesn’t match ${booking.reference}. Check it with the player and try again.`, 422);
+      booking.attendance = 'present';
+      booking.history.push({ id: 'checked_in', label: 'Checked in with code', at: new Date().toISOString(), tone: 'success' });
+      if (appCreated.has(booking.id)) {
+        notificationService.push('player', { category: 'booking', title: 'Checked in', message: `${booking.facilityName} checked you in for ${describeSlot(booking)}. Enjoy your game!`, actionPath: '/my-bookings' });
+      }
+      return mockDelay(clone(booking), 350);
+    }
+    return api.post<BookingWithDetails>(`/bookings/${id}/check-in`, { token: code });
   },
 
   /** The owner records a cash or bank-transfer payment as received. */

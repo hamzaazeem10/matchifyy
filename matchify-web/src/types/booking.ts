@@ -22,6 +22,46 @@ export interface BookingEvent {
   tone: 'neutral' | 'success' | 'warning' | 'danger';
 }
 
+/**
+ * The booking tracker, worked out by the backend (matchify-backend/src/bookings/lifecycle.ts) from the booking, its
+ * check-in and its attendance. The five steps run in order; a booking that leaves the pipeline carries an exception.
+ */
+export type LifecycleStepKey = 'placed' | 'confirmed' | 'awaiting_check_in' | 'checked_in' | 'completed';
+export type LifecycleExceptionKey = 'rejected' | 'cancelled' | 'expired' | 'no_show';
+export type LifecycleStage = LifecycleStepKey | LifecycleExceptionKey;
+
+export interface LifecycleStep {
+  key: LifecycleStepKey;
+  label: string;
+  state: 'done' | 'current' | 'upcoming' | 'skipped';
+  at: ISODateTime | null;
+}
+
+export interface BookingLifecycle {
+  stage: LifecycleStage;
+  label: string;
+  detail: string;
+  final: boolean;
+  waitingOn: 'payment' | 'venue' | null;
+  steps: LifecycleStep[];
+  exception: { key: LifecycleExceptionKey; label: string; at: ISODateTime | null; by: string | null; reason: string | null } | null;
+}
+
+export type CheckInState = 'awaiting_confirmation' | 'not_open' | 'open' | 'verified' | 'closed';
+
+export interface BookingCheckIn {
+  state: CheckInState;
+  opensAt: ISODateTime;
+  closesAt: ISODateTime;
+  verifiedAt: ISODateTime | null;
+  verifiedBy: string | null;
+  /** The player's own code ("ABCD-2345"). Only the player who made the booking ever receives it. */
+  code?: string;
+  /** For the venue: wrong codes left before a short lock. */
+  attemptsLeft?: number;
+  lockedUntil?: ISODateTime | null;
+}
+
 /** A Booking joined with the data the owner needs on screen. The backend returns this from a joined query. */
 export interface BookingWithDetails extends Booking {
   reference: string; // human-friendly, e.g. BK-10428
@@ -35,6 +75,9 @@ export interface BookingWithDetails extends Booking {
   history: BookingEvent[];
   /** Why the facility declined or cancelled, when they said. */
   cancellationReason?: string;
+  /** The tracker. Always sent by the backend; the demo data works it out (utils/bookingLifecycle.ts). */
+  lifecycle?: BookingLifecycle;
+  checkIn?: BookingCheckIn;
 }
 
 export type BookingSort = 'date_desc' | 'date_asc' | 'amount_desc' | 'amount_asc';

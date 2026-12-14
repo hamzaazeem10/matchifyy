@@ -2,7 +2,7 @@ import { config } from '../config.js';
 import { pool } from '../db.js';
 import { log } from '../logger.js';
 import { mailer } from '../mail.js';
-import { CATEGORIES, preferencesOf } from './routes.js';
+import { CATEGORIES, actionPath, preferencesOf, type NotificationRow } from './routes.js';
 
 /**
  * Email copies of notifications (6.9). Every notification is created in the database by many different features;
@@ -25,6 +25,8 @@ interface Pending {
   title: string;
   message: string;
   link: string | null;
+  related_booking_id: string | null;
+  booking_managed: boolean | null;
   email: string;
   first_name: string;
   is_active: boolean;
@@ -39,7 +41,9 @@ export async function sendNotificationEmails(): Promise<number> {
               SELECT notification_id FROM notifications
                WHERE emailed_at IS NULL ORDER BY created_at LIMIT ${BATCH} FOR UPDATE SKIP LOCKED)
         AND u.user_id = n.user_id
-      RETURNING n.notification_id, n.user_id, n.notification_type, n.title, n.message, n.link, n.created_at,
+      RETURNING n.notification_id, n.user_id, n.notification_type, n.title, n.message, n.link, n.created_at, n.related_booking_id,
+                (SELECT manages_ground(c.ground_id, n.user_id) FROM bookings b JOIN slots s ON s.slot_id = b.slot_id
+                   JOIN courts c ON c.court_id = s.court_id WHERE b.booking_id = n.related_booking_id) AS booking_managed,
                 u.email, u.first_name, u.is_active,
                 n.created_at > (now() AT TIME ZONE 'UTC') - interval '${MAX_AGE_HOURS} hours' AS fresh`,
   );
@@ -48,7 +52,9 @@ export async function sendNotificationEmails(): Promise<number> {
     if (!n.is_active || !n.fresh) continue;
     const prefs = await preferencesOf(n.user_id);
     if (!prefs.categories[categoryOf(n.notification_type)].email) continue;
-    const open = `${config.APP_URL.replace(/\/$/, '')}${n.link && n.link.startsWith('/') ? n.link : '/notifications'}`;
+    // The same place the notification opens in the app (a booking goes to the venue's booking or the player's list).
+    const path = actionPath({ ...n, related_match_id: null, related_tournament_id: null, related_wallet_tx_id: null } as unknown as NotificationRow);
+    const open = `${config.APP_URL.replace(/\/$/, '')}${n.link && n.link.startsWith('/') ? n.link : path?.startsWith('/') ? path : '/notifications'}`;
     try {
       await mailer.send(
         n.email,

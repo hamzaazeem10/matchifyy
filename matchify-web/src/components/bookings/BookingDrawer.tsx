@@ -17,6 +17,9 @@ import { paymentMethodLabels } from '@/utils/paymentLabels';
 import { transferService } from '@/services/transferService';
 import { TransferPanel } from './TransferPanel';
 import type { BookingWithDetails } from '@/types';
+import { BookingTracker } from './BookingTracker';
+import { CheckInForm } from './CheckInForm';
+import { lifecycleOf } from '@/utils/bookingLifecycle';
 
 export type DrawerContent =
   | { status: 'loading' }
@@ -39,6 +42,8 @@ interface BookingDrawerProps {
   onMarkAttendance?: (booking: BookingWithDetails, status: 'present' | 'absent') => void;
   /** A bank transfer was approved, rejected or its balance recorded: reload the booking and the list. */
   onPaymentChanged?: () => void;
+  /** The player's check-in code was verified. Hidden when not given. */
+  onCheckedIn?: (booking: BookingWithDetails) => void;
 }
 
 const toneDot = { neutral: 'bg-text-faint', success: 'bg-brand', warning: 'bg-warning', danger: 'bg-danger' } as const;
@@ -61,7 +66,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
   );
 }
 
-export function BookingDrawer({ content, reliability, acting, onClose, onRetry, onConfirm, onCancel, onMarkPaid, onMarkAttendance, onPaymentChanged }: BookingDrawerProps) {
+export function BookingDrawer({ content, reliability, acting, onClose, onRetry, onConfirm, onCancel, onMarkPaid, onMarkAttendance, onPaymentChanged, onCheckedIn }: BookingDrawerProps) {
   const booking = content.status === 'ready' ? content.booking : null;
   const actions = booking ? getBookingActions(booking) : null;
   const showMarkPaid = !!(actions?.markPaid.visible && onMarkPaid);
@@ -124,6 +129,16 @@ export function BookingDrawer({ content, reliability, acting, onClose, onRetry, 
               <CopyButton value={booking.reference} label="booking ID" />
             </span>
           </div>
+
+          <Section title="Progress">
+            <BookingTracker lifecycle={lifecycleOf(booking, 'venue')} layout="vertical" />
+          </Section>
+
+          {onCheckedIn && (booking.status === 'pending' || booking.status === 'confirmed' || booking.status === 'completed') && (
+            <Section title="Check-in">
+              <CheckInForm key={booking.id} booking={booking} onCheckedIn={onCheckedIn} />
+            </Section>
+          )}
 
           <Section title="Player">
             <dl>
