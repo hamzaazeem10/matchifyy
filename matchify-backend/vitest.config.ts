@@ -33,6 +33,9 @@ export default defineConfig({
       FIREBASE_SERVICE_ACCOUNT: '',
       GROQ_API_KEY: '',
       GEMINI_API_KEY: '',
+      // Route tests replace fetch; never send a real Google Routes request (or spend its credits).
+      GOOGLE_ROUTES_API_KEY: '',
+      ROUTING_PROVIDER: 'auto',
       TEST_PG_ADMIN_URL: adminUrl,
     },
   },

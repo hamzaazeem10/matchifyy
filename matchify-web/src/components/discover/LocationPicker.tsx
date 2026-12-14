@@ -13,7 +13,7 @@ interface LocationPickerProps {
 }
 
 export function LocationPicker({ location, locating, error, onSelect, onLocateDevice }: LocationPickerProps) {
-  const selectValue = location ? (location.source === 'device' ? '__device' : location.label) : '';
+  const selectValue = location ? (location.source === 'preset' ? location.label : '__custom') : '';
 
   return (
     <div className="rounded-2xl border border-border bg-surface p-4">
@@ -27,12 +27,12 @@ export function LocationPicker({ location, locating, error, onSelect, onLocateDe
             value={selectValue}
             onChange={(e) => {
               if (e.target.value === '') onSelect(null);
-              else if (e.target.value !== '__device') onSelect(LOCATION_PRESETS.find((p) => p.label === e.target.value) ?? null);
+              else if (e.target.value !== '__custom') onSelect(LOCATION_PRESETS.find((p) => p.label === e.target.value) ?? null);
             }}
             className="sm:max-w-xs"
           >
             <option value="">Not set</option>
-            {location?.source === 'device' && <option value="__device">Your current location</option>}
+            {location && location.source !== 'preset' && <option value="__custom">{location.label}</option>}
             {LOCATION_PRESETS.map((p) => (
               <option key={p.label} value={p.label}>
                 {p.label}

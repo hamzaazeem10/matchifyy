@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import L from 'leaflet';
-import { Circle, CircleMarker, MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import { Circle, CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import './maps.css';
 import { formatPKR } from '@/utils/formatters';
@@ -161,6 +161,48 @@ export function FacilityMap({ point, name }: { point: GeoPoint; name: string }) 
         View on OpenStreetMap
       </a>
     </p>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------ Venue page: getting there (venue, start point, road route)
+interface RouteMapProps {
+  venue: GeoPoint;
+  name: string;
+  /** The player's starting point, when they have shared or chosen one. */
+  origin?: GeoPoint | null;
+  /** The road path as [lat, lng] pairs. Not drawn when absent: no straight line is ever passed off as a route. */
+  path?: [number, number][] | null;
+  /** When set, a click on the map chooses the starting point. */
+  onPickOrigin?: (p: GeoPoint) => void;
+}
+
+export function RouteMap({ venue, name, origin, path, onPickOrigin }: RouteMapProps) {
+  const icon = useMemo(() => pinIcon(true), []);
+  const fit = useMemo(() => {
+    const pts: GeoPoint[] = [venue];
+    if (origin) pts.push(origin);
+    for (const [lat, lng] of path ?? []) pts.push({ lat, lng });
+    return pts;
+  }, [venue, origin, path]);
+  return (
+    <div role="region" aria-label={`Map showing ${name}${origin ? ' and your starting point' : ''}`}>
+      <MapContainer center={[venue.lat, venue.lng]} zoom={15} scrollWheelZoom={false} className={['h-72 w-full rounded-xl sm:h-80', onPickOrigin ? 'cursor-crosshair' : ''].join(' ')}>
+        <Tiles />
+        <FitTo points={fit} />
+        {onPickOrigin && <ClickToPlace onPick={onPickOrigin} />}
+        {path && path.length > 1 && <Polyline positions={path} pathOptions={{ className: 'matchify-route', weight: 5, opacity: 0.9 }} />}
+        {origin && (
+          <CircleMarker center={[origin.lat, origin.lng]} radius={8} pathOptions={{ className: 'matchify-origin', weight: 3, fillOpacity: 1 }}>
+            <Popup>Your starting point</Popup>
+          </CircleMarker>
+        )}
+        <Marker position={[venue.lat, venue.lng]} icon={icon} title={name} alt={name}>
+          <Popup>
+            <p className="matchify-popup__title">{name}</p>
+          </Popup>
+        </Marker>
+      </MapContainer>
     </div>
   );
 }

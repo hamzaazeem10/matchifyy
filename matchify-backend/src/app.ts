@@ -42,6 +42,7 @@ import { aiRouter } from './ai/routes.js';
 import { serveWeb } from './web.js';
 import { requestLogger } from './logger.js';
 import { geoRouter } from './geo/routes.js';
+import { routeRouter } from './geo/routing.js';
 import { migrationAdvice, missingMigrations } from './schemaCheck.js';
 import { attendanceRouter } from './attendance/routes.js';
 import { recommendedMatchesRouter } from './ai/openMatches.js';
@@ -119,6 +120,7 @@ export function createApp() {
   api.use('/assistant', assistantRouter);
   api.use('/support', supportRouter);
   api.use('/ai', aiRouter);
+  api.use('/geo/route', routeRouter); // road route, distance and time to a venue (open to guests; before /geo's sign-in)
   api.use('/geo', geoRouter); // address search and reverse geocoding (OpenStreetMap Nominatim)
 
   app.use('/api', api);

@@ -24,7 +24,16 @@ export const MAP_ATTRIBUTION: string =
 export const DEFAULT_CENTER: GeoPoint = { lat: 33.66, lng: 73.06 };
 export const DEFAULT_ZOOM = 11;
 
-/** "Open in Google Maps" for directions from wherever the player is. */
 /** The place on openstreetmap.org (free, no account), for anyone who prefers it to Google Maps. */
 export const osmUrl = (p: GeoPoint) => `https://www.openstreetmap.org/?mlat=${p.lat}&mlon=${p.lng}#map=17/${p.lat}/${p.lng}`;
-export const directionsUrl = (p: GeoPoint) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;
+/**
+ * Google Maps directions to a point. Without an origin, Google Maps starts from the device's own location. Car opens in
+ * driving mode; for a motorcycle no mode is set (the Maps URL API has no two-wheeler mode), so the app's own default
+ * applies and the rider can pick two-wheeler there where Google offers it.
+ */
+export const directionsUrl = (p: GeoPoint, opts: { origin?: GeoPoint; mode?: 'car' | 'bike' } = {}) => {
+  const q = new URLSearchParams({ api: '1', destination: `${p.lat},${p.lng}` });
+  if (opts.origin) q.set('origin', `${opts.origin.lat},${opts.origin.lng}`);
+  if (opts.mode === 'car') q.set('travelmode', 'driving');
+  return `https://www.google.com/maps/dir/?${q.toString().replace(/%2C/g, ',')}`;
+};
