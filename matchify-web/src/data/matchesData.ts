@@ -27,6 +27,8 @@ const DESCRIPTIONS = [
 const DEMO_PLAYER = 'usr_player_01';
 // Two seeded players with a poor attendance record, so the "low reliability" flag has something real to show.
 const UNRELIABLE = new Set(['usr_player_19', 'usr_player_17']); // Talha Mirza, Daniyal Shah
+// And one dependable regular, so the top of the scale is shown too, whatever today's date does to the seed.
+const DEPENDABLE = new Set([playerIdFor('Bilal Ahmed')]);
 
 function hash(value: string): number {
   let h = 0;
@@ -86,7 +88,7 @@ export function createSeedMatches(bookings: BookingWithDetails[], courts: CourtW
         .forEach((p) => {
           const roll = hash(`${id}${p.player_id}`) % 100;
           // frequent no-shows keep the two unreliable players clearly under 40, whatever today's date does to the seed.
-          const attended = p.player_id === b.player_id || roll >= (UNRELIABLE.has(p.player_id) ? 85 : 12);
+          const attended = p.player_id === b.player_id || roll >= (UNRELIABLE.has(p.player_id) ? 85 : DEPENDABLE.has(p.player_id) ? 3 : 12);
           out.attendance.push({ id: `att_${id}_${p.player_id}`, match_id: id, player_id: p.player_id, attended });
         });
     }
