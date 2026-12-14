@@ -60,7 +60,7 @@ export function AdminDashboard() {
       {state.status === 'error' ? (
         <ErrorState title="We couldn't load the overview" onRetry={() => { setState({ status: 'loading' }); setAttempt((a) => a + 1); }} />
       ) : state.status === 'loading' ? (
-        <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading overview">
+        <div className="flex flex-col gap-6" role="group" aria-busy="true" aria-label="Loading overview">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {[0, 1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-32" />

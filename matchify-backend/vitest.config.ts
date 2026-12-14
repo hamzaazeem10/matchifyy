@@ -35,6 +35,10 @@ export default defineConfig({
       FIREBASE_SERVICE_ACCOUNT: '',
       GROQ_API_KEY: '',
       GEMINI_API_KEY: '',
+      // Route tests replace fetch with a fake; these keep the defaults in place whatever a developer's .env says.
+      ROUTING: 'on',
+      OSRM_URL: 'https://router.project-osrm.org',
+      VALHALLA_URL: 'https://valhalla1.openstreetmap.de',
       TEST_PG_ADMIN_URL: adminUrl,
     },
   },

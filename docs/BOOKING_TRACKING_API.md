@@ -112,5 +112,15 @@ checked-in player as a no-show (`PUT /attendance` → 409; admins can).
 
 Titles a client may receive with `related_booking_id`: New booking received, Booking requested, Booking confirmed,
 Booking request declined, Booking cancelled, Booking request expired, Booking hold expired, Checked in, Booking
-completed, Payment received. A client showing a booking should reload it when one of these arrives. Codes are never
-sent in notifications or email.
+completed, Payment received, Payment refunded. A client showing a booking should reload it when one of these arrives. Codes are never
+sent in notifications or email: the player's "Booking confirmed" (and "Payment approved") notices end with check-in
+instructions ("show the check-in code from this booking in Matchify; check-in opens 60 minutes before the start").
+A notification email that fails to send is tried again on the next sweeps, up to 3 tries (migration 023).
+
+## Payment history (`payment_events`)
+
+Every change of a manual payment is recorded with who (`actor_id`, `actor_role`), when and how much: `created`,
+`submitted`, `approved`, `rejected`, `expired`, `closed`, `cancelled`, `balance_received`, and since migration 023
+`received` (cash marked received by the venue) and `refunded` (a refund recorded by the venue, or on cancelling a paid
+cash or wallet booking). Booking status and payment status stay separate: recording a payment never changes `status`
+or `lifecycle`.

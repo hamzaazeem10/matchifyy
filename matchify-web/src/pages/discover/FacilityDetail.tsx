@@ -5,6 +5,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StarRating } from '@/components/ui/StarRating';
 import { AvailabilityPanel, CourtList, FacilityInfo, ReviewsSection } from '@/components/facility/FacilitySections';
+import { GettingThere } from '@/components/facility/GettingThere';
 import { useAuth } from '@/hooks/useAuth';
 import { useUserLocation } from '@/hooks/useUserLocation';
 import { ApiRequestError } from '@/services/api';
@@ -31,7 +32,8 @@ export function FacilityDetail() {
   // A link can open the availability on a given day (the assistant's venue buttons send ?date=YYYY-MM-DD).
   const [params] = useSearchParams();
   const linkedDate = params.get('date');
-  const { location } = useUserLocation();
+  const where = useUserLocation();
+  const { location } = where;
   const { user } = useAuth();
   const here = useLocation();
   // The page is public and read-only; booking is for player accounts (the /book route and the API both check).
@@ -59,7 +61,7 @@ export function FacilityDetail() {
 
   if (!current) {
     return (
-      <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading facility">
+      <div className="flex flex-col gap-6" role="group" aria-busy="true" aria-label="Loading facility">
         {backLink}
         <Skeleton className="h-44" />
         <Skeleton className="h-64" />
@@ -106,7 +108,7 @@ export function FacilityDetail() {
               <span className="flex items-center gap-1">
                 <MapPin size={14} /> {f.area}, {f.region}
               </span>
-              {distance !== undefined && <span>{formatDistance(distance)} from {location?.label}</span>}
+              {distance !== undefined && <span>{formatDistance(distance)} from {location?.label} (straight line)</span>}
               <span className="flex items-center gap-2 text-white">
                 <StarRating rating={f.rating} size={15} className="text-[#f2c14e]" /> {f.rating.toFixed(1)} <span className="text-white/70">({f.reviewsCount} reviews)</span>
               </span>
@@ -168,6 +170,7 @@ export function FacilityDetail() {
               <p className="text-sm leading-relaxed text-text-muted">{f.description}</p>
             </section>
           )}
+          <GettingThere facility={f} where={where} />
           <CourtList courts={f.courts} />
           <AvailabilityPanel key={`${f.id}|${linkedDate ?? ''}`} facilityId={f.id} courts={f.courts} initialDate={linkedDate} canBook={canBook} />
           <ReviewsSection facility={f} onWrite={() => setReviewing(true)} />

@@ -62,7 +62,7 @@ export function Players() {
         )}
       </div>
 
-      <div role="group" aria-label="Filter by sport" className="flex gap-2 overflow-x-auto pb-1">
+      <div role="group" aria-label="Filter by sport" className="flex gap-2 relative overflow-x-auto pb-1">
         <button type="button" aria-pressed={sportId === 'all'} className={chip(sportId === 'all')} onClick={() => chooseSport('all')}>
           All sports
         </button>
@@ -110,7 +110,7 @@ export function Players() {
       {state.status === 'error' ? (
         <ErrorState title="We couldn't load players" onRetry={reload} />
       ) : !result ? (
-        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" aria-busy="true" aria-label="Loading players">
+        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4" role="group" aria-busy="true" aria-label="Loading players">
           {[0, 1, 2, 3, 4, 5].map((i) => (
             <Skeleton key={i} className="h-64" />
           ))}

@@ -99,7 +99,7 @@ export function ScheduleGrid({ date, rows, occupiedByCourt, facilityNameFor, onS
 
   return (
     <section aria-label="Schedule grid" className="overflow-hidden rounded-2xl border border-border bg-surface">
-      <div ref={scrollerRef} tabIndex={0} className="overflow-x-auto scroll-smooth motion-reduce:scroll-auto">
+      <div ref={scrollerRef} tabIndex={0} className="relative overflow-x-auto scroll-smooth motion-reduce:scroll-auto">
         <div style={{ width: 208 + trackWidth }} className="relative">
           {/* Hour header */}
           <div className="sticky top-0 z-20 flex border-b border-border bg-surface/95 backdrop-blur">

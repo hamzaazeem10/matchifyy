@@ -61,6 +61,15 @@ const schema = z.object({
   GEOCODER_URL: z.string().url().default('https://nominatim.openstreetmap.org'),
   GEOCODER_COUNTRY: z.string().regex(/^([a-z]{2}(,[a-z]{2})*)?$/, 'comma-separated two-letter country codes').default('pk'),
   GEOCODER_CONTACT: z.string().max(200).optional(),
+  /**
+   * Road routes from a player to a venue (geo/routing.ts), OpenStreetMap only, no keys: OSRM for cars, Valhalla's
+   * motorcycle profile for bikes. Defaults are the free public servers (light use only); for production point both at
+   * your own servers. An empty URL turns that mode off; ROUTING=off turns both off.
+   */
+  ROUTING: z.enum(['on', 'off']).default('on'),
+  OSRM_URL: z.union([z.string().url(), z.literal('')]).default('https://router.project-osrm.org'),
+  VALHALLA_URL: z.union([z.string().url(), z.literal('')]).default('https://valhalla1.openstreetmap.de'),
+  ROUTING_TIMEOUT_MS: z.coerce.number().int().min(500).max(20_000).default(6000),
   /** Email providers accepted for new accounts (auth/emailDomains.ts). Comma separated; REPLACES the built-in list. */
   EMAIL_DOMAIN_ALLOWLIST: z.string().optional(),
   /** Comma separated domains ADDED to the list (e.g. another university). */

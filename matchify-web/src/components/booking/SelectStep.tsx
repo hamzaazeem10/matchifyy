@@ -178,7 +178,7 @@ export function SelectStep({ facility, chosen, initial, onChoose, refreshKey, no
 
       <Card>
         <CardHeader title="Date and time" description={court ? `Open slots on ${court.name}` : undefined} />
-        <div role="group" aria-label="Choose a date" className="mb-5 flex gap-2 overflow-x-auto pb-1">
+        <div role="group" aria-label="Choose a date" className="mb-5 flex gap-2 relative overflow-x-auto pb-1">
           {dates.map((d) => (
             <button
               key={d}
@@ -195,7 +195,7 @@ export function SelectStep({ facility, chosen, initial, onChoose, refreshKey, no
         </div>
 
         {!current ? (
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4" aria-busy="true" aria-label="Loading slots">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4" role="group" aria-busy="true" aria-label="Loading slots">
             {[0, 1, 2, 3].map((i) => (
               <Skeleton key={i} className="h-14" />
             ))}

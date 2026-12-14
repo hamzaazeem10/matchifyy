@@ -10,6 +10,8 @@ const VenueMapImpl = lazy(() => load().then((m) => ({ default: m.VenueMap })));
 // oxlint-disable-next-line react/only-export-components
 const FacilityMapImpl = lazy(() => load().then((m) => ({ default: m.FacilityMap })));
 // oxlint-disable-next-line react/only-export-components
+const RouteMapImpl = lazy(() => load().then((m) => ({ default: m.RouteMap })));
+// oxlint-disable-next-line react/only-export-components
 const PinPickerImpl = lazy(() => load().then((m) => ({ default: m.PinPicker })));
 // oxlint-disable-next-line react/only-export-components
 const ExploreMapImpl = lazy(() => load().then((m) => ({ default: m.ExploreMap })));
@@ -68,6 +70,14 @@ export function PinPicker(props: ComponentProps<typeof Maps.PinPicker>) {
   return (
     <Frame height="h-64">
       <PinPickerImpl {...props} />
+    </Frame>
+  );
+}
+
+export function RouteMap(props: ComponentProps<typeof Maps.RouteMap>) {
+  return (
+    <Frame height="h-72 sm:h-80">
+      <RouteMapImpl {...props} />
     </Frame>
   );
 }

@@ -20,7 +20,7 @@ export function Leaderboard({ sportId }: { sportId: string }) {
       ) : state.data.length === 0 ? (
         <p className="text-sm text-text-muted">No games have been played yet.</p>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full min-w-[34rem] text-sm">
             <thead>
               <tr className="border-b border-border text-left text-xs uppercase tracking-wider text-text-faint">

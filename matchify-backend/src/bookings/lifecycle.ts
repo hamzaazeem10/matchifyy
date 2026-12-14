@@ -18,6 +18,11 @@
 
 /** The check-in window opens this long before the session starts and closes when the session ends. */
 export const CHECK_IN_OPENS_MINUTES = 60;
+/**
+ * Check-in instructions added to the player's "confirmed" notifications (in app, push and email). The code itself is
+ * never put in a notification or an email: the player opens the booking in Matchify to see it.
+ */
+export const CHECK_IN_HINT = ` At the venue, show the check-in code from this booking in Matchify. Check-in opens ${CHECK_IN_OPENS_MINUTES} minutes before the start.`;
 /** Wrong codes allowed for one booking before it is locked for CHECK_IN_LOCK_MINUTES. */
 export const CHECK_IN_MAX_ATTEMPTS = 5;
 export const CHECK_IN_LOCK_MINUTES = 15;

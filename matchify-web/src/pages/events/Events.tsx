@@ -75,7 +75,7 @@ export function Events() {
       {state.status === 'error' ? (
         <ErrorState title="We couldn't load events" onRetry={reload} />
       ) : state.status === 'loading' ? (
-        <div className="flex flex-col gap-3" aria-busy="true" aria-label="Loading events">
+        <div className="flex flex-col gap-3" role="group" aria-busy="true" aria-label="Loading events">
           {[0, 1, 2, 3].map((i) => (
             <Skeleton key={i} className="h-28" />
           ))}

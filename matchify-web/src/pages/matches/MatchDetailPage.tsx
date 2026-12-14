@@ -72,7 +72,7 @@ export function MatchDetailPage() {
 
   if (!current) {
     return (
-      <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading match">
+      <div className="flex flex-col gap-6" role="group" aria-busy="true" aria-label="Loading match">
         {back}
         <Skeleton className="h-40" />
         <Skeleton className="h-64" />

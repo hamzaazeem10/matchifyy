@@ -13,7 +13,6 @@ import { discoveryService } from '@/services/discoveryService';
 import { formatDateLabel, formatPKR, formatRelativeTime, formatTimeRange } from '@/utils/formatters';
 import { addDaysISO, todayISO } from '@/utils/slotTime';
 import type { CourtAvailability, FacilityDetail, PlayerCourt } from '@/types';
-import { FacilityMap } from '@/components/map/LazyMaps';
 
 export function CourtList({ courts }: { courts: PlayerCourt[] }) {
   return (
@@ -211,11 +210,6 @@ export function FacilityInfo({ facility }: { facility: FacilityDetail }) {
             </a>
           </li>
         </ul>
-        {facility.latitude !== undefined && facility.longitude !== undefined && (
-          <div className="mt-4">
-            <FacilityMap point={{ lat: facility.latitude, lng: facility.longitude }} name={facility.name} />
-          </div>
-        )}
         <a href={mapsUrl} target="_blank" rel="noopener noreferrer" className="mt-4 inline-flex items-center gap-1.5 text-sm text-brand hover:underline">
           Open in Maps <ExternalLink size={13} /> <span className="sr-only">(opens in a new tab)</span>
         </a>

@@ -256,7 +256,8 @@ describe('Being in a match', () => {
     const { match, booking } = await newMatch(4);
     await bookingService.cancel(booking.id);
     await openMatch(match.id, 'team_captain');
-    expect((await screen.findByRole('status', {}, WAIT)).textContent).toMatch(/court booking was cancelled/);
+    // Other live regions (such as the page's back link area) can render first, so wait for the one with this message.
+    await waitFor(() => expect(screen.getAllByRole('status').some((el) => /court booking was cancelled/.test(el.textContent ?? ''))).toBe(true), WAIT);
     expect(screen.queryByRole('button', { name: 'Request to join' })).toBeNull();
     expect(screen.getAllByText('Cancelled').length).toBeGreaterThan(0);
   });

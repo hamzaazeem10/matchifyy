@@ -12,18 +12,31 @@ function readStored(): UserLocation | null {
   }
 }
 
+// A shared or clicked position is remembered only to about 100 m, never to the metre.
+const coarse = (l: UserLocation): UserLocation =>
+  l.source === 'preset' ? l : { ...l, lat: Math.round(l.lat * 1e3) / 1e3, lng: Math.round(l.lng * 1e3) / 1e3 };
+
 function store(location: UserLocation | null) {
   try {
-    if (location) localStorage.setItem(STORAGE_KEY, JSON.stringify(location));
+    if (location) localStorage.setItem(STORAGE_KEY, JSON.stringify(coarse(location)));
     else localStorage.removeItem(STORAGE_KEY);
   } catch {
     /* storage unavailable (private mode): the choice just won't persist */
   }
 }
 
+/** What went wrong, in words, with the way forward. Codes: 1 denied, 2 unavailable (GPS or location off), 3 timeout. */
+export function geolocationMessage(err: { code: number }): string {
+  if (err.code === 1) return 'Location permission was denied for this site. Allow it in your browser’s site settings, or choose your area instead.';
+  if (err.code === 2) return 'Your device couldn’t find its position (location or GPS may be switched off). Choose your area instead.';
+  if (err.code === 3) return 'Finding your position took too long. Try again, or choose your area instead.';
+  return 'We couldn’t find your location. Choose your area instead.';
+}
+
 /**
  * The player's location for distance features: a preset area or the device's position (only when asked).
- * Remembered locally; nothing is sent anywhere.
+ * Asked for once per click (never watched). Remembered on this device only, to about 100 m. It leaves the device only
+ * when a venue page asks the API for a road route, rounded to about 11 m and never stored there.
  */
 export function useUserLocation() {
   const [location, setLocationState] = useState<UserLocation | null>(readStored);
@@ -50,9 +63,9 @@ export function useUserLocation() {
       },
       (err) => {
         setLocating(false);
-        setError(err.code === err.PERMISSION_DENIED ? 'Location permission was denied. Choose your area instead.' : 'We couldn’t find your location. Choose your area instead.');
+        setError(geolocationMessage(err));
       },
-      { timeout: 8000, maximumAge: 300_000 }
+      { timeout: 10_000, maximumAge: 300_000, enableHighAccuracy: false }
     );
   }, [setLocation]);
 

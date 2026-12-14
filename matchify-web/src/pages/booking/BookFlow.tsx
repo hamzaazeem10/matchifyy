@@ -92,7 +92,7 @@ function Flow({ id }: { id: string }) {
 
   if (!current) {
     return (
-      <div className="flex flex-col gap-6" aria-busy="true" aria-label="Loading booking">
+      <div className="flex flex-col gap-6" role="group" aria-busy="true" aria-label="Loading booking">
         {back}
         <Skeleton className="h-10" />
         <Skeleton className="h-72" />

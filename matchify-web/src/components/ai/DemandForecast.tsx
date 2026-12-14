@@ -75,7 +75,7 @@ export function DemandForecastCard({ facilityId, names }: { facilityId?: string;
             </div>
           </div>
 
-          <div tabIndex={0} className="overflow-x-auto">
+          <div tabIndex={0} className="relative overflow-x-auto">
             <table className="w-full border-separate border-spacing-0.5 text-[10px]" aria-label="How likely a slot is to be booked, by day and hour">
               <thead>
                 <tr>

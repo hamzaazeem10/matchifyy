@@ -15,7 +15,8 @@ export interface GeoPoint {
 /** Where the player is (or says they are), used for distance and "nearest" sorting. */
 export interface UserLocation extends GeoPoint {
   label: string;
-  source: 'preset' | 'device';
+  /** preset: a listed area; device: the browser's position (only when asked); map: a point the player clicked. */
+  source: 'preset' | 'device' | 'map';
 }
 
 export interface DiscoverQuery {

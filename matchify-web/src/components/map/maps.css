@@ -76,3 +76,11 @@
 .leaflet-control-attribution a {
   color: var(--color-text);
 }
+/* Venue page: the road route and the player's starting point. */
+.matchify-route {
+  stroke: var(--color-brand);
+}
+.matchify-origin {
+  stroke: #ffffff;
+  fill: #3b82f6;
+}
