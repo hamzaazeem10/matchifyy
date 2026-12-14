@@ -2,8 +2,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import type { ReactElement } from 'react';
-import { Alert } from 'react-native';
+import { Alert, Linking } from 'react-native';
 import Discover from '@/app/(app)/(tabs)/discover';
+import MapScreen from '@/app/(app)/map';
 import type { Facility } from '@/api/types';
 import { session } from '@/auth/session';
 import { ToastProvider } from '@/components/ui/Toast';
@@ -105,4 +106,61 @@ it('keeps working without location when the player says no', async () => {
   expect(await screen.findByText(/Allow it in your phone’s settings/)).toBeTruthy();
   expect(screen.getByText('Arena One')).toBeTruthy();
   expect(callsTo('GET /facilities/nearby?lat=33.721&lng=73.043&limit=5')).toHaveLength(0);
+});
+
+describe('the map', () => {
+  const pin = (over = {}) => ({ id: '5', name: 'Arena One', area: 'F-7', region: 'Islamabad', lat: 33.72, lng: 73.05, sports: ['Futsal'], startingPricePerHour: 3000, rating: 4.5, reviewsCount: 3, ...over });
+  const says = (message: object) => fireEvent(screen.getByTestId('map'), 'message', { nativeEvent: { data: JSON.stringify(message) } });
+  const drawn = () => (jest.requireMock('react-native-webview') as { __injected: jest.Mock }).__injected.mock.calls.map(([script]) => String(script));
+
+  it('opens from Discover with the filters in use', async () => {
+    await session.start(sessionFor(1, player));
+    answer(ALL, { json: page([venue()]) });
+    await show(<Discover />);
+    await fireEvent.press(await screen.findByTestId('open-map'));
+    expect(router.push).toHaveBeenCalledWith({ pathname: '/map', params: { search: '', sport: 'all' } });
+  });
+
+  it('draws the venues, shows the tapped one and opens it', async () => {
+    await session.start(sessionFor(1, player));
+    mockParams = { sport: 'all', lat: '33.721', lng: '73.043', radius: '5' };
+    answer('GET /facilities/map?sport_id=all&lat=33.721&lng=73.043&max_distance_km=5', { json: { pins: [pin({ distanceKm: 0.8 }), pin({ id: '6', name: '</script><b>Bad' })], withoutLocation: 0 } });
+    await show(<MapScreen />);
+    await screen.findByLabelText('Map with 2 venues');
+    expect(drawn()).toHaveLength(0); // nothing is sent before the page is ready
+    await says({ type: 'ready' });
+    await waitFor(() => expect(drawn().at(-1)).toContain('Arena One'));
+    expect(drawn().at(-1)).not.toContain('</script>');
+    await says({ type: 'pin', id: '5' });
+    await fireEvent.press(await screen.findByLabelText('Arena One, see courts and times'));
+    expect(router.push).toHaveBeenCalledWith('/facility/5');
+  });
+
+  it('searches the area the player moved to', async () => {
+    await session.start(sessionFor(1, player));
+    mockParams = { sport: 'all' };
+    answer('GET /facilities/map?sport_id=all', { json: { pins: [pin()], withoutLocation: 0 } });
+    answer('GET /facilities/map?sport_id=all&min_lat=33.5&max_lat=33.6&min_lng=73&max_lng=73.1', { json: { pins: [], withoutLocation: 0 } });
+    await show(<MapScreen />);
+    await screen.findByLabelText('Map with 1 venue');
+    expect(screen.queryByTestId('search-area')).toBeNull();
+    await says({ type: 'area', bounds: { minLat: 33.5, maxLat: 33.6, minLng: 73, maxLng: 73.1 } });
+    await fireEvent.press(await screen.findByTestId('search-area'));
+    expect(await screen.findByText('No venues in this area.')).toBeTruthy();
+    expect(screen.queryByTestId('search-area')).toBeNull();
+  });
+
+  it('opens nothing inside the map except its own page', async () => {
+    await session.start(sessionFor(1, player));
+    mockParams = { sport: 'all' };
+    answer('GET /facilities/map?sport_id=all', { json: { pins: [], withoutLocation: 0 } });
+    const openUrl = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    await show(<MapScreen />);
+    const asks = (url: string) => screen.getByTestId('map').props.onShouldStartLoadWithRequest({ url });
+    expect(asks('https://matchify.test/')).toBe(true);
+    expect(asks('https://evil.example/')).toBe(false);
+    expect(openUrl).not.toHaveBeenCalled();
+    expect(asks('https://www.openstreetmap.org/copyright')).toBe(false);
+    expect(openUrl).toHaveBeenCalledWith('https://www.openstreetmap.org/copyright');
+  });
 });

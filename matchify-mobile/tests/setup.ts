@@ -25,6 +25,18 @@ jest.mock('@react-native-async-storage/async-storage', () => {
   };
 });
 
+// The map is a web page; in a test only what goes in and comes out of it counts.
+jest.mock('react-native-webview', () => {
+  const { forwardRef, useImperativeHandle, createElement } = jest.requireActual('react');
+  const { View } = jest.requireActual('react-native');
+  const injected = jest.fn();
+  const WebView = forwardRef((props: object, ref: unknown) => {
+    useImperativeHandle(ref, () => ({ injectJavaScript: injected }));
+    return createElement(View, props);
+  });
+  return { WebView, __injected: injected };
+});
+
 jest.mock('expo-device', () => ({ osVersion: '15', modelName: 'Ali’s (Pixel) 8' }));
 
 jest.mock('expo-notifications', () => ({

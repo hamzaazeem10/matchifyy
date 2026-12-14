@@ -1,10 +1,11 @@
 import { router } from 'expo-router';
-import { SearchX } from 'lucide-react-native';
+import { Map as MapIcon, SearchX } from 'lucide-react-native';
 import { useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { useFacilities, useNearby, useSports } from '@/api/queries';
 import type { Facility } from '@/api/types';
 import { FacilityCard, Rating } from '@/components/cards/cards';
+import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { PagedList } from '@/components/ui/PagedList';
 import { PageTitle } from '@/components/ui/Screen';
@@ -55,7 +56,25 @@ export default function Discover() {
       renderItem={(f) => <FacilityCard facility={f} />}
       header={
         <View style={{ gap: 14 }}>
-          <PageTitle title="Discover" subtitle="Courts in Islamabad and Rawalpindi" />
+          <PageTitle
+            title="Discover"
+            subtitle="Courts in Islamabad and Rawalpindi"
+            right={
+              <Button
+                label="Map"
+                icon={MapIcon}
+                variant="secondary"
+                size="md"
+                onPress={() =>
+                  router.push({
+                    pathname: '/map',
+                    params: { search: search.trim(), sport, ...(location.coords ? { lat: String(location.coords.lat), lng: String(location.coords.lng) } : {}), ...(near ? { radius: String(near.radiusKm) } : {}) },
+                  })
+                }
+                testID="open-map"
+              />
+            }
+          />
           <Input label="Search" value={search} onChangeText={setSearch} placeholder="Venue, area or sport" autoCorrect={false} returnKeyType="search" maxLength={100} />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 8 }} style={{ marginHorizontal: -18, paddingHorizontal: 18 }}>
             <Chip label="All sports" selected={sport === 'all'} onPress={() => setSport('all')} />

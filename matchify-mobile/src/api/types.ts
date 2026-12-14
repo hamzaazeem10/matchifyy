@@ -67,6 +67,22 @@ export interface Facility {
   distanceKm?: number;
 }
 
+/** A venue on the map. */
+export interface MapPin {
+  id: string;
+  name: string;
+  area: string;
+  region: string;
+  lat: number;
+  lng: number;
+  sports: string[];
+  startingPricePerHour: number;
+  rating: number;
+  reviewsCount: number;
+  distanceKm?: number;
+  nextSlot?: NextSlot;
+}
+
 export interface FacilityCourt {
   id: string;
   name: string;

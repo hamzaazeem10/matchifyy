@@ -17,6 +17,7 @@ import type {
   DeviceSession,
   Facility,
   FacilityDetail,
+  MapPin,
   MatchDetail,
   MatchSummary,
   NotificationPreferences,
@@ -55,6 +56,23 @@ export const useFacilities = (search: string, sportId: string, near?: { lat: num
       }),
     initialPageParam: 1,
     getNextPageParam: nextPage,
+    placeholderData: keepPreviousData,
+  });
+
+/** Venues on the map. An area the person searched takes the place of the distance around them. */
+export const useMapPins = ({ search, sport, origin, radiusKm, area }: { search: string; sport: string; origin: { lat: number; lng: number } | null; radiusKm: number | null; area: { minLat: number; maxLat: number; minLng: number; maxLng: number } | null }) =>
+  useQuery({
+    queryKey: ['facilities', 'map', search, sport, origin, radiusKm, area],
+    queryFn: ({ signal }) =>
+      api.get<{ pins: MapPin[]; withoutLocation: number }>('/facilities/map', {
+        params: {
+          search,
+          sport_id: sport,
+          ...(origin ? { lat: origin.lat, lng: origin.lng } : {}),
+          ...(area ? { min_lat: area.minLat, max_lat: area.maxLat, min_lng: area.minLng, max_lng: area.maxLng } : origin && radiusKm ? { max_distance_km: radiusKm } : {}),
+        },
+        signal,
+      }),
     placeholderData: keepPreviousData,
   });
 
