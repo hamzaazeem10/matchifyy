@@ -114,6 +114,39 @@ export interface Booking {
   cancellationReason?: string;
   /** Whether the player turned up: recorded by the venue once the session has started. */
   attendance?: 'present' | 'absent' | 'upcoming' | 'not_marked';
+  /** The tracker and the check-in, worked out by the API (docs/BOOKING_TRACKING_API.md). */
+  lifecycle?: BookingLifecycle;
+  checkIn?: BookingCheckIn;
+}
+
+export interface LifecycleStep {
+  key: 'placed' | 'confirmed' | 'awaiting_check_in' | 'checked_in' | 'completed';
+  label: string;
+  state: 'done' | 'current' | 'upcoming' | 'skipped';
+  at: string | null;
+}
+export interface BookingLifecycle {
+  stage: LifecycleStep['key'] | 'rejected' | 'cancelled' | 'expired' | 'no_show';
+  label: string;
+  /** One sentence for whoever asked: what to do, or what it waits for. */
+  detail: string;
+  /** Nothing can change any more. */
+  final: boolean;
+  steps: LifecycleStep[];
+  /** How the booking left the usual path, if it did. */
+  exception: { key: string; label: string; at: string | null; by: string | null; reason: string | null } | null;
+}
+export interface BookingCheckIn {
+  state: 'awaiting_confirmation' | 'not_open' | 'open' | 'verified' | 'closed';
+  opensAt: string;
+  closesAt: string;
+  verifiedAt: string | null;
+  verifiedBy: string | null;
+  /** Only the player who booked ever receives it. */
+  code?: string;
+  /** For the venue: wrong codes left before a short lock. */
+  attemptsLeft?: number;
+  lockedUntil?: string | null;
 }
 
 /** How a player books: from the wallet, cash at the venue, or a bank transfer the venue confirms. */

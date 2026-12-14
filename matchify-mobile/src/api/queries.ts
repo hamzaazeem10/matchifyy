@@ -88,7 +88,13 @@ export const useVenueBookings = (status: BookingStatus | 'all', enabled: boolean
     enabled,
   });
 
-export const useBooking = (id: string) => useQuery({ queryKey: ['booking', id], queryFn: ({ signal }) => api.get<Booking>(`/bookings/${encodeURIComponent(id)}`, { signal }) });
+/** Looked up again every half minute while it can still change, so a check-in at the desk shows on the player's phone. */
+export const useBooking = (id: string) =>
+  useQuery({
+    queryKey: ['booking', id],
+    queryFn: ({ signal }) => api.get<Booking>(`/bookings/${encodeURIComponent(id)}`, { signal }),
+    refetchInterval: (query) => (query.state.data?.lifecycle && !query.state.data.lifecycle.final ? 30_000 : false),
+  });
 
 /** Everything a booking change can affect: lists, the booking itself, the home screens, the wallet and the free times. */
 function useBookingChange<Args, Result>(change: (args: Args) => Promise<Result>) {
@@ -115,6 +121,8 @@ export const useCancellationPreview = (id: string, enabled: boolean) =>
 export const useCancelBooking = () => useBookingChange(({ id, reason }: { id: string; reason?: string }) => api.patch<Booking>(`/bookings/${encodeURIComponent(id)}/cancel`, reason ? { reason } : {}));
 export const useConfirmBooking = () => useBookingChange((id: string) => api.patch<Booking>(`/bookings/${encodeURIComponent(id)}/confirm`));
 export const useMarkPaid = () => useBookingChange((id: string) => api.post<Booking>(`/bookings/${encodeURIComponent(id)}/mark-paid`));
+/** The venue enters the code the player shows. */
+export const useCheckIn = () => useBookingChange(({ id, token }: { id: string; token: string }) => api.post<Booking>(`/bookings/${encodeURIComponent(id)}/check-in`, { token }));
 export const useMarkAttendance = () =>
   useBookingChange(({ id, status }: { id: string; status: 'present' | 'absent' }) => api.put<Booking>(`/bookings/${encodeURIComponent(id)}/attendance`, { status }));
 
