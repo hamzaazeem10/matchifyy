@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { OAuth2Client } from 'google-auth-library';
 import { config } from './config.js';
 
 export interface Mailer {
@@ -109,13 +110,7 @@ export function smtpMailer(options: SmtpOptions): Mailer {
     await transport.sendMail({ from: options.from, to, subject, ...renderEmail(text) });
   };
   return {
-    async sendPasswordReset(to, name, link) {
-      await deliver(
-        to,
-        'Reset your Matchify password',
-        `Hi ${name},\n\nSomeone (hopefully you) asked to reset the password for your Matchify account. Choose a new one here:\n\n${link}\n\nThe link works once and expires in ${config.passwordResetTtlMinutes} minutes. If you didn't ask for this, ignore this email: your password stays the same.`,
-      );
-    },
+    sendPasswordReset: (to, name, link) => deliver(to, ...passwordResetEmail(name, link)),
     send: deliver,
     async verify() {
       await transport.verify();
@@ -123,9 +118,98 @@ export function smtpMailer(options: SmtpOptions): Mailer {
   };
 }
 
+const passwordResetEmail = (name: string, link: string): [string, string] => [
+  'Reset your Matchify password',
+  `Hi ${name},\n\nSomeone (hopefully you) asked to reset the password for your Matchify account. Choose a new one here:\n\n${link}\n\nThe link works once and expires in ${config.passwordResetTtlMinutes} minutes. If you didn't ask for this, ignore this email: your password stays the same.`,
+];
+
+export interface GmailApiOptions {
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+  /** "Name <address>": Gmail sends from the signed-in account, so the address should be that Gmail address. */
+  from: string;
+}
+
+export const GMAIL_SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send';
+
+/**
+ * Real email from a Gmail account without SMTP: nodemailer builds the message (text + HTML, encoded headers) and it is
+ * sent through the Gmail API over HTTPS, signed in with Google OAuth (a refresh token with the gmail.send scope).
+ * Hosts that block SMTP ports, such as Render's free plan, still allow this. Configure with MAIL_MODE=gmail,
+ * GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN and MAIL_FROM.
+ */
+export function gmailApiMailer(
+  options: GmailApiOptions,
+  deps: { accessToken?: () => Promise<string>; fetch?: typeof fetch } = {},
+): Mailer {
+  // Builds the raw MIME message only: nothing leaves the server through this transport.
+  const composer = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: 'unix' });
+  const oauth = new OAuth2Client(options.clientId.trim(), options.clientSecret.trim());
+  oauth.setCredentials({ refresh_token: options.refreshToken.trim() });
+  const accessToken =
+    deps.accessToken ??
+    (async () => {
+      try {
+        const { token } = await oauth.getAccessToken();
+        if (!token) throw new Error('Google returned no access token');
+        return token;
+      } catch (error) {
+        throw new Error(describeGmailAuthError(error));
+      }
+    });
+  const doFetch = deps.fetch ?? fetch;
+
+  const deliver = async (to: string, subject: string, text: string) => {
+    const info = await composer.sendMail({ from: options.from, to, subject, ...renderEmail(text) });
+    const raw = Buffer.from(info.message as Buffer).toString('base64url');
+    const res = await doFetch(GMAIL_SEND_URL, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${await accessToken()}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ raw }),
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!res.ok) {
+      const detail = (await res.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 300);
+      const hint = res.status === 403 ? ' Check that the Gmail API is enabled in the Google Cloud project and the token has the gmail.send scope.' : '';
+      throw new Error(`Gmail API refused the message (HTTP ${res.status}): ${detail}${hint}`);
+    }
+  };
+  return {
+    sendPasswordReset: (to, name, link) => deliver(to, ...passwordResetEmail(name, link)),
+    send: deliver,
+    // gmail.send can't read the mailbox, so the check is that Google accepts the client and refresh token.
+    async verify() {
+      await accessToken();
+    },
+  };
+}
+
+/** A one-line, loggable reason for a failed Gmail sign-in (never contains the secret or the token). */
+export function describeGmailAuthError(error: unknown): string {
+  const e = error as { message?: string; response?: { data?: { error?: string; error_description?: string } } };
+  const code = e?.response?.data?.error ?? '';
+  const base = `Gmail sign-in failed: ${e?.response?.data?.error_description ?? e?.message ?? String(error)}`.split('\n')[0]!.slice(0, 300);
+  if (code === 'invalid_grant') {
+    return `${base} — the refresh token is expired or revoked. Create a new one (and publish the OAuth consent screen: tokens of apps in "Testing" expire after 7 days).`;
+  }
+  if (code === 'invalid_client' || code === 'unauthorized_client') {
+    return `${base} — GMAIL_CLIENT_ID / GMAIL_CLIENT_SECRET don't match the OAuth client that issued the refresh token.`;
+  }
+  return base;
+}
+
 function initial(): Mailer {
   if (config.MAIL_MODE === 'smtp') {
     return smtpMailer({ host: config.SMTP_HOST!, port: config.SMTP_PORT, user: config.SMTP_USER, pass: config.SMTP_PASS, from: config.MAIL_FROM!, secure: config.SMTP_SECURE });
+  }
+  if (config.MAIL_MODE === 'gmail') {
+    return gmailApiMailer({
+      clientId: config.GMAIL_CLIENT_ID || config.GOOGLE_CLIENT_ID,
+      clientSecret: config.GMAIL_CLIENT_SECRET!,
+      refreshToken: config.GMAIL_REFRESH_TOKEN!,
+      from: config.MAIL_FROM!,
+    });
   }
   return config.MAIL_MODE === 'log' ? logMailer : disabledMailer;
 }

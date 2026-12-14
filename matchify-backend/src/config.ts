@@ -15,8 +15,17 @@ const schema = z.object({
   APP_URL: z.string().url().default('http://localhost:5173'),
   CORS_ORIGINS: z.string().default('http://localhost:5173'),
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
-  /** log: print emails to the console (development). smtp: send them for real. disabled: drop them. */
-  MAIL_MODE: z.enum(['log', 'smtp', 'disabled']).default('log'),
+  /**
+   * log: print emails to the console (development). smtp: send them through an SMTP server. gmail: send them from a
+   * Gmail account through the Gmail API over HTTPS, signed in with Google OAuth (works where SMTP ports are blocked,
+   * e.g. Render's free plan). disabled: drop them.
+   */
+  MAIL_MODE: z.enum(['log', 'smtp', 'gmail', 'disabled']).default('log'),
+  /** MAIL_MODE=gmail: an OAuth client of the Google Cloud project with the Gmail API on (defaults to GOOGLE_CLIENT_ID). */
+  GMAIL_CLIENT_ID: z.string().default(''),
+  GMAIL_CLIENT_SECRET: z.string().optional(),
+  /** MAIL_MODE=gmail: a refresh token for the sending Gmail account, granted the gmail.send scope. */
+  GMAIL_REFRESH_TOKEN: z.string().optional(),
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().positive().default(587),
   SMTP_USER: z.string().optional(),
@@ -138,6 +147,12 @@ const parsed = schema
           ctx.addIssue({ code: 'custom', path: ['SMTP_PASS'], message: 'Gmail needs a 16-character App Password (Google Account -> Security -> App passwords), not your normal password' });
         }
       }
+    }
+    if (env.MAIL_MODE === 'gmail') {
+      if (!(env.GMAIL_CLIENT_ID.trim() || env.GOOGLE_CLIENT_ID.trim())) ctx.addIssue({ code: 'custom', path: ['GMAIL_CLIENT_ID'], message: 'required when MAIL_MODE=gmail (or set GOOGLE_CLIENT_ID)' });
+      if (!env.GMAIL_CLIENT_SECRET?.trim()) ctx.addIssue({ code: 'custom', path: ['GMAIL_CLIENT_SECRET'], message: 'required when MAIL_MODE=gmail' });
+      if (!env.GMAIL_REFRESH_TOKEN?.trim()) ctx.addIssue({ code: 'custom', path: ['GMAIL_REFRESH_TOKEN'], message: 'required when MAIL_MODE=gmail' });
+      if (!env.MAIL_FROM?.trim()) ctx.addIssue({ code: 'custom', path: ['MAIL_FROM'], message: 'required when MAIL_MODE=gmail: the Gmail address, e.g. Matchify <name@gmail.com>' });
     }
     if (env.COOKIE_SAMESITE === 'none' && env.NODE_ENV !== 'production') {
       ctx.addIssue({ code: 'custom', path: ['COOKIE_SAMESITE'], message: 'none needs HTTPS (Secure cookies): use it in production only; localhost ports already share a site' });

@@ -32,7 +32,7 @@ async function main() {
   if (missing.length) log.error(`[db] ${migrationAdvice(missing)} Until then /api/health answers 503 and parts of the site fail.`);
 
   if (config.isProduction && config.MAIL_MODE === 'log') {
-    log.warn('[mail] MAIL_MODE=log in production: password-reset and invitation links go to the server log, not to users. Set MAIL_MODE=smtp.');
+    log.warn('[mail] MAIL_MODE=log in production: password-reset and invitation links go to the server log, not to users. Set MAIL_MODE=gmail or smtp.');
   }
   if (config.MAIL_MODE === 'smtp') {
     // Gmail sends from the signed-in account: any other From is replaced unless it is a "Send mail as" alias there.
@@ -46,6 +46,12 @@ async function main() {
       .catch((error: unknown) =>
         log.error(`[mail] SMTP check FAILED (${config.SMTP_HOST}:${config.SMTP_PORT}): ${describeSmtpError(error, config.SMTP_HOST)} Password-reset and verification emails will not arrive.`),
       );
+  }
+  if (config.MAIL_MODE === 'gmail') {
+    mailer
+      .verify()
+      .then(() => log.info(`[mail] Gmail API ready (sending as ${addressOf(config.MAIL_FROM)}).`))
+      .catch((error: unknown) => log.error(`[mail] Gmail API check FAILED: ${(error as Error).message} Password-reset and verification emails will not arrive.`));
   }
   if (!config.AI_SERVICE_URL) log.info('[ai] AI_SERVICE_URL is not set: AI features use their rule-based answers.');
 
