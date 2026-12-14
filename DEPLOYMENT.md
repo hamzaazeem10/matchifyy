@@ -1,27 +1,70 @@
 # Deploying Matchify
 
-Matchify is three programs and one database:
+Production runs on three hosts:
 
 ```
-             your domain (HTTPS)
-                    │
-        ┌───────────┴────────────┐
-        │  web app + API          │  matchify-web (built files) served by matchify-backend
-        │  (Node.js)              │  or by nginx in front of it (Docker option)
-        └───────┬─────────┬───────┘
-                │         │ private network, X-Api-Key
-                │   ┌─────┴──────────┐
-                │   │ AI service      │  matchify-ai (Python), disk for its trained models
-                │   └─────┬──────────┘
-                │         │ read-only user
-        ┌───────┴─────────┴───────┐
-        │  Supabase PostgreSQL     │  (already exists)
-        └──────────────────────────┘
+   browser ──► Vercel: website (matchify-web)  ── /api/* forwarded ──►  Render: API (matchify-backend)
+   Android app ─────────────────────────────────────────────────────►        │        │
+                                                                             │        │ HTTPS + X-API-Key
+                                                Supabase PostgreSQL ◄────────┘        ▼
+                                                        ▲               Vercel: AI service (matchify-ai)
+                                                        └──────── read-only user ─────┘
 ```
 
-The browser only ever talks to your domain. The AI service is not public. If it is down, every AI feature answers
-with simpler rules, so the site keeps working.
+The browser only talks to the website's address: Vercel forwards `/api/*` to Render (`matchify-web/vercel.json`), so
+sign-in cookies stay first-party and no CORS setup is needed. Only the API calls the AI service, with a shared key. If
+the AI service is slow or down, every AI feature answers with simpler rules, so the site keeps working.
 
+## Production: Vercel + Render + Supabase (current setup)
+
+Order matters: the AI service and the API each need the other's address.
+
+**0. Backup and secrets.** Take a Supabase backup first (Database → Backups, or `pg_dump`). Generate one long random
+value for `AI_API_KEY` (`openssl rand -base64 36`); it goes on both the API and the AI service. Enter every secret
+only in the hosting dashboards, never in the repository or a chat.
+
+**1. AI service on Vercel.** Vercel → Add New → Project → this repository.
+- Root Directory `matchify-ai`. Vercel finds the FastAPI `app` in `app.py`; `vercel.json` gives it 60 s,
+  `.python-version` picks Python 3.13.
+- Environment variables: `AI_API_KEY` (the value above), `AI_DATABASE_URL` (the read-only `matchify_ai` user, Session
+  pooler URI; see `matchify-ai/readonly_user.sql`), `AI_DATABASE_SSL=true`. Optional `GROQ_API_KEY`.
+- Deploy, then open `https://<ai-project>.vercel.app/health`. Note the address.
+- How it behaves on Vercel: only `/tmp` is writable and it's emptied when an instance stops, so the models are trained
+  again on each cold start (about 15 s; the first AI answers after a quiet spell use the rule-based fallback). A
+  retraining run started by the API may stop when Vercel freezes the instance; the next cold start trains anyway.
+  Turn off Deployment Protection for this project (Settings → Deployment Protection) or the API's calls get a login page.
+
+**2. API on Render.** Render → New → Blueprint → this repository (reads `render.yaml`: one web service, `matchify`).
+- Fill in: `DATABASE_URL` (Supabase → Connect → **Session pooler**, port 5432), `APP_URL` (the website's Vercel address,
+  e.g. `https://matchify.vercel.app`; set it after step 3 if you don't know it yet), `AI_SERVICE_URL`
+  (`https://<ai-project>.vercel.app`), `AI_API_KEY` (same value), `GOOGLE_CLIENT_ID`, `SMTP_HOST` / `SMTP_USER` /
+  `SMTP_PASS` / `MAIL_FROM` (Gmail: `smtp.gmail.com` with an app password), `GROQ_API_KEY`, and `MIGRATE_CONFIRM`
+  (see step 4). `JWT_SECRET` is generated.
+- Note the service's address. If it isn't `https://matchify.onrender.com` (the name was taken), change the
+  destination of the `/api/:path*` rewrite in `matchify-web/vercel.json` to it and push.
+
+**3. Website on Vercel.** Vercel → Add New → Project → the same repository again.
+- Root Directory `matchify-web`. Everything else comes from `matchify-web/vercel.json` (Vite build, every module on the
+  real API: `VITE_LIVE_MODULES` defaults to `all`).
+- Optional: `VITE_MAP_TILE_URL`, `VITE_MAP_ATTRIBUTION`.
+- Deploy. Put its address in the API's `APP_URL` on Render (links in emails, allowed origin), and add it to Google
+  Cloud → Credentials → the web OAuth client → Authorized JavaScript origins, for Google sign-in.
+
+**4. Database migrations.** Production refuses to migrate until you confirm a backup: set `MIGRATE_CONFIRM` on Render
+to the newest pending file in `matchify-backend/db/migrations` (e.g. `025_payment_history_email_retry.sql`) and deploy.
+The deploy log shows `[migrate] Applied ...`; then delete `MIGRATE_CONFIRM`. Details: "Database migrations" below.
+
+**5. Android app.** GitHub → Actions → **Android APK** → Run workflow. It builds a release APK against the API's https
+address (repository variables `MOBILE_API_URL`, `MOBILE_WEB_URL`; defaults `https://matchify.onrender.com/api` and
+`https://matchify.vercel.app`) and attaches it to the run as an artifact to download and install. Optional secrets for
+push notifications and a fixed release key are listed at the top of `.github/workflows/android-apk.yml`. For the
+Google Play Store, upload an app bundle signed with that release key instead.
+
+**6. Check.** `https://<website>/api/health` answers `{"status":"ok"}` (through Vercel); sign in, search venues, book;
+the API log shows no `[ai]` errors after a minute.
+
+The sections below describe the earlier single-host options (everything on Render, or Docker on one server); the
+configuration reference and troubleshooting apply to every setup.
 ## 1. Before you deploy (once)
 
 1. **Rotate the secrets that were shared in chat.** In Supabase: Project Settings → Database → Reset database
@@ -47,7 +90,11 @@ with simpler rules, so the site keeps working.
    billing) for the chat assistant's free-text answers, set on the **API**; a map tile provider for heavy
    traffic (`VITE_MAP_TILE_URL`, `VITE_MAP_ATTRIBUTION`; the default OpenStreetMap tiles are free with attribution for light use, see their tile usage policy). Address search uses OpenStreetMap Nominatim through the API (`GEOCODER_URL`, `GEOCODER_COUNTRY`, `GEOCODER_CONTACT`).
 
-## 2a. Option A: Render (managed, simplest)
+## 2a. Alternative: everything on Render
+
+> `render.yaml` now describes only the API (the production setup above). For this option, also create the AI service
+> by hand as in "Staging services" below, set `WEB_DIST=../matchify-web/dist` and build the website in the API's
+> build command, as described there.
 
 1. Push the repository to GitHub.
 2. Render → **New → Blueprint** → pick the repository. Render reads `render.yaml` and creates:

@@ -1,8 +1,9 @@
-# Render Blueprint for Matchify. Put this file at the root of one Git repository that holds the three project folders:
-#   matchify-backend/  matchify-web/  matchify-ai/  render.yaml
-# Then in Render: New > Blueprint > pick the repository. You'll be asked for the values marked sync: false.
-#
-# Two services:
+# Render Blueprint for the Matchify API (matchify-backend). Render > New > Blueprint > pick this repository.
+# You'll be asked for the values marked sync: false. Where everything else runs (see DEPLOYMENT.md):
+#   website      matchify-web on Vercel; it forwards /api/* to this service (matchify-web/vercel.json)
+#   AI service   matchify-ai on Vercel (its own Vercel project, root directory matchify-ai)
+#   database     Supabase PostgreSQL
+services:
 #   matchify     the website and the API together (Node), on your public address
 #   matchify-ai  the AI service, private (only matchify can reach it), with a disk for its trained models
 # The database stays on Supabase.
@@ -11,38 +12,32 @@ services:
     name: matchify
     runtime: node
     region: singapore
-    buildCommand: >-
-      cd matchify-web && npm ci --include=dev --no-audit --no-fund && npm run build &&
-      cd ../matchify-backend && npm ci --include=dev --no-audit --no-fund && npm run build
+    buildCommand: cd matchify-backend && npm ci --include=dev --no-audit --no-fund && npm run build
     # Database migrations run before each new version goes live (only the ones not yet applied).
     preDeployCommand: cd matchify-backend && node dist/cli/migrate.js
     startCommand: cd matchify-backend && node dist/server.js
     healthCheckPath: /api/health
     buildFilter:
       paths:
-        - matchify-web/**
         - matchify-backend/**
       ignoredPaths:
-        - matchify-web/src/test/**
         - matchify-backend/tests/**
     envVars:
       - key: NODE_VERSION
         value: "22"
       - key: NODE_ENV
         value: production
-      - key: WEB_DIST
-        value: ../matchify-web/dist
-      - key: VITE_LIVE_MODULES
-        value: auth,venues,bookings,people,community,reports,pricing,staff,ai
+      # Visitors reach the API through Vercel (which sends their address in X-Forwarded-For) and then Render's own
+      # proxy: two hops, so rate limits count each visitor and not Vercel.
       - key: TRUST_PROXY
-        value: "1"
+        value: "2"
       - key: DATABASE_URL # Supabase > Connect > Session pooler URI, with the NEW (rotated) password
         sync: false
       - key: DATABASE_SSL
         value: "true"
       - key: JWT_SECRET
         generateValue: true
-      - key: APP_URL # your public address, e.g. https://matchify.onrender.com or https://matchify.pk
+      - key: APP_URL # the website's public address on Vercel, e.g. https://matchify.vercel.app (links in emails)
         sync: false
       - key: MAIL_MODE
         value: smtp
@@ -72,16 +67,14 @@ services:
         sync: false
       - key: MAIL_FROM # e.g. Matchify <no-reply@your-domain>
         sync: false
-      - key: AI_SERVICE_URL
-        fromService:
-          name: matchify-ai
-          type: pserv
-          property: hostport
-      - key: AI_API_KEY
-        fromService:
-          name: matchify-ai
-          type: pserv
-          envVarKey: AI_API_KEY
+      - key: AI_SERVICE_URL # the AI service's Vercel address, e.g. https://matchify-ai.vercel.app
+        sync: false
+      - key: AI_API_KEY # the same long random value (24+ characters) as AI_API_KEY on the Vercel AI project
+        sync: false
+      # Vercel starts the AI service on demand and it trains its models first (about 15 s), so allow more time than
+      # the 2.5 s default. A call that still times out falls back to the rule-based answer.
+      - key: AI_TIMEOUT_MS
+        value: "8000"
       - key: AI_JOBS
         value: "on"
       # Chat assistant language model. Empty keys = scripted answers only.
@@ -97,29 +90,4 @@ services:
         sync: false
       - key: GEMINI_MODEL
         value: gemini-flash-latest
-      - key: VITE_MAP_TILE_URL # optional: a production tile provider's URL template
-        sync: false
 
-  - type: pserv
-    name: matchify-ai
-    runtime: python
-    region: singapore
-    rootDir: matchify-ai
-    buildCommand: pip install -r requirements.txt
-    # One worker on purpose: retraining runs inside the process.
-    startCommand: uvicorn app:app --host 0.0.0.0 --port 8000 --workers 1
-    disk:
-      name: models
-      mountPath: /data/models
-      sizeGB: 1
-    envVars:
-      - key: PYTHON_VERSION
-        value: 3.13.5
-      - key: AI_API_KEY
-        generateValue: true
-      - key: AI_DATABASE_URL # the read-only matchify_ai user (readonly_user.sql), Session pooler URI
-        sync: false
-      - key: AI_DATABASE_SSL
-        value: "true"
-      - key: MATCHIFY_MODEL_DIR
-        value: /data/models

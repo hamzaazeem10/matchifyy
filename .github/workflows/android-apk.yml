@@ -1,0 +1,90 @@
+name: Android APK
+
+# Builds the Matchify Android app as an installable release APK. Download it from the run's "Artifacts".
+# Run it by hand (Actions > Android APK > Run workflow); it also runs when the app changes on main.
+#
+# Repository settings > Secrets and variables > Actions:
+#   Variables  MOBILE_API_URL   the API, https only, ending in /api   (default https://matchify.onrender.com/api)
+#              MOBILE_WEB_URL   the website on Vercel                  (default https://matchify.vercel.app)
+#   Secrets (optional)
+#              GOOGLE_SERVICES_JSON          the Firebase google-services.json, for push notifications
+#              ANDROID_KEYSTORE_BASE64       the release key (base64 of the .jks file), so every build can update the last;
+#              ANDROID_KEYSTORE_PASSWORD     without it each build is signed with a throwaway debug key and must be
+#              ANDROID_KEY_ALIAS             uninstalled before installing the next one
+#              ANDROID_KEY_PASSWORD
+on:
+  workflow_dispatch:
+  push:
+    branches: [main, claude/project-thread-u90g7t]
+    paths:
+      - matchify-mobile/**
+      - .github/workflows/android-apk.yml
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: matchify-mobile
+    env:
+      EXPO_PUBLIC_API_URL: ${{ vars.MOBILE_API_URL || 'https://matchify.onrender.com/api' }}
+      EXPO_PUBLIC_WEB_URL: ${{ vars.MOBILE_WEB_URL || 'https://matchify.vercel.app' }}
+      NODE_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: matchify-mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+        env:
+          NODE_ENV: development
+
+      - name: Firebase config (optional)
+        env:
+          GOOGLE_SERVICES_JSON_CONTENT: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          if [ -n "$GOOGLE_SERVICES_JSON_CONTENT" ]; then printf '%s' "$GOOGLE_SERVICES_JSON_CONTENT" > google-services.json; fi
+
+      - run: npx expo prebuild --platform android --no-install
+
+      - name: Release key (optional)
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+            ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.jks" node scripts/release-signing.mjs
+          else
+            node scripts/release-signing.mjs
+          fi
+
+      - name: Build the release APK
+        working-directory: matchify-mobile/android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+
+      - run: cp android/app/build/outputs/apk/release/app-release.apk "matchify-${{ github.run_number }}.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: matchify-android-${{ github.run_number }}
+          path: matchify-mobile/matchify-${{ github.run_number }}.apk
+          retention-days: 30
