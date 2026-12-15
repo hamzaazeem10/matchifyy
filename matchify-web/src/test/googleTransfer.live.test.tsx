@@ -79,7 +79,7 @@ describe('Sign in with Google', () => {
     expect(await mods.authService.googleClientId()).toBeNull();
   });
 
-  it('shows a Matchify-styled Google button in both themes, with Google’s own button invisibly on top for the click', async () => {
+  it('shows Google’s own button, visible (Google ignores clicks on a hidden one)', async () => {
     routes = [(url) => (url === '/api/auth/providers' ? respond({ google: { clientId: 'abc.apps.googleusercontent.com' } }) : undefined)];
     fakeGoogle.accounts.id.renderButton.mockClear();
     const { MemoryRouter, AuthProvider, ToastProvider, AppRoutes } = mods;
@@ -93,15 +93,14 @@ describe('Sign in with Google', () => {
       </MemoryRouter>,
     );
     const google = await screen.findByText('Google button', {}, WAIT);
-    // Google's button (which does the sign-in) sits in the transparent layer over the visible one.
-    const overlay = container.ownerDocument.querySelector('.gsi-overlay')!;
-    expect(overlay.contains(google)).toBe(true);
-    expect(overlay.className).toContain('opacity-0');
-    expect(fakeGoogle.accounts.id.renderButton).toHaveBeenLastCalledWith(overlay, expect.objectContaining({ size: 'large', text: 'signin_with' }));
-    // The visible button: Matchify's shape and colours, Google's G and wording.
-    const visible = screen.getByText('Sign in with Google').closest('span')!;
-    expect(visible.className).toContain('rounded-full');
-    expect(visible.querySelector('svg path[fill="#4285F4"]')).toBeTruthy();
+    // Google's own button is shown as it is: Google ignores clicks on a transparent or covered button.
+    const holder = google.parentElement!;
+    expect(fakeGoogle.accounts.id.renderButton).toHaveBeenLastCalledWith(holder, expect.objectContaining({ size: 'large', text: 'signin_with', theme: 'outline' }));
+    let el: HTMLElement | null = holder;
+    while (el && el !== container) {
+      expect(el.className).not.toMatch(/opacity-0/);
+      el = el.parentElement;
+    }
   });
 
   it('hides the button when the server has no Google client ID', async () => {

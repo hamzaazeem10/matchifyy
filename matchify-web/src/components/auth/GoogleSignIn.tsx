@@ -8,6 +8,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { authService } from '@/services/authService';
 import { isValidPkMobile } from '@/utils/validation';
+import { currentTheme } from '@/utils/theme';
 import { roleDescriptions, roleLabels } from '@/utils/roles';
 import type { GoogleSignupDetails, GoogleSignupNeeded } from '@/types';
 
@@ -44,24 +45,6 @@ function loadGoogleIdentity(): Promise<GoogleIdentity> {
     document.head.appendChild(script);
   });
   return gsiLoading;
-}
-
-const BUTTON_TEXT = {
-  signin_with: 'Sign in with Google',
-  signup_with: 'Sign up with Google',
-  continue_with: 'Continue with Google',
-} as const;
-
-/** Google's "G" mark in its official colours and proportions (from Google's sign-in branding guidelines). */
-function GoogleLogo() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true" focusable="false" className="shrink-0">
-      <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-      <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-      <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-      <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-    </svg>
-  );
 }
 
 const ROLES: GoogleSignupDetails['role'][] = ['player', 'team_captain', 'ground_owner'];
@@ -134,12 +117,10 @@ export function GoogleSignIn({ text = 'continue_with', defaultRole = 'player', o
         if (!active || !buttonRef.current) return;
         google.accounts.id.initialize({ client_id: clientId, ux_mode: 'popup', callback: (r) => r.credential && handlerRef.current(r.credential) });
         buttonRef.current.innerHTML = '';
-        // Google's own button does the sign-in (popup, ID token), but it is drawn in Google's iframe, which can't be
-        // styled and shows as a white box on a dark card. So it sits invisibly over the Matchify-styled button below:
-        // every click lands on Google's button, and the person sees a button that matches the rest of the form.
+        // Google's own button does the sign-in (popup, ID token). Its dark version suits the dark theme.
         google.accounts.id.renderButton(buttonRef.current, {
           type: 'standard',
-          theme: 'outline',
+          theme: currentTheme() === 'dark' ? 'filled_black' : 'outline',
           size: 'large',
           shape: 'pill',
           text,
@@ -184,27 +165,15 @@ export function GoogleSignIn({ text = 'continue_with', defaultRole = 'player', o
         <span className="text-[11px] font-semibold uppercase tracking-wider text-text-faint">or</span>
         <span className="h-px flex-1 bg-border" />
       </div>
-      <div className="group relative mx-auto h-10 w-full max-w-[400px]">
-        {/* What the person sees. The click goes to Google's transparent button on top (see above). */}
-        <span
-          aria-hidden="true"
-          className={[
-            'flex h-10 w-full items-center justify-center gap-2.5 rounded-full border border-border-strong bg-surface px-5 text-sm font-medium text-text transition-[color,background-color,border-color,box-shadow] duration-150',
-            'group-hover:border-brand group-hover:bg-brand-soft dark:group-hover:border-text dark:group-hover:bg-surface-raised',
-            'group-focus-within:ring-4 group-focus-within:ring-brand/25 group-active:translate-y-px',
-            rendered && !busy ? '' : 'opacity-60',
-          ].join(' ')}
-        >
-          {busy && !pending ? <Loader2 size={18} className="animate-spin text-brand" /> : <GoogleLogo />}
-          {busy && !pending ? 'Signing in…' : BUTTON_TEXT[text]}
-        </span>
-        <div
-          ref={buttonRef}
-          className={['gsi-overlay absolute inset-0 overflow-hidden rounded-full opacity-0 [&>div]:mx-auto', busy ? 'pointer-events-none' : ''].join(' ')}
-        />
+      {/* Google's own button, shown as it is. It must stay visible: Google ignores clicks on a button that is
+          transparent or covered (a guard against tricking people into signing in), so an invisible Google button over
+          a styled one silently did nothing in Chrome. */}
+      <div className="relative mx-auto flex min-h-10 w-full max-w-[400px] justify-center">
+        <div ref={buttonRef} className={['flex w-full justify-center', busy ? 'pointer-events-none opacity-60' : ''].join(' ')} />
+        {!rendered && <span className="text-sm text-text-faint">Loading Google sign-in…</span>}
         {busy && !pending && (
-          <span className="sr-only" role="status">
-            Signing in with Google…
+          <span className="absolute inset-0 flex items-center justify-center gap-2 rounded-full bg-surface/80 text-sm text-text" role="status">
+            <Loader2 size={16} className="animate-spin text-brand" aria-hidden="true" /> Signing in with Google…
           </span>
         )}
       </div>
