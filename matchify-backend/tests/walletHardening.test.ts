@@ -107,8 +107,7 @@ describe('simulated top-up', () => {
   });
 });
 
-// Wallet payments for bookings were removed (players pay the venue owner directly), so these can't run; kept for the history.
-describe.skip('paying for a booking from the wallet', () => {
+describe('paying for a booking from the wallet', () => {
   it('succeeds and debits exactly the price; a short balance is 402 with nothing changed', async () => {
     const p = await register(uniqueUser());
     await topup(p, 4000);
@@ -146,8 +145,7 @@ describe.skip('paying for a booking from the wallet', () => {
   });
 });
 
-// Wallet payments for bookings were removed (players pay the venue owner directly), so these can't run; kept for the history.
-describe.skip('refunds', () => {
+describe('refunds', () => {
   it('a parallel double cancel refunds once', async () => {
     const p = await register(uniqueUser());
     await topup(p, 3000);
@@ -188,8 +186,7 @@ describe.skip('refunds', () => {
   });
 });
 
-// Wallet payments for bookings were removed (players pay the venue owner directly), so these can't run; kept for the history.
-describe.skip('history and reconciliation', () => {
+describe('history and reconciliation', () => {
   it('lists only your own transactions, filtered, newest first, bounded', async () => {
     const [a, b] = await Promise.all([register(uniqueUser()), register(uniqueUser())]);
     await topup(a, 300);

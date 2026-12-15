@@ -62,11 +62,12 @@ async function canSee(db: Queryable, b: BookingRow, userId: string): Promise<boo
   return managesGround(db, b.ground_id, userId);
 }
 
+// Mounted at /api itself, so sign-in is required per route: a router-wide requireAuth would also catch every route
+// mounted after this one (the assistant's guest questions, for one).
 export const scorersRouter = Router();
-scorersRouter.use(requireAuth);
 
 /** The scorecard of one booking. */
-scorersRouter.get('/bookings/:id/scorecard', async (req, res) => {
+scorersRouter.get('/bookings/:id/scorecard', requireAuth, async (req, res) => {
   const id = parseId(req.params.id, 'Booking');
   const b = await loadBooking(id).catch(() => null);
   if (!b || !(await canSee(pool, b, authOf(req).userId))) throw notFound('Booking not found.');
@@ -76,7 +77,7 @@ scorersRouter.get('/bookings/:id/scorecard', async (req, res) => {
 const pickBody = z.object({ scorerId: z.string().regex(/^\d{1,18}$/, 'Choose who keeps the score.') }).strict();
 
 /** The player who booked asks someone to keep the score (replacing an earlier request that wasn't recorded yet). */
-scorersRouter.put('/bookings/:id/scorer', async (req, res) => {
+scorersRouter.put('/bookings/:id/scorer', requireAuth, async (req, res) => {
   const me = authOf(req).userId;
   const id = parseId(req.params.id, 'Booking');
   const { scorerId } = pickBody.parse(req.body);
@@ -104,7 +105,7 @@ scorersRouter.put('/bookings/:id/scorer', async (req, res) => {
 });
 
 /** The player who booked withdraws the request. */
-scorersRouter.delete('/bookings/:id/scorer', async (req, res) => {
+scorersRouter.delete('/bookings/:id/scorer', requireAuth, async (req, res) => {
   const me = authOf(req).userId;
   const id = parseId(req.params.id, 'Booking');
   const card = await withTransaction(async (db) => {
@@ -124,7 +125,7 @@ scorersRouter.delete('/bookings/:id/scorer', async (req, res) => {
 const answerBody = z.object({ accept: z.boolean() }).strict();
 
 /** The scorer accepts or declines. */
-scorersRouter.post('/bookings/:id/scorer/answer', async (req, res) => {
+scorersRouter.post('/bookings/:id/scorer/answer', requireAuth, async (req, res) => {
   const me = authOf(req).userId;
   const id = parseId(req.params.id, 'Booking');
   const { accept } = answerBody.parse(req.body);
@@ -151,7 +152,7 @@ const scoreBody = z
   .strict();
 
 /** The accepted scorer, or the venue, records (or corrects) the score once the game has started. */
-scorersRouter.put('/bookings/:id/score', async (req, res) => {
+scorersRouter.put('/bookings/:id/score', requireAuth, async (req, res) => {
   const me = authOf(req).userId;
   const id = parseId(req.params.id, 'Booking');
   const body = scoreBody.parse(req.body);
@@ -187,7 +188,7 @@ scorersRouter.put('/bookings/:id/score', async (req, res) => {
 });
 
 /** Games I've been asked to score, soonest first: pending requests, games to score, and what I've recorded. */
-scorersRouter.get('/scoring', async (req, res) => {
+scorersRouter.get('/scoring', requireAuth, async (req, res) => {
   const me = authOf(req).userId;
   const { rows } = await pool.query<{ booking_id: string }>(
     `SELECT sc.booking_id FROM booking_scorecards sc

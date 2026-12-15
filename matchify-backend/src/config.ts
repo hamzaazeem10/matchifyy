@@ -48,6 +48,15 @@ const schema = z.object({
    */
   WALLET_DEMO_MONEY: z.enum(['on', 'off']).optional(),
   /**
+   * off (default): Matchify takes no online payments. A booking is paid to the venue owner directly and the owner
+   * approves it, so paying from the wallet is refused. on: the old wallet payment is accepted again (the automated
+   * tests use it to keep the wallet and refund rules covered for bookings paid that way before).
+   */
+  WALLET_PAYMENTS: z
+    .enum(['on', 'off'])
+    .default('off')
+    .transform((v) => v === 'on'),
+  /**
    * The main admin. With ADMIN_EMAIL and ADMIN_PASSWORD set, the server makes sure at start-up that this account exists,
    * is an admin and signs in with exactly this password (no strength rules: the operator chose it). Only the main
    * admin can add or remove other ("junior") admins. Unset: every admin counts as a main admin, as before.

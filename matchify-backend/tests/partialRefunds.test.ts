@@ -47,8 +47,7 @@ afterAll(async () => {
 });
 
 describe('partial refunds', () => {
-  // Wallet payments for bookings were removed (players pay the venue owner directly), so these can't run; kept for the history.
-  it.skip('a late cancellation refunds the policy share, and the share the venue keeps counts as revenue', async () => {
+  it('a late cancellation refunds the policy share, and the share the venue keeps counts as revenue', async () => {
     const late = await slotAhead(30); // 30 hours ahead: inside the 50% tier
     const free = await slotAhead(60); // 60 hours ahead: free cancellation
     const book = (slotId: string) => request(app).post('/api/bookings').set(as(player)).send({ slot_id: slotId, payment_method: 'wallet', idempotency_key: randomUUID() });
@@ -88,7 +87,7 @@ describe('partial refunds', () => {
     expect(summary.body.refundedAmount).toBe(4500);
   });
 
-  it.skip('an owner’s refund of a completed booking gives everything back and leaves no revenue', async () => {
+  it('an owner’s refund of a completed booking gives everything back and leaves no revenue', async () => {
     const s = await slotAhead(72);
     const id = (await request(app).post('/api/bookings').set(as(player)).send({ slot_id: s.id, payment_method: 'wallet', idempotency_key: randomUUID() })).body.booking.id as string;
     // The owner cancels: always a full refund, whatever the policy says.

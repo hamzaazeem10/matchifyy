@@ -44,11 +44,15 @@ describe('under concurrency', () => {
 
   it('twelve players booking the same slot at once: exactly one gets it', async () => {
     const players = await Promise.all(Array.from({ length: 12 }, () => register(uniqueUser())));
-    const results = await Promise.all(players.map((p) => request(app).post('/api/bookings').set(as(p)).send({ slot_id: slots[0], payment_method: 'cash', idempotency_key: randomUUID() })));
+    await Promise.all(players.map((p) => request(app).post('/api/wallet/topup').set(as(p)).send({ amount: 5000, idempotency_key: randomUUID() })));
+    const results = await Promise.all(players.map((p) => request(app).post('/api/bookings').set(as(p)).send({ slot_id: slots[0], payment_method: 'wallet', idempotency_key: randomUUID() })));
     expect(results.filter((r) => r.status === 201)).toHaveLength(1);
     expect(results.filter((r) => r.status !== 201).every((r) => r.status === 409)).toBe(true);
     const { rows } = await pool.query(`SELECT count(*)::int AS n FROM bookings WHERE slot_id = $1 AND booking_status NOT IN ('Cancelled', 'Rejected')`, [slots[0]]);
     expect(rows[0].n).toBe(1);
+    // Everyone who didn't get it still has all their money.
+    const balances = await pool.query<{ b: string }>(`SELECT wallet_balance::text AS b FROM users WHERE user_id = ANY($1::bigint[])`, [players.map((p) => p.user.id)]);
+    expect(balances.rows.map((r) => Number(r.b)).sort((a, b) => a - b)).toEqual([2000, ...Array(11).fill(5000)]);
   });
 
   it('a player booking two overlapping courts at once gets only one', async () => {
@@ -61,17 +65,7 @@ describe('under concurrency', () => {
     expect(results.map((r) => r.status).sort()).toEqual([201, 422]);
   });
 
-  it('refuses paying from the wallet or by card: players pay the venue owner directly', async () => {
-    const p = await register(uniqueUser());
-    for (const method of ['wallet', 'card']) {
-      const res = await request(app).post('/api/bookings').set(as(p)).send({ slot_id: slots[1], payment_method: method, idempotency_key: randomUUID() });
-      expect(res.status).toBe(422);
-      expect(res.body.message).toMatch(/send the payment details to the owner/);
-    }
-  });
-
-  // Wallet payments for bookings were removed (players pay the venue owner directly); kept for the history.
-  it.skip('one wallet paying for five bookings at once never goes below zero', async () => {
+  it('one wallet paying for five bookings at once never goes below zero', async () => {
     const p = await register(uniqueUser());
     await request(app).post('/api/wallet/topup').set(as(p)).send({ amount: 7000, idempotency_key: randomUUID() });
     const results = await Promise.all(slots.slice(1, 6).map((id) => request(app).post('/api/bookings').set(as(p)).send({ slot_id: id, payment_method: 'wallet', idempotency_key: randomUUID() })));
@@ -81,14 +75,17 @@ describe('under concurrency', () => {
     expect(Number(rows[0]!.b)).toBe(1000);
   });
 
-  it('the same request sent twice books once', async () => {
+  it('the same request sent twice books and charges once', async () => {
     const p = await register(uniqueUser());
+    await request(app).post('/api/wallet/topup').set(as(p)).send({ amount: 5000, idempotency_key: randomUUID() });
     const key = randomUUID();
-    const [a, b] = (await Promise.all([0, 1].map(() => request(app).post('/api/bookings').set(as(p)).send({ slot_id: slots[6], payment_method: 'cash', idempotency_key: key })))) as [request.Response, request.Response];
+    const [a, b] = (await Promise.all([0, 1].map(() => request(app).post('/api/bookings').set(as(p)).send({ slot_id: slots[6], payment_method: 'wallet', idempotency_key: key })))) as [request.Response, request.Response];
     expect([a.status, b.status].sort()).toEqual([200, 201]); // the second gets the first one's booking
     expect(a.body.booking.id).toBe(b.body.booking.id);
+    const { rows } = await pool.query<{ b: string }>('SELECT wallet_balance::text AS b FROM users WHERE user_id = $1', [p.user.id]);
     const booked = await pool.query(`SELECT count(*)::int AS n FROM bookings WHERE user_id = $1`, [p.user.id]);
     expect(booked.rows[0].n).toBe(1);
+    expect(Number(rows[0]!.b)).toBe(2000);
   });
 });
 

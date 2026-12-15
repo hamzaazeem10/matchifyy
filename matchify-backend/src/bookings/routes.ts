@@ -100,8 +100,9 @@ bookingsRouter.post('/', requireRole('player', 'team_captain'), requireVerifiedE
   const slotId = parseId(body.slot_id, 'Slot');
   // Matchify takes no online payments and has no wallet: a player pays the venue owner from their own bank app and
   // sends the details, and the owner approves or rejects them (payments/manual.ts). The apps offer only that; older
-  // versions may still send wallet or card, so say what to do instead. (Cash at the venue is offline and still accepted.)
-  if (body.payment_method === 'wallet' || body.payment_method === 'card') {
+  // versions may still send wallet or card, so say what to do instead. (Cash at the venue is offline and still accepted;
+  // WALLET_PAYMENTS=on brings wallet payments back, for the tests.)
+  if (body.payment_method === 'card' || (body.payment_method === 'wallet' && !config.WALLET_PAYMENTS)) {
     throw new HttpError(422, 'Pay the venue directly: book with bank transfer, send the money from your bank app, then send the payment details to the owner for approval.');
   }
 

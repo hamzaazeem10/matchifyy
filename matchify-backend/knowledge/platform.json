@@ -62,7 +62,7 @@
       "tags": ["pay", "payment", "payments", "cash", "card", "bank", "transfer", "wallet", "method", "methods", "fail", "failed", "paise", "charged", "deducted", "online"],
       "text": "Paying for a booking: Matchify takes no online payments and has no wallet. There is one way to pay: after booking, the player sees the venue owner's bank account and QR code, sends the money from their own bank or wallet app, then sends the payment details on the booking (the amount, the bank's transaction reference and a screenshot of the receipt). The owner checks their account and approves or rejects it; the booking is confirmed once the owner approves, and a rejected payment can be sent again. The slot is held while the player sends the details. Pressing the book button twice still makes one booking. Matchify never takes, holds or moves the money.",
       "sources": [
-        { "path": "matchify-backend/src/bookings/routes.ts", "contains": "if (body.payment_method === 'wallet' || body.payment_method === 'card')" },
+        { "path": "matchify-backend/src/bookings/routes.ts", "contains": "if (body.payment_method === 'card' || (body.payment_method === 'wallet' && !config.WALLET_PAYMENTS))" },
         { "path": "matchify-backend/src/bookings/routes.ts", "contains": "Bank transfers wait for the money to arrive" },
         { "path": "matchify-backend/src/people/reliability.ts", "contains": "export const LOW_RELIABILITY = 40;" },
         { "path": "matchify-backend/src/wallet/routes.ts", "contains": "Top-ups and payouts are simulated for the project: no real money moves." }
@@ -323,7 +323,7 @@
       "tags": ["card", "credit", "debit", "gateway", "jazzcash", "easypaisa", "online", "live", "chat", "reschedule", "mobile", "android", "ios", "sms", "real"],
       "text": "Matchify doesn't offer these today: card or any other online payment (players pay the venue owner directly and the owner approves it), a Matchify wallet, live chat with a person (support replies to tickets) and automatic rescheduling (cancel and book again). There is no announced date for any of these.",
       "sources": [
-        { "path": "matchify-backend/src/bookings/routes.ts", "contains": "if (body.payment_method === 'wallet' || body.payment_method === 'card')" },
+        { "path": "matchify-backend/src/bookings/routes.ts", "contains": "if (body.payment_method === 'card' || (body.payment_method === 'wallet' && !config.WALLET_PAYMENTS))" },
         { "path": "matchify-backend/src/wallet/routes.ts", "contains": "Top-ups and payouts are simulated for the project: no real money moves." }
       ]
     }
