@@ -391,7 +391,8 @@ export const bookingService = {
   },
 
   /** Rejects a pending request or cancels a confirmed booking. Frees the slot and refunds a paid booking. */
-  async cancel(id: string, cancelledBy: 'owner' | 'player' = 'owner'): Promise<BookingWithDetails> {
+  /** `reason`: why the venue declined or cancelled; the player sees it. */
+  async cancel(id: string, cancelledBy: 'owner' | 'player' = 'owner', reason?: string): Promise<BookingWithDetails> {
     if (bookingsMock()) {
       const booking = find(id);
       if (booking.status !== 'pending' && booking.status !== 'confirmed') {
@@ -399,6 +400,7 @@ export const bookingService = {
       }
       const now = new Date().toISOString();
       booking.status = 'cancelled';
+      if (reason?.trim()) booking.cancellationReason = reason.trim();
       booking.history.push({ id: `e_${booking.history.length + 1}`, label: 'Booking cancelled', at: now, tone: 'danger' });
       if (booking.payment.status === 'paid') {
         booking.payment.status = 'refunded';
@@ -411,14 +413,14 @@ export const bookingService = {
       slotService.releaseSlot(booking.slot_id);
       eventBus.emit('booking.cancelled', clone(booking));
       if (cancelledBy === 'owner' && appCreated.has(booking.id)) {
-        notificationService.push('player', { category: 'booking', title: 'Booking cancelled', message: `${booking.facilityName} cancelled ${describeSlot(booking)}.${booking.payment.status === 'refunded' ? ' Your payment was refunded.' : ''}`, actionPath: '/my-bookings' });
+        notificationService.push('player', { category: 'booking', title: 'Booking cancelled', message: `${booking.facilityName} cancelled ${describeSlot(booking)}.${reason?.trim() ? ` Reason: ${reason.trim()}` : ''}${booking.payment.status === 'refunded' ? ' Your payment was refunded.' : ''}`, actionPath: '/my-bookings' });
       }
       if (cancelledBy === 'player') {
         notificationService.push('ground_owner', { category: 'booking', title: 'Booking cancelled', message: `${booking.player_name} cancelled ${describeSlot(booking)}. The slot is available again.`, actionPath: `/bookings/${booking.id}` });
       }
       return mockDelay(clone(booking), 450);
     }
-    return api.patch<BookingWithDetails>(`/bookings/${id}/cancel`, {});
+    return api.patch<BookingWithDetails>(`/bookings/${id}/cancel`, reason?.trim() ? { reason: reason.trim() } : {});
   },
 
   /** Refunds a paid payment. In production the payment provider confirms this; the UI never assumes success. */

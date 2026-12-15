@@ -35,6 +35,11 @@ describe('Admins page', () => {
     await user.type(within(dialog).getByLabelText('Full name'), 'Ayesha Junior');
     await user.type(within(dialog).getByLabelText('Email'), 'ayesha.junior@example.com');
     await user.type(within(dialog).getByLabelText('First password'), 'Junior#2026');
+    await user.type(within(dialog).getByLabelText('Confirm password'), 'Junior#2027');
+    await user.click(within(dialog).getByRole('button', { name: 'Add admin' }));
+    expect(await within(dialog).findByText('The passwords don’t match.')).toBeTruthy();
+    await user.clear(within(dialog).getByLabelText('Confirm password'));
+    await user.type(within(dialog).getByLabelText('Confirm password'), 'Junior#2026');
     await user.click(within(dialog).getByRole('button', { name: 'Add admin' }));
     expect(await screen.findByText('Ayesha Junior', {}, WAIT)).toBeTruthy();
     expect(screen.getByText('Junior admin')).toBeTruthy();

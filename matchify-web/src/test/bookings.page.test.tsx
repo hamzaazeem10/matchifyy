@@ -137,13 +137,18 @@ describe('Booking actions', () => {
     const d = await screen.findByRole('dialog', { name: `Booking ${booking.reference}` }, WAIT);
 
     await user.click(within(d).getByRole('button', { name: 'Cancel booking' }));
-    const confirmDialog = await screen.findByRole('dialog', { name: 'Cancel this booking?' });
+    const confirmDialog = await screen.findByRole('dialog', { name: 'Cancel this booking' });
     expect(within(confirmDialog).getByText(/will be refunded/i)).toBeTruthy(); // consequence is spelled out
+    // The player is told why: a reason is required.
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Cancel booking' }));
+    expect(await within(confirmDialog).findByText(/Give a reason/)).toBeTruthy();
+    await user.type(within(confirmDialog).getByLabelText('Reason for the player'), 'Court closed for repairs');
     await user.click(within(confirmDialog).getByRole('button', { name: 'Cancel booking' }));
 
     expect(await screen.findByText('Booking cancelled', {}, WAIT)).toBeTruthy();
     await waitFor(() => expect(within(drawer()).getByText('Refunded')).toBeTruthy(), WAIT);
     expect(slotService.getSnapshot().find((s) => s.id === booking.slot_id)?.status).toBe('available');
+    expect((await bookingService.getById(booking.id)).cancellationReason).toBe('Court closed for repairs');
   });
 
   it('lets the owner back out of a cancellation without changing anything', async () => {
@@ -152,8 +157,8 @@ describe('Booking actions', () => {
     await openBookings(`/bookings/${booking.id}`);
     const d = await screen.findByRole('dialog', { name: `Booking ${booking.reference}` }, WAIT);
     await user.click(within(d).getByRole('button', { name: 'Cancel booking' }));
-    const confirmDialog = await screen.findByRole('dialog', { name: 'Cancel this booking?' });
-    await user.click(within(confirmDialog).getByRole('button', { name: 'Keep booking' }));
+    const confirmDialog = await screen.findByRole('dialog', { name: 'Cancel this booking' });
+    await user.click(within(confirmDialog).getByRole('button', { name: 'Cancel' }));
     expect((await bookingService.getById(booking.id)).status).toBe('confirmed');
   });
 });
