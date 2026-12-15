@@ -8,7 +8,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { authService } from '@/services/authService';
 import { isValidPkMobile } from '@/utils/validation';
-import { currentTheme } from '@/utils/theme';
+import { currentTheme, onThemeChange } from '@/utils/theme';
 import { roleDescriptions, roleLabels } from '@/utils/roles';
 import type { GoogleSignupDetails, GoogleSignupNeeded } from '@/types';
 
@@ -109,6 +109,10 @@ export function GoogleSignIn({ text = 'continue_with', defaultRole = 'player', o
     };
   }, []);
 
+  // Google's button is drawn for one theme, so it is drawn again when the theme switches.
+  const [theme, setTheme] = useState(currentTheme);
+  useEffect(() => onThemeChange(setTheme), []);
+
   useEffect(() => {
     if (!clientId || !buttonRef.current) return;
     let active = true;
@@ -120,7 +124,7 @@ export function GoogleSignIn({ text = 'continue_with', defaultRole = 'player', o
         // Google's own button does the sign-in (popup, ID token). Its dark version suits the dark theme.
         google.accounts.id.renderButton(buttonRef.current, {
           type: 'standard',
-          theme: currentTheme() === 'dark' ? 'filled_black' : 'outline',
+          theme: theme === 'dark' ? 'filled_black' : 'outline',
           size: 'large',
           shape: 'pill',
           text,
@@ -133,7 +137,7 @@ export function GoogleSignIn({ text = 'continue_with', defaultRole = 'player', o
     return () => {
       active = false;
     };
-  }, [clientId, text, onError]);
+  }, [clientId, text, onError, theme]);
 
   async function finishSignup(e: FormEvent) {
     e.preventDefault();
@@ -169,7 +173,7 @@ export function GoogleSignIn({ text = 'continue_with', defaultRole = 'player', o
           transparent or covered (a guard against tricking people into signing in), so an invisible Google button over
           a styled one silently did nothing in Chrome. */}
       <div className="relative mx-auto flex min-h-10 w-full max-w-[400px] justify-center">
-        <div ref={buttonRef} className={['flex w-full justify-center', busy ? 'pointer-events-none opacity-60' : ''].join(' ')} />
+        <div ref={buttonRef} className={['gsi-button flex w-full justify-center', busy ? 'pointer-events-none opacity-60' : ''].join(' ')} />
         {!rendered && <span className="text-sm text-text-faint">Loading Google sign-in…</span>}
         {busy && !pending && (
           <span className="absolute inset-0 flex items-center justify-center gap-2 rounded-full bg-surface/80 text-sm text-text" role="status">
