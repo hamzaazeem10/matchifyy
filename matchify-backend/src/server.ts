@@ -12,6 +12,7 @@ import { log } from './logger.js';
 import { runMigrations } from './cli/runMigrations.js';
 import { migrationAdvice, missingMigrations } from './schemaCheck.js';
 import { ensureMainAdmin } from './admin/admins.js';
+import { seedDemoOnStart } from './demo/onStart.js';
 
 async function main() {
   const { rows } = await pool.query<{ timezone: string }>('SHOW timezone');
@@ -60,6 +61,8 @@ async function main() {
 
   const server = createApp().listen(config.PORT, () => {
     log.info(`Matchify API listening on http://localhost:${config.PORT}/api`);
+    // DEMO_SEED + DEMO_PASSWORD: demo data, once, in the background (demo/onStart.ts).
+    void seedDemoOnStart();
   });
 
   // Completes finished sessions (paying owners for wallet bookings) and expires requests nobody confirmed in time.
