@@ -116,7 +116,7 @@ describe('creating bookings', () => {
   it('refuses card payments, and owners booking', async () => {
     const card = await book(player, slotsA[10]!, 'card');
     expect(card.status).toBe(422);
-    expect(card.body.message).toMatch(/Top up your wallet/);
+    expect(card.body.message).toMatch(/send the payment details to the owner/);
     expect((await book(owner, slotsA[10]!, 'cash')).status).toBe(403);
   });
 

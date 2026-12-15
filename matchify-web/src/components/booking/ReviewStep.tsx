@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { InjuryAdvisory } from '@/components/ai/InjuryRisk';
-import { CalendarCheck, Clock, ShieldCheck, Wallet } from 'lucide-react';
+import { CalendarCheck, Clock, ShieldCheck, Landmark } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import type { ChosenSlot } from '@/components/booking/BookingSummary';
@@ -69,9 +69,9 @@ export function ReviewStep({ facility, chosen, onBack, onContinue }: ReviewStepP
             body={rules.freeCancellationHours === 0 ? 'Once booked, contact the facility if you can’t make it.' : 'Cancel before then and any payment is refunded to you.'}
           />
           <Rule
-            icon={Wallet}
-            title={rules.requireAdvancePayment ? 'Payment required now' : 'Pay now or at the venue'}
-            body={rules.requireAdvancePayment ? 'This facility needs payment up front, from your wallet or by bank transfer.' : 'You can pay from your Matchify wallet, by bank transfer, or in cash when you arrive.'}
+            icon={Landmark}
+            title="Pay the owner directly"
+            body="Send the money from your own bank app, then send the payment details to the owner. Your booking is confirmed once they approve it."
           />
           <Rule icon={ShieldCheck} title="Your slot is held" body="Once you complete the next step, nobody else can book this slot." />
         </ul>

@@ -60,6 +60,7 @@ export function Bookings() {
     ...defaultFilters,
     from: parseDate(searchParams.get('from')),
     to: parseDate(searchParams.get('to')),
+    facilityId: searchParams.get('facility') ?? 'all',
   }));
   const [status, setStatus] = useState<BookingStatus | 'all'>(() => parseStatus(searchParams.get('status')));
   const [page, setPage] = useState(1);

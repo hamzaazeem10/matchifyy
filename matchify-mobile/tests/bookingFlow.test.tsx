@@ -98,37 +98,24 @@ describe('idempotency keys', () => {
 describe('booking a court', () => {
   const params = { slotId: '77', facilityName: 'Arena One', courtName: 'Court A', sportName: 'Futsal', date: '2027-01-10', start: '18:00', end: '19:00', price: '3000', autoConfirm: '1', prepay: '0', freeHours: '24' };
 
-  it('books from the wallet with one key, and opens the new booking', async () => {
+  it('books with the one way to pay, the owner-approved transfer, with one key, and opens the new booking', async () => {
     await session.start(sessionFor(1, player));
     mockParams = params;
-    answer('GET /wallet', { json: { balance: 5000, recent: [], demoMoney: true } });
-    answer('POST /bookings', { status: 201, json: { booking: booking({ id: '90' }), outcome: 'confirmed' } });
+    answer('POST /bookings', { status: 201, json: { booking: booking({ id: '90', status: 'pending' }), outcome: 'awaiting_payment' } });
     await show(<Book />);
-    expect(await screen.findByText('Wallet balance: PKR 5,000')).toBeTruthy();
+    expect(await screen.findByText('4. The owner approves')).toBeTruthy();
+    expect(screen.queryByText(/wallet/i)).toBeNull();
+    expect(screen.queryByText('At the venue')).toBeNull();
     fireEvent.press(screen.getByTestId('confirm-booking'));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith('/booking/90'));
     const sent = callsTo('POST /bookings')[0]!.body;
-    expect(sent).toMatchObject({ slot_id: '77', payment_method: 'wallet' });
+    expect(sent).toMatchObject({ slot_id: '77', payment_method: 'bank_transfer' });
     expect(sent.idempotency_key).toMatch(/^[0-9a-f-]{36}$/);
   });
 
-  it('won’t book from a wallet that is short, and offers paying at the venue', async () => {
-    await session.start(sessionFor(1, player));
-    mockParams = params;
-    answer('GET /wallet', { json: { balance: 1000, recent: [] } });
-    answer('POST /bookings', { status: 201, json: { booking: booking({ id: '91', status: 'pending' }), outcome: 'awaiting_owner' } });
-    await show(<Book />);
-    expect(await screen.findByText(/isn’t enough for this booking/)).toBeTruthy();
-    fireEvent.press(screen.getByText('At the venue'));
-    expect(await screen.findByText('Pay in cash when you arrive.')).toBeTruthy();
-    fireEvent.press(screen.getByTestId('confirm-booking'));
-    await waitFor(() => expect(callsTo('POST /bookings')[0]!.body.payment_method).toBe('cash'));
-  });
-
-  it('hides paying at the venue when the venue wants payment up front, and shows a taken slot', async () => {
+  it('shows a taken slot', async () => {
     await session.start(sessionFor(1, player));
     mockParams = { ...params, prepay: '1' };
-    answer('GET /wallet', { json: { balance: 5000, recent: [] } });
     answer('POST /bookings', { status: 409, json: { message: 'Sorry, that slot was just booked by someone else. Please choose another time.' } });
     await show(<Book />);
     expect(screen.queryByText('At the venue')).toBeNull();

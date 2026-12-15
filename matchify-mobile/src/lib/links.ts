@@ -19,7 +19,6 @@ export function appPath(webPath: unknown, role: RoleName): string {
   const facility = id('discover');
   if (facility) return `/facility/${facility}`;
   if (path === '/discover' && isPlayer(role)) return '/discover';
-  if (path === '/wallet' && (isPlayer(role) || role === 'ground_owner')) return '/wallet';
   if ((path === '/facilities' || path === '/courts') && ownsVenues(role)) return '/venues';
   const venue = id('facilities');
   if (venue && ownsVenues(role)) return `/venue/${venue}`;

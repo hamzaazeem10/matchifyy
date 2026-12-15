@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { screen } from '@testing-library/react';
 import { renderApp, signInAs } from '@/test/renderApp';
-import { DEMO_ACCOUNTS } from '@/data/demoAccounts';
 import { walletService, postMockWallet } from '@/services/walletService';
 import { getBookingActions } from '@/utils/bookingActions';
 import { getNavSections } from '@/utils/navigation';
@@ -37,45 +35,17 @@ describe('walletService (demo)', () => {
   });
 });
 
-describe('wallet navigation', () => {
-  it('is in the menu for players, captains and owners, not admins', () => {
-    const has = (role: Parameters<typeof getNavSections>[0]) => getNavSections(role).some((s) => s.items.some((i) => i.path === '/wallet'));
-    expect(has('player')).toBe(true);
-    expect(has('team_captain')).toBe(true);
-    expect(has('ground_owner')).toBe(true);
-    expect(has('admin')).toBe(false);
+describe('no wallet in the app', () => {
+  it('is in nobody’s menu: players pay the venue owner directly', () => {
+    for (const role of ['player', 'team_captain', 'ground_owner', 'facility_staff', 'admin'] as const) {
+      expect(getNavSections(role).some((s) => s.items.some((i) => i.path === '/wallet'))).toBe(false);
+    }
   });
-});
 
-describe('Wallet page', () => {
-  it('lets a player top up and shows the transaction', async () => {
-    const user = userEvent.setup();
+  it('has no page any more', async () => {
     signInAs('player');
     renderApp('/wallet');
-    expect(await screen.findByRole('heading', { name: 'Wallet' }, WAIT)).toBeTruthy();
-    const before = (await walletService.get(DEMO_ACCOUNTS.player.id)).balance;
-
-    await user.click(await screen.findByRole('button', { name: 'Add money' }, WAIT));
-    expect(await screen.findByText('Enter an amount.')).toBeTruthy();
-    await user.type(screen.getByLabelText('Top-up amount (PKR)'), '50');
-    await user.click(screen.getByRole('button', { name: 'Add money' }));
-    expect(await screen.findByText(/smallest amount is PKR 100/)).toBeTruthy();
-
-    await user.clear(screen.getByLabelText('Top-up amount (PKR)'));
-    await user.click(screen.getByRole('button', { name: 'PKR 2,500' }));
-    await user.click(screen.getByRole('button', { name: 'Add money' }));
-    await waitFor(() => expect(screen.getByTestId('wallet-page-balance').textContent).toBe(`PKR ${(before + 2500).toLocaleString('en-PK')}`), WAIT);
-    expect(await screen.findByText('Top-up', {}, WAIT)).toBeTruthy();
-    expect(screen.queryByRole('heading', { name: 'Withdraw to bank' })).toBeNull();
-  });
-
-  it('gives owners a withdrawal form that refuses more than the balance', async () => {
-    signInAs('ground_owner');
-    renderApp('/wallet');
-    expect(await screen.findByRole('heading', { name: 'Withdraw to bank' }, WAIT)).toBeTruthy();
-    const card = screen.getByRole('heading', { name: 'Withdraw to bank' }).closest('div.rounded-3xl') as HTMLElement;
-    const balance = (await walletService.get(DEMO_ACCOUNTS.ground_owner.id)).balance;
-    expect((within(card).getByRole('button', { name: 'Withdraw' }) as HTMLButtonElement).disabled).toBe(balance < 100);
+    expect(await screen.findByRole('heading', { name: 'Out of bounds' }, WAIT)).toBeTruthy(); // the Not Found page
   });
 });
 

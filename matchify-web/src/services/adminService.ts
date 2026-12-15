@@ -12,6 +12,7 @@ import { PLAYER_POOL, playerIdFor } from '@/data/bookingsData';
 import { mockCredentials } from '@/data/mockCredentials';
 import { approvals, suspensions } from '@/data/moderation';
 import type {
+  AdminAccount,
   AdminFacilityList,
   AdminFacilityRow,
   AdminFacilityQuery,
@@ -38,6 +39,18 @@ export const MIN_REASON_LENGTH = 5;
 function requireAdmin(admin: AuthUser, what = 'do that'): void {
   if (admin.role !== 'admin') throw new ApiRequestError(`Only admins can ${what}.`, 403);
 }
+
+/** Without a level (demo accounts, an older API) an admin counts as the main admin. */
+export const isMainAdmin = (user: AuthUser | null | undefined) => user?.role === 'admin' && user.admin_level !== 'junior';
+
+function requireMainAdmin(admin: AuthUser): void {
+  if (!isMainAdmin(admin)) throw new ApiRequestError('Only the main admin can add or remove admins.', 403);
+}
+
+/** Demo mode: the seeded admin is the main admin. */
+let demoAdmins: AdminAccount[] = [
+  { id: 'usr_admin_01', fullName: 'Sibtain Khan', email: 'admin@matchify.app', level: 'main', joinedAt: '2026-01-05T09:00:00.000Z', status: 'active' },
+];
 
 function paginate<T>(rows: T[], page = 1, pageSize = DEFAULT_ADMIN_PAGE_SIZE) {
   const total = rows.length;
@@ -124,6 +137,44 @@ export const adminService = {
       );
     }
     return api.get<AdminOverview>('/admin/overview');
+  },
+
+  // ---- Admins ------------------------------------------------------------------------------------------
+  // The main admin adds and removes junior admins; juniors can only see the list (the API enforces it too).
+
+  async listAdmins(admin: AuthUser): Promise<AdminAccount[]> {
+    if (!isLive('reports')) {
+      requireAdmin(admin, 'see the admins');
+      return mockDelay([...demoAdmins], 250);
+    }
+    return api.get<AdminAccount[]>('/admin/admins');
+  },
+
+  async addAdmin(admin: AuthUser, input: { fullName: string; email: string; password: string }): Promise<AdminAccount> {
+    if (!isLive('reports')) {
+      requireMainAdmin(admin);
+      const email = input.email.trim().toLowerCase();
+      if (demoAdmins.some((a) => a.email === email) || directory().some((u) => u.email.toLowerCase() === email)) {
+        throw new ApiRequestError('An account with that email already exists.', 409);
+      }
+      const added: AdminAccount = { id: `usr_admin_${Date.now()}`, fullName: input.fullName.trim(), email, level: 'junior', joinedAt: new Date().toISOString(), status: 'active' };
+      demoAdmins = [...demoAdmins, added];
+      return mockDelay(added, 300);
+    }
+    return api.post<AdminAccount>('/admin/admins', input);
+  },
+
+  async removeAdmin(admin: AuthUser, id: string): Promise<void> {
+    if (!isLive('reports')) {
+      requireMainAdmin(admin);
+      const target = demoAdmins.find((a) => a.id === id);
+      if (!target) throw new ApiRequestError('Admin not found.', 404);
+      if (target.level === 'main') throw new ApiRequestError('The main admin can’t be removed.', 403);
+      demoAdmins = demoAdmins.filter((a) => a.id !== id);
+      await mockDelay(null, 250);
+      return;
+    }
+    await api.delete(`/admin/admins/${encodeURIComponent(id)}`);
   },
 
   // ---- Users -------------------------------------------------------------------------------------------

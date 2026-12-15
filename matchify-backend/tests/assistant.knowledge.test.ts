@@ -21,7 +21,7 @@ afterAll(() => pool.end());
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const real = () => JSON.parse(readFileSync(KNOWLEDGE_FILE, 'utf8')) as KnowledgeFile;
 /** "Today" for the checks: the newest verifiedOn in the file (no section may be dated after it). */
-const VERIFIED = '2026-12-10';
+const VERIFIED = '2026-12-15';
 const errors = (raw: unknown, today = VERIFIED) => validateKnowledge(raw, knowledgeValues(), today).problems.filter((p) => p.level === 'error');
 
 /** The real file with one section changed. */
@@ -46,9 +46,9 @@ describe('the real knowledge file', () => {
       overview: 'implemented',
       launch_market: 'planned',
       discover_booking: 'implemented',
-      payments: 'partial',
+      payments: 'implemented',
       cancel_refund: 'implemented',
-      wallet: 'partial',
+      wallet: 'unavailable',
       reliability: 'implemented',
       matches_teams: 'implemented',
       tournaments: 'implemented',
@@ -88,7 +88,7 @@ describe('the real knowledge file', () => {
     const [refunds] = retrieveKnowledge('how do refunds work if I cancel');
     expect(refunds!.id).toBe('cancel_refund');
     expect(refunds!.text).toMatch(/Not confirmed \(say you can't verify this\): How long a venue takes/);
-    expect(retrieveKnowledge('can I top up my wallet').find((s) => s.id === 'wallet')!.text).toMatch(/^Partly available: .*simulated/);
+    expect(retrieveKnowledge('can I top up my wallet').find((s) => s.id === 'wallet')!.text).toMatch(/^Not available: .*no longer has a wallet/);
     expect(retrieveKnowledge('can I pay by card or jazzcash').map((s) => s.id)).toContain('not_available');
     // Amenities exist (migration 013) and are per venue: never "not available", never "every venue has them".
     const amenities = retrieveKnowledge('does the venue have parking and other amenities');
@@ -232,7 +232,7 @@ describe('admin endpoints', () => {
     const res = await request(app).get('/api/ai/knowledge').set(as(admin));
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ ok: true, version: real().version, usingPreviousVersion: false });
-    expect(res.body.sections.find((s: { id: string }) => s.id === 'wallet')).toMatchObject({ status: 'partial', unverified: 1 });
+    expect(res.body.sections.find((s: { id: string }) => s.id === 'wallet')).toMatchObject({ status: 'unavailable', unverified: 1 });
 
     const reload = await request(app).post('/api/ai/knowledge/reload').set(as(admin));
     expect(reload.status).toBe(200);
@@ -246,7 +246,7 @@ describe('admin endpoints', () => {
       ok: true,
       version: real().version,
       sections: 23,
-      byStatus: { implemented: 15, partial: 6, planned: 1, unavailable: 1 },
+      byStatus: { implemented: 16, partial: 4, planned: 1, unavailable: 2 },
       usingPreviousVersion: false,
     });
   });
@@ -266,6 +266,6 @@ describe('npm run knowledge:check', () => {
     expect(ok.code).toBe(0);
     const stale = await run(['--today=2027-06-01']);
     expect(stale.code).toBe(1);
-    expect(stale.out).toMatch(/\[wallet\] Last verified 175 days ago \(over 90\)/);
+    expect(stale.out).toMatch(/\[wallet\] Last verified 168 days ago \(over 90\)/);
   }, 60_000);
 });

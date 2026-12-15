@@ -57,12 +57,12 @@
     {
       "id": "payments",
       "title": "Paying for a booking",
-      "status": "partial",
-      "verifiedOn": "2026-12-08",
+      "status": "implemented",
+      "verifiedOn": "2026-12-15",
       "tags": ["pay", "payment", "payments", "cash", "card", "bank", "transfer", "wallet", "method", "methods", "fail", "failed", "paise", "charged", "deducted", "online"],
-      "text": "Payment methods: the Matchify wallet (paid at once), bank transfer (the booking is held until the venue marks the transfer received; use the booking reference, like BK-10042, with the transfer) or cash at the venue. Card and other online payments are not available. A venue can require payment up front, which rules out cash. Players with a reliability score below {{limits.lowReliability}} can't choose cash until their score recovers. Pressing the book button twice still makes one booking. The wallet's money is simulated in this version (see the wallet section), so no real money moves through Matchify.",
+      "text": "Paying for a booking: Matchify takes no online payments and has no wallet. There is one way to pay: after booking, the player sees the venue owner's bank account and QR code, sends the money from their own bank or wallet app, then sends the payment details on the booking (the amount, the bank's transaction reference and a screenshot of the receipt). The owner checks their account and approves or rejects it; the booking is confirmed once the owner approves, and a rejected payment can be sent again. The slot is held while the player sends the details. Pressing the book button twice still makes one booking. Matchify never takes, holds or moves the money.",
       "sources": [
-        { "path": "matchify-backend/src/bookings/routes.ts", "contains": "if (body.payment_method === 'card')" },
+        { "path": "matchify-backend/src/bookings/routes.ts", "contains": "if (body.payment_method === 'card' || (body.payment_method === 'wallet' && !config.WALLET_PAYMENTS))" },
         { "path": "matchify-backend/src/bookings/routes.ts", "contains": "Bank transfers wait for the money to arrive" },
         { "path": "matchify-backend/src/people/reliability.ts", "contains": "export const LOW_RELIABILITY = 40;" },
         { "path": "matchify-backend/src/wallet/routes.ts", "contains": "Top-ups and payouts are simulated for the project: no real money moves." }
@@ -88,10 +88,10 @@
     {
       "id": "wallet",
       "title": "Wallet",
-      "status": "partial",
-      "verifiedOn": "2026-12-08",
+      "status": "unavailable",
+      "verifiedOn": "2026-12-15",
       "tags": ["wallet", "balance", "top", "topup", "recharge", "withdraw", "withdrawal", "payout", "real", "money"],
-      "text": "Wallet: players add money to their Matchify wallet (PKR 100 to PKR 50,000 at a time) and pay bookings from it in one tap; refunds of wallet payments return to it at once, and the balance can never go below zero. Owners are credited in their wallet when a wallet-paid session is completed, and can request a payout from the Wallet page. In this version top-ups and payouts are simulated: no real money is charged or paid out.",
+      "text": "Wallet: Matchify no longer has a wallet. Players pay the venue owner directly from their own bank app and send the payment details for the owner to approve (see paying for a booking). Bookings paid from a wallet before this change are still refunded to it if cancelled.",
       "unverified": [
         "When real-money top-ups and payouts will be connected: no date is set."
       ],
@@ -108,7 +108,7 @@
       "status": "implemented",
       "verifiedOn": "2026-12-08",
       "tags": ["reliability", "score", "no-show", "noshow", "absent", "attendance", "penalty", "trust"],
-      "text": "Reliability score (0 to 100): round(100 × (sessions attended + 4) ÷ (attended + 2 × no-shows + 5)), moved by up to 8 points by the average rating other players give (4 points per star above or below 3). New players start at 80, and a no-show counts double. Venues record attendance. Below {{limits.lowReliability}}, a player can't pay cash at the venue (wallet or bank transfer only) until the score recovers by turning up to bookings. Owners see a warning on bookings by players with a low score.",
+      "text": "Reliability score (0 to 100): round(100 × (sessions attended + 4) ÷ (attended + 2 × no-shows + 5)), moved by up to 8 points by the average rating other players give (4 points per star above or below 3). New players start at 80, and a no-show counts double. Venues record attendance. Owners see a warning on bookings by players with a low score.",
       "sources": [
         { "path": "matchify-backend/db/migrations/007_trust_reviews_notifications.sql", "contains": "100.0 * (c.attended + 4) / (c.attended + 2 * c.no_shows + 5)" },
         { "path": "matchify-backend/db/migrations/007_trust_reviews_notifications.sql", "contains": "A new player starts at 80" },
@@ -319,11 +319,11 @@
       "id": "not_available",
       "title": "Not available",
       "status": "unavailable",
-      "verifiedOn": "2026-12-10",
+      "verifiedOn": "2026-12-15",
       "tags": ["card", "credit", "debit", "gateway", "jazzcash", "easypaisa", "online", "live", "chat", "reschedule", "mobile", "android", "ios", "sms", "real"],
-      "text": "Matchify doesn't offer these today: card or other online payments (there is no payment gateway), real-money wallet top-ups and payouts (simulated), live chat with a person (support replies to tickets), automatic rescheduling (cancel and book again) and a separate mobile app (Matchify runs in the web browser). There is no announced date for any of these.",
+      "text": "Matchify doesn't offer these today: card or any other online payment (players pay the venue owner directly and the owner approves it), a Matchify wallet, live chat with a person (support replies to tickets) and automatic rescheduling (cancel and book again). There is no announced date for any of these.",
       "sources": [
-        { "path": "matchify-backend/src/bookings/routes.ts", "contains": "if (body.payment_method === 'card')" },
+        { "path": "matchify-backend/src/bookings/routes.ts", "contains": "if (body.payment_method === 'card' || (body.payment_method === 'wallet' && !config.WALLET_PAYMENTS))" },
         { "path": "matchify-backend/src/wallet/routes.ts", "contains": "Top-ups and payouts are simulated for the project: no real money moves." }
       ]
     }

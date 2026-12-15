@@ -142,7 +142,10 @@ describe('facility approval', () => {
     const open = async () => (await discoveryService.search({ pageSize: 50 })).data.some((f) => f.id === id);
     expect(await open()).toBe(true);
     const slotDate = addDaysISO(todayISO(), 2);
-    const slot = (await discoveryService.getAvailability(id, slotDate)).flatMap((c) => c.slots)[0];
+    // A slot this player could book (not one clashing with a demo booking they already have that day).
+    const slots = (await discoveryService.getAvailability(id, slotDate)).flatMap((c) => c.slots);
+    let slot = slots[0];
+    for (const s of slots) if ((await bookingService.check(player, s.id)).ok) { slot = s; break; }
     expect(slot).toBeTruthy();
 
     approvals.set(id, { facilityId: id, ownerId: owner.id, submittedAt: new Date().toISOString(), status: 'pending' });

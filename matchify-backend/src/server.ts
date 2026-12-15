@@ -11,6 +11,7 @@ import { addressOf, describeSmtpError, isGmailHost, mailer } from './mail.js';
 import { log } from './logger.js';
 import { runMigrations } from './cli/runMigrations.js';
 import { migrationAdvice, missingMigrations } from './schemaCheck.js';
+import { ensureMainAdmin } from './admin/admins.js';
 
 async function main() {
   const { rows } = await pool.query<{ timezone: string }>('SHOW timezone');
@@ -30,6 +31,8 @@ async function main() {
   }
   const missing = await missingMigrations();
   if (missing.length) log.error(`[db] ${migrationAdvice(missing)} Until then /api/health answers 503 and parts of the site fail.`);
+  // ADMIN_EMAIL + ADMIN_PASSWORD: the main admin account exists and signs in with that password.
+  await ensureMainAdmin();
 
   if (config.isProduction && config.MAIL_MODE === 'log') {
     log.warn('[mail] MAIL_MODE=log in production: password-reset and invitation links go to the server log, not to users. Set MAIL_MODE=gmail or smtp.');

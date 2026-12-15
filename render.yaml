@@ -48,6 +48,11 @@ services:
       # Sign in with Google: the OAuth Web client ID (Google Cloud Console > Credentials). Empty = button hidden.
       - key: GOOGLE_CLIENT_ID
         sync: false
+      # The main admin: created or updated at start-up, signs in with exactly this password (see .env.example).
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
       # Push notifications to the Android app: the Firebase service account key (the JSON file from Firebase >
       # Project settings > Service accounts > Generate new private key), on one line or base64 encoded. It holds a
       # private key: paste it in Render only, never commit it. Empty = no push notifications.

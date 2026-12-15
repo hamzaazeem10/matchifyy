@@ -2,7 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { Alert, View } from 'react-native';
 import { useNoShowRisk } from '@/api/ai';
 import { messageOf } from '@/api/http';
-import { useBooking, useCancelBooking, useCancellationPreview, useConfirmBooking, useMarkAttendance, useMarkPaid } from '@/api/queries';
+import { useBooking, useCancelBooking, useCancellationPreview, useConfirmBooking, useMarkAttendance, useMarkPaid, useScorecard } from '@/api/queries';
 import type { Booking, PaymentStatus } from '@/api/types';
 import { useUser } from '@/auth/session';
 import { BookingTracker, CheckInCode, CheckInForm } from '@/components/bookings/CheckIn';
@@ -166,6 +166,26 @@ function NoShowRisk({ booking: b }: { booking: Booking }) {
   return <Notice tone={data.level === 'High' ? 'warning' : 'info'}>{text}</Notice>;
 }
 
+/** The scorer and, once recorded, the final score. Hidden when there's neither (or on an older server). */
+function ScoreSection({ booking }: { booking: Booking }) {
+  const { data } = useScorecard(booking.id, booking.status !== 'cancelled');
+  if (!data || (!data.scorer && !data.result)) return null;
+  const r = data.result;
+  const status = { requested: 'Asked, waiting for an answer', accepted: 'Keeping the score', declined: 'Declined' } as const;
+  return (
+    <Group title="Score">
+      {r && (
+        <Row
+          label={`${r.teamA} ${r.scoreA} – ${r.scoreB} ${r.teamB}`}
+          detail={`${r.scoreA === r.scoreB ? 'A draw' : `${r.scoreA > r.scoreB ? r.teamA : r.teamB} won`} · scored by ${r.recordedBy}${r.notes ? ` · ${r.notes}` : ''}`}
+          last={!data.scorer}
+        />
+      )}
+      {data.scorer && <Row label={`Scorer: ${data.scorer.name}`} detail={data.scorerStatus ? status[data.scorerStatus] : undefined} last />}
+    </Group>
+  );
+}
+
 export default function BookingScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { role } = useUser();
@@ -198,6 +218,7 @@ export default function BookingScreen() {
       <Group title="Payment">
         <Row label={formatPKR(b.total_amount)} detail={`${PAYMENT[b.payment.status] ?? b.payment.status} · ${b.payment.method.replace(/_/g, ' ')}`} last />
       </Group>
+      <ScoreSection booking={b} />
       {b.payment.method === 'bank_transfer' && (isPlayer(role) || worksFacility(role)) && <TransferSection bookingId={b.id} viewer={isPlayer(role) ? 'player' : 'venue'} />}
       {isPlayer(role) && open(b) && (
         <Button label="Find players for this booking" variant="secondary" onPress={() => router.push(`/match/new?bookingId=${b.id}`)} testID="open-match" />

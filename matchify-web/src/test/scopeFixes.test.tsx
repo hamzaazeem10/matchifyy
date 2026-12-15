@@ -94,11 +94,6 @@ describe('assistant: help prompts, reply language and support replies', () => {
     expect(ask).not.toHaveBeenCalled();
   });
 
-  it('the wallet page has a help prompt', async () => {
-    signInAs('player');
-    renderApp('/wallet');
-    expect(await screen.findByRole('button', { name: /Questions about your wallet\? Ask the assistant/ }, WAIT)).toBeTruthy();
-  });
 
   it('the chosen reply language is kept and sent with each question', async () => {
     const user = userEvent.setup();

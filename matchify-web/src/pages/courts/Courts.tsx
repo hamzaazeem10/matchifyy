@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, LandPlot, SearchX } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
@@ -34,7 +34,9 @@ export function Courts() {
   const [facilities, setFacilities] = useState<FacilityWithDetails[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const [facilityId, setFacilityId] = useState<string | 'all'>('all');
+  // A facility's own page links here with ?facility=<id>, so its courts show first.
+  const [searchParams] = useSearchParams();
+  const [facilityId, setFacilityId] = useState<string | 'all'>(() => searchParams.get('facility') ?? 'all');
   const [search, setSearch] = useState('');
   const [sportId, setSportId] = useState<string | 'all'>('all');
   const [status, setStatus] = useState<CourtStatus | 'all'>('all');

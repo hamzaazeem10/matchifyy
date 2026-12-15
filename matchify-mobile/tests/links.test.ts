@@ -10,7 +10,7 @@ describe('links in notifications', () => {
     ['/matches/5?tab=chat', 'team_captain', '/match/5'],
     ['/matches/5', 'facility_staff', '/notifications'],
     ['/discover/3', 'player', '/facility/3'],
-    ['/wallet', 'ground_owner', '/wallet'],
+    ['/wallet', 'ground_owner', '/notifications'], // there is no wallet any more
     ['/wallet', 'facility_staff', '/notifications'],
     ['/facilities', 'ground_owner', '/venues'],
     ['/facilities/9', 'ground_owner', '/venue/9'],

@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { BarChart3, Bell, Gauge, Globe, KeyRound, Landmark, LogOut, MessageCircle, MessageSquareWarning, Moon, PiggyBank, Receipt, Smartphone, Sun, SunMoon, UserRound, UsersRound } from 'lucide-react-native';
+import { BarChart3, Bell, Gauge, Globe, KeyRound, Landmark, LogOut, MessageCircle, MessageSquareWarning, Moon, Receipt, Smartphone, Sun, SunMoon, UserRound, UsersRound } from 'lucide-react-native';
 import { Alert, View } from 'react-native';
 import { auth } from '@/auth/actions';
 import { useUser } from '@/auth/session';
@@ -51,7 +51,6 @@ export default function Profile() {
 
       <Group title="Account">
         <Row icon={UserRound} label="Edit profile" onPress={() => router.push('/settings/profile')} />
-        {(isPlayer(user.role) || user.role === 'ground_owner') && <Row icon={PiggyBank} label="Wallet" onPress={() => router.push('/wallet')} />}
         {isPlayer(user.role) && <Row icon={Gauge} label="Reliability score" detail="How dependable other players see you" onPress={() => router.push('/reliability')} />}
         {isPlayer(user.role) && <Row icon={UserRound} label="My public profile" onPress={() => router.push(`/player/${user.id}`)} />}
         <Row icon={Bell} label="Notification settings" onPress={() => router.push('/settings/notifications')} />

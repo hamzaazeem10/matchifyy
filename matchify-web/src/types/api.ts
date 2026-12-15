@@ -37,6 +37,8 @@ export interface AuthUser {
   /** true for accounts created with Google that haven't set a password yet. */
   google_only?: boolean;
   avatar_url?: string;
+  /** Admins only: 'main' adds and removes admins, 'junior' can't. Missing (demo, older API): treated as main. */
+  admin_level?: 'main' | 'junior';
 }
 
 /** Sign in with Google: a new Google account must still choose a role and give a mobile number. */

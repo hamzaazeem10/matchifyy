@@ -74,7 +74,7 @@ function sourcesFor(viewer: AuthUser, q: string): Source[] {
           (isLive('venues') ? await groundService.getAll() : groundService.getSnapshot().filter((f) => f.owner_id === viewer.id))
             .filter((f) => `${f.name} ${f.city}`.toLowerCase().includes(needle))
             .slice(0, PER_GROUP)
-            .map((f) => ({ id: f.id, group: 'Facilities' as const, title: f.name, subtitle: f.city, path: '/facilities' })),
+            .map((f) => ({ id: f.id, group: 'Facilities' as const, title: f.name, subtitle: f.city, path: `/facilities/${f.id}` })),
         async () => {
           const courts = isLive('venues')
             ? await courtService.getAll()
@@ -85,7 +85,7 @@ function sourcesFor(viewer: AuthUser, q: string): Source[] {
           return courts
             .filter((c) => `${c.name} ${c.sport.name}`.toLowerCase().includes(needle))
             .slice(0, PER_GROUP)
-            .map((c) => ({ id: c.id, group: 'Courts' as const, title: c.name, subtitle: c.sport.name, path: '/courts' }));
+            .map((c) => ({ id: c.id, group: 'Courts' as const, title: c.name, subtitle: c.sport.name, path: `/courts?facility=${c.ground_id}` }));
         },
         async () => (await tournamentService.list({ search: q, pageSize: PER_GROUP }, viewer)).data.map((t) => ({ id: t.id, group: 'Tournaments' as const, title: t.name, subtitle: `${t.sportName} · ${t.facilityName}`, path: `/tournaments/${t.id}` })),
       ];

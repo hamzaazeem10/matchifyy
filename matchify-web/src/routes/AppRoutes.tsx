@@ -23,6 +23,9 @@ const ResetPassword = lazy(() =>
 const Facilities = lazy(() =>
   import('@/pages/facilities/Facilities').then((m) => ({ default: m.Facilities }))
 );
+const FacilityWorkspace = lazy(() =>
+  import('@/pages/facilities/FacilityWorkspace').then((m) => ({ default: m.FacilityWorkspace }))
+);
 const Courts = lazy(() => import('@/pages/courts/Courts').then((m) => ({ default: m.Courts })));
 const Slots = lazy(() => import('@/pages/slots/Slots').then((m) => ({ default: m.Slots })));
 const Schedule = lazy(() => import('@/pages/schedule/Schedule').then((m) => ({ default: m.Schedule })));
@@ -62,10 +65,11 @@ const AdminUsers = lazy(() => import('@/pages/admin/AdminUsers').then((m) => ({ 
 const AdminFacilities = lazy(() => import('@/pages/admin/AdminFacilities').then((m) => ({ default: m.AdminFacilities })));
 const AdminReviews = lazy(() => import('@/pages/admin/AdminReviews').then((m) => ({ default: m.AdminReviews })));
 const Recommendations = lazy(() => import('@/pages/recommendations/Recommendations').then((m) => ({ default: m.Recommendations })));
-const WalletPage = lazy(() => import('@/pages/wallet/WalletPage').then((m) => ({ default: m.WalletPage })));
+const Scoring = lazy(() => import('@/pages/scoring/Scoring').then((m) => ({ default: m.Scoring })));
 const Rivals = lazy(() => import('@/pages/rivals/Rivals').then((m) => ({ default: m.Rivals })));
 const Support = lazy(() => import('@/pages/support/Support').then((m) => ({ default: m.Support })));
 const AdminAi = lazy(() => import('@/pages/admin/AdminAi').then((m) => ({ default: m.AdminAi })));
+const AdminAdmins = lazy(() => import('@/pages/admin/AdminAdmins').then((m) => ({ default: m.AdminAdmins })));
 const AdminPolicies = lazy(() => import('@/pages/admin/AdminPolicies').then((m) => ({ default: m.AdminPolicies })));
 const Players = lazy(() => import('@/pages/players/Players').then((m) => ({ default: m.Players })));
 const Events = lazy(() => import('@/pages/events/Events').then((m) => ({ default: m.Events })));
@@ -111,7 +115,6 @@ export function AppRoutes() {
             <Route element={<RoleRoute allow={['player', 'team_captain', 'ground_owner']} />}>
               <Route path="/tournaments" element={<Tournaments />} />
               <Route path="/tournaments/:id" element={<TournamentDetailPage />} />
-              <Route path="/wallet" element={<WalletPage />} />
             </Route>
 
             <Route element={<RoleRoute allow={['player', 'team_captain']} />}>
@@ -122,6 +125,7 @@ export function AppRoutes() {
               <Route path="/teams/:id" element={<TeamDetailPage />} />
               <Route path="/my-bookings" element={<MyBookings />} />
               <Route path="/rivals" element={<Rivals />} />
+              <Route path="/scoring" element={<Scoring />} />
               <Route path="/events" element={<Events />} />
               <Route path="/history" element={<History />} />
               <Route path="/recommendations" element={<Recommendations />} />
@@ -134,10 +138,12 @@ export function AppRoutes() {
               <Route path="/admin/ai" element={<AdminAi />} />
               <Route path="/admin/adverts" element={<AdminAdverts />} />
               <Route path="/admin/policies" element={<AdminPolicies />} />
+              <Route path="/admin/admins" element={<AdminAdmins />} />
             </Route>
 
             <Route element={<RoleRoute allow={['ground_owner']} />}>
               <Route path="/facilities" element={<Facilities />} />
+              <Route path="/facilities/:id" element={<FacilityWorkspace />} />
               <Route path="/courts" element={<Courts />} />
               <Route path="/slots" element={<Slots />} />
               <Route path="/payments/*" element={<Payments />} />

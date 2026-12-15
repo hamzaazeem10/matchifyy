@@ -174,11 +174,10 @@ describe('paying for a booking by bank transfer', () => {
   const facility = { id: '12', name: 'Arena', rules: { requireAdvancePayment: false } } as never;
   const chosen = { court: { id: '3' }, date: '2026-12-20', slot: { id: '44', price: 3000 } } as never;
 
-  it('offers no card, explains the transfer, and books with bank_transfer', async () => {
+  it('offers no card or wallet, explains paying the owner, and books with bank_transfer', async () => {
     localStorage.setItem('matchify_session', JSON.stringify({ user: { id: '7', full_name: 'P', email: 'p@x.pk', role: 'player' }, token: 't' }));
     const booked = vi.fn();
     routes = [
-      (url) => (url === '/api/wallet' ? respond({ balance: 0, recent: [], demoMoney: false }) : undefined),
       (url) => (url === '/api/bookings' ? respond({ booking: { id: '88', reference: 'MF-88' }, outcome: 'pending' }, 201) : undefined),
     ];
     const { MemoryRouter, AuthProvider, ToastProvider, PaymentStep } = mods;
@@ -192,10 +191,9 @@ describe('paying for a booking by bank transfer', () => {
         </AuthProvider>
       </MemoryRouter>,
     );
-    await user.click(await screen.findByLabelText(/bank transfer or qr/i, {}, WAIT));
+    expect(await screen.findByText(/Send the details to the owner/, {}, WAIT)).toBeTruthy();
     expect(screen.queryByText(/card/i)).toBeNull();
-    expect(screen.getByText(/the venue confirms your booking once it sees the money/i)).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: /confirm booking/i }));
+    await user.click(screen.getByRole('button', { name: /Book and get payment details/ }));
     await waitFor(() => expect(booked).toHaveBeenCalled(), WAIT);
     expect(calls.find((c) => c.url === '/api/bookings')!.body).toMatchObject({ slot_id: '44', payment_method: 'bank_transfer' });
   });

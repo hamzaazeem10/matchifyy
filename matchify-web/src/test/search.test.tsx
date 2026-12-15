@@ -55,7 +55,7 @@ describe('search service — by role', () => {
     expect(groups(teams)).not.toContain('Players');
 
     const green = await searchService.search('green valley', owner);
-    expect(green.find((r) => r.group === 'Facilities')).toMatchObject({ title: 'Green Valley Arena', path: '/facilities' });
+    expect(green.find((r) => r.group === 'Facilities')).toMatchObject({ title: 'Green Valley Arena', path: '/facilities/grd_001' });
   });
 
   it('gives admins users and facilities, linking players to their profile', async () => {

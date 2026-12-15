@@ -52,6 +52,16 @@ export const groundService = {
     return api.get<FacilityWithDetails[]>('/grounds');
   },
 
+  /** One of the owner's own facilities. Someone else's comes back as "not found", like a facility that doesn't exist. */
+  async getById(id: string): Promise<FacilityWithDetails> {
+    if (venuesMock()) {
+      const facility = facilities.find((f) => f.id === id);
+      if (!facility) return Promise.reject(new Error('Facility not found.'));
+      return mockDelay({ ...facility }, 300);
+    }
+    return api.get<FacilityWithDetails>(`/grounds/${encodeURIComponent(id)}`);
+  },
+
   async create(
     values: FacilityFormValues,
     sports: FacilityWithDetails['sports']

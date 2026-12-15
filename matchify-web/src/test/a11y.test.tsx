@@ -27,7 +27,7 @@ const SCREENS: [Role, string][] = [
   ['ground_owner', '/dashboard'], ['ground_owner', '/slots'], ['ground_owner', '/schedule'], ['ground_owner', '/facilities'], ['ground_owner', '/courts'], ['ground_owner', '/bookings'], ['ground_owner', '/payments'], ['ground_owner', '/analytics'],
   ['ground_owner', '/facilities'], ['ground_owner', '/courts'], ['ground_owner', '/settings/profile'], ['ground_owner', '/tournaments'], ['ground_owner', '/notifications'],
   ['player', '/dashboard'], ['player', '/discover'], ['player', '/discover/grd_001'], ['player', '/book/grd_001'], ['player', '/matches'], ['player', '/teams'], ['player', '/teams/team_001'],
-  ['player', '/my-bookings'], ['player', '/wallet'], ['player', '/settings/sports'], ['ground_owner', '/wallet'], ['player', '/players/usr_player_0'], ['player', '/matches/mch_none'], ['player', '/tournaments'], ['player', '/tournaments/tour_002'], ['player', '/settings/security'], ['player', '/settings/notifications'],
+  ['player', '/my-bookings'], ['player', '/settings/sports'], ['ground_owner', '/facilities/grd_001'], ['admin', '/admin/admins'], ['player', '/players/usr_player_0'], ['player', '/matches/mch_none'], ['player', '/tournaments'], ['player', '/tournaments/tour_002'], ['player', '/settings/security'], ['player', '/settings/notifications'],
   ['admin', '/dashboard'], ['admin', '/admin/users'], ['admin', '/admin/facilities'], ['admin', '/admin/reviews'],
   ['ground_owner', '/pricing'], ['ground_owner', '/staff'], ['ground_owner', '/reports'], ['admin', '/analytics'], ['admin', '/reports'],
   ['facility_staff', '/dashboard'], ['facility_staff', '/schedule'], ['facility_staff', '/bookings'],

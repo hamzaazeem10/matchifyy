@@ -41,7 +41,7 @@ export function AuthLayout() {
             {[
               ['Futsal', 'to padel'],
               ['Book', 'in a minute'],
-              ['Pay', 'from your wallet'],
+              ['Pay', 'the venue directly'],
             ].map(([a, b]) => (
               <div key={a} className="rounded-2xl bg-white/10 px-4 py-3 ring-1 ring-white/15 backdrop-blur">
                 <p className="font-display text-lg font-semibold uppercase">{a}</p>

@@ -25,6 +25,8 @@ export default defineConfig({
       // Test accounts use @matchify.test; real sign-ups are limited to the approved providers (auth/emailDomains.ts).
       EMAIL_DOMAIN_ALLOWLIST_EXTRA: 'matchify.test',
       RATE_LIMIT: 'off',
+      // The wallet payment is off in production; the tests keep its rules covered (wallet-paid bookings still refund).
+      WALLET_PAYMENTS: 'on',
       // Never use a developer's .env for these: tests must not call a real AI service or spend LLM credits.
       // Suites that need them start local fakes and set the values themselves.
       AI_SERVICE_URL: '',

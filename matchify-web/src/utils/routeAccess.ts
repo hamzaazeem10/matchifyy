@@ -25,12 +25,12 @@ export const ROUTE_RULES: Record<string, Rule> = {
   support: SIGNED_IN,
   'how-ai-works': SIGNED_IN,
   tournaments: [...PLAYERS, 'ground_owner'],
-  wallet: [...PLAYERS, 'ground_owner'],
   // Venues are public and read-only (booking is /book, players only).
   discover: PUBLIC,
   // Places found on public map data: read-only, nothing to book.
   explore: PUBLIC,
   book: PLAYERS,
+  scoring: PLAYERS,
   matches: PLAYERS,
   teams: PLAYERS,
   'my-bookings': PLAYERS,

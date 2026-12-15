@@ -8,7 +8,6 @@ import { bookingService } from '@/services/bookingService';
 import { eventService } from '@/services/eventService';
 import { notificationService } from '@/services/notificationService';
 import { profileService } from '@/services/profileService';
-import { settingsService } from '@/services/settingsService';
 import { slotService } from '@/services/slotService';
 import { teamService } from '@/services/teamService';
 import { tournamentService } from '@/services/tournamentService';
@@ -358,24 +357,4 @@ describe('booking checks', () => {
     expect((await bookingService.createBooking(player, { slotId: slot.id, method: 'cash', idempotencyKey: 'price-2', expectedAmount: slot.price })).booking.total_amount).toBe(slot.price);
   });
 
-  it('asks before sending money out of the wallet', async () => {
-    const user = userEvent.setup();
-    const { walletService, postMockWallet } = await import('@/services/walletService');
-    postMockWallet(owner.id, 5000, 'topup', 'withdraw-confirm-fund', 'Test');
-    const before = (await walletService.get(owner.id)).balance;
-    signInAs('ground_owner');
-    renderApp('/wallet');
-    await user.type(await screen.findByLabelText('Withdrawal amount (PKR)', {}, WAIT), '1000');
-    await user.click(screen.getByRole('button', { name: 'Withdraw' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Withdraw PKR 1,000?' });
-    expect((await walletService.get(owner.id)).balance).toBe(before); // nothing moves until they confirm
-    await user.click(within(dialog).getByRole('button', { name: 'Withdraw money' }));
-    await waitFor(async () => expect((await walletService.get(owner.id)).balance).toBe(before - 1000), WAIT);
-  }, 20000);
-});
-
-describe('settings service', () => {
-  it('refuses a bio that is too long', async () => {
-    await expect(settingsService.updateProfile(player, { fullName: 'Ahmed Khan', phone: '0300 1234567', bio: 'x'.repeat(301) })).rejects.toThrow('under 300 characters');
-  });
 });
