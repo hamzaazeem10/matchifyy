@@ -20,7 +20,9 @@
     "test": "vitest run",
     "migrate:prod": "node dist/cli/migrate.js",
     "create-admin:prod": "node dist/cli/create-admin.js",
-    "mail:test:prod": "node dist/cli/mail-test.js"
+    "mail:test:prod": "node dist/cli/mail-test.js",
+    "seed:demo": "tsx src/cli/seed-demo.ts",
+    "seed:demo:prod": "node dist/cli/seed-demo.js"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
