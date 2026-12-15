@@ -228,3 +228,18 @@ export function useRevokeDevice() {
 
 /** Staff have no dashboard of their own: their home is the venue's bookings. */
 export const homeFor = (role: RoleName) => (isPlayer(role) ? 'player' : role === 'ground_owner' ? 'owner' : role === 'facility_staff' ? 'staff' : 'admin');
+
+// ------------------------------------------------------------------ scorers (migration 026)
+/** Who keeps the score of a booking, and the result once recorded. Asking a scorer and recording are on the website. */
+export interface Scorecard {
+  scorer: { id: string; name: string } | null;
+  scorerStatus: 'requested' | 'accepted' | 'declined' | null;
+  result: { teamA: string; teamB: string; scoreA: number; scoreB: number; notes: string; recordedBy: string; recordedAt: string } | null;
+}
+export const useScorecard = (bookingId: string, enabled = true) =>
+  useQuery({
+    queryKey: ['scorecard', bookingId],
+    queryFn: ({ signal }) => api.get<Scorecard>(`/bookings/${encodeURIComponent(bookingId)}/scorecard`, { signal }),
+    enabled,
+    retry: false,
+  });

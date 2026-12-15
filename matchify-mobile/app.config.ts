@@ -20,6 +20,7 @@ const config: ExpoConfig = {
   platforms: ['android'],
   orientation: 'portrait',
   icon: './assets/images/icon.png',
+  // 'automatic' so the theme setting's "System" option can follow the phone; the app itself starts in light mode.
   userInterfaceStyle: 'automatic',
   backgroundColor: '#efeee7',
   android: {

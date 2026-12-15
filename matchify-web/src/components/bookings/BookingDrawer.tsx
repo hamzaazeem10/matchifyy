@@ -1,3 +1,4 @@
+import { ScorecardPanel } from '@/components/scoring/Scoring';
 import { Link } from 'react-router-dom';
 import { NoShowRisk } from '@/components/bookings/NoShowRisk';
 import { isLowReliability } from '@/utils/reliability';
@@ -188,6 +189,12 @@ export function BookingDrawer({ content, reliability, acting, onClose, onRetry, 
               </div>
             )}
           </Section>
+
+          {(booking.status === 'confirmed' || booking.status === 'completed') && (
+            <Section title="Score">
+              <ScorecardPanel key={booking.id} bookingId={booking.id} mode="venue" canChooseScorer={false} />
+            </Section>
+          )}
 
           {(booking.status === 'confirmed' || booking.status === 'completed') && (
             <Section title="Attendance">

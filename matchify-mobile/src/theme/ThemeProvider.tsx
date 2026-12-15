@@ -4,7 +4,7 @@ import { createContext, use, useCallback, useEffect, useMemo, useState, type Pro
 import { useColorScheme } from 'react-native';
 import { dark, light, type Colors } from './tokens';
 
-/** "system" follows the phone, like the website before you pick a theme. */
+/** Light is the default; "system" (follow the phone) and "dark" are there for people who pick them in settings. */
 export type ThemeChoice = 'system' | 'light' | 'dark';
 const KEY = 'matchify.theme';
 
@@ -15,16 +15,16 @@ interface ThemeValue {
   setChoice: (choice: ThemeChoice) => void;
 }
 
-const ThemeContext = createContext<ThemeValue>({ colors: light, isDark: false, choice: 'system', setChoice: () => undefined });
+const ThemeContext = createContext<ThemeValue>({ colors: light, isDark: false, choice: 'light', setChoice: () => undefined });
 
 export function ThemeProvider({ children }: PropsWithChildren) {
   const system = useColorScheme();
-  const [choice, setChoiceState] = useState<ThemeChoice>('system');
+  const [choice, setChoiceState] = useState<ThemeChoice>('light');
 
   useEffect(() => {
     AsyncStorage.getItem(KEY)
       .then((saved) => {
-        if (saved === 'light' || saved === 'dark') setChoiceState(saved);
+        if (saved === 'light' || saved === 'dark' || saved === 'system') setChoiceState(saved);
       })
       .catch(() => undefined);
   }, []);

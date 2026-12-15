@@ -30,6 +30,7 @@ export const ROUTE_RULES: Record<string, Rule> = {
   // Places found on public map data: read-only, nothing to book.
   explore: PUBLIC,
   book: PLAYERS,
+  scoring: PLAYERS,
   matches: PLAYERS,
   teams: PLAYERS,
   'my-bookings': PLAYERS,

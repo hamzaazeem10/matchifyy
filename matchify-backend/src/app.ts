@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import { adminFacilitiesRouter } from './admin/facilities.js';
 import { adminUsersRouter } from './admin/users.js';
 import { adminAdminsRouter } from './admin/admins.js';
+import { scorersRouter } from './bookings/scorers.js';
 import { analyticsRouter } from './reports/analytics.js';
 import { ownerDashboardRouter } from './reports/dashboard.js';
 import { reportsRouter } from './reports/routes.js';
@@ -126,6 +127,7 @@ export function createApp() {
   api.use('/admin/policies', policiesRouter); // system-level controls (no-show penalties, AI alert thresholds)
   api.use('/admin/adverts', adminAdvertsRouter);
   api.use('/admin/admins', adminAdminsRouter); // the main admin adds and removes junior admins
+  api.use(scorersRouter); // /bookings/:id/scorer, /bookings/:id/score, /scoring (migration 026)
   api.use('/admin', adminReviewsRouter);
   api.use('/admin', adminUsersRouter);
   api.use('/admin/assistant', assistantAdminRouter);

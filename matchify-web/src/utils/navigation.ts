@@ -27,6 +27,7 @@ import {
   Sparkles,
   CalendarDays,
   Contact,
+  ClipboardList,
   History,
   Lightbulb,
   Megaphone,
@@ -64,6 +65,7 @@ const playerMoreSection: NavSection = {
     { label: 'Events', path: '/events', icon: CalendarDays },
     { label: 'Players', path: '/players', icon: Contact },
     { label: 'History', path: '/history', icon: History },
+    { label: 'Scoring', path: '/scoring', icon: ClipboardList },
     howAiWorks,
   ],
 };

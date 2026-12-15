@@ -12,6 +12,7 @@ import { AttendanceConfirm } from '@/components/bookings/AttendanceConfirm';
 import { Tabs } from '@/components/ui/Tabs';
 import { BookingStatusBadge } from '@/components/dashboard/BookingStatusBadge';
 import { PaymentStatusBadge } from '@/components/ui/PaymentStatusBadge';
+import { ScorecardPanel } from '@/components/scoring/Scoring';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/useToast';
 import { bookingService } from '@/services/bookingService';
@@ -200,6 +201,14 @@ export function MyBookings() {
                           <BookingTracker lifecycle={lifecycleOf(b)} />
                         </div>
                       </details>
+                      {b.status !== 'cancelled' && (
+                        <details className="mt-4 border-t border-border pt-4" open={tabOf(b) !== 'upcoming'}>
+                          <summary className="cursor-pointer text-sm font-medium text-text">Score</summary>
+                          <div className="mt-3">
+                            <ScorecardPanel bookingId={b.id} mode="booker" canChooseScorer={b.status === 'pending' || b.status === 'confirmed'} />
+                          </div>
+                        </details>
+                      )}
                       {b.payment.method === 'bank_transfer' && transferService.available() && (
                         <details className="mt-4 border-t border-border pt-4" open={b.status === 'pending'}>
                           <summary className="cursor-pointer text-sm font-medium text-text">Payment</summary>

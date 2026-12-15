@@ -1,5 +1,5 @@
 /**
- * Light / dark theme. The choice is kept in this browser (localStorage); with no choice yet, the device setting decides.
+ * Light / dark theme. Light is the default; a choice made with the theme switch is kept in this browser (localStorage).
  * The theme is the `data-theme` attribute on <html>: every colour token in index.css switches on it.
  */
 export type Theme = 'light' | 'dark';
@@ -16,13 +16,12 @@ function stored(): Theme | null {
   }
 }
 
-function systemTheme(): Theme {
-  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
+/** Light unless the person switched to dark themselves (the device's dark setting doesn't change it). */
+const DEFAULT_THEME: Theme = 'light';
 
 export function currentTheme(): Theme {
   const attr = document.documentElement.dataset.theme;
-  return attr === 'dark' || attr === 'light' ? attr : stored() ?? systemTheme();
+  return attr === 'dark' || attr === 'light' ? attr : stored() ?? DEFAULT_THEME;
 }
 
 function apply(theme: Theme) {
@@ -33,14 +32,7 @@ function apply(theme: Theme) {
 
 /** Runs once before the app renders, so the first paint is already in the right theme. */
 export function initTheme(): void {
-  apply(stored() ?? systemTheme());
-  // Follow the device while the user hasn't picked a theme themselves.
-  window.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', (e) => {
-    if (stored()) return;
-    const next: Theme = e.matches ? 'dark' : 'light';
-    apply(next);
-    listeners.forEach((l) => l(next));
-  });
+  apply(stored() ?? DEFAULT_THEME);
 }
 
 export function setTheme(theme: Theme): void {

@@ -65,6 +65,7 @@ const AdminUsers = lazy(() => import('@/pages/admin/AdminUsers').then((m) => ({ 
 const AdminFacilities = lazy(() => import('@/pages/admin/AdminFacilities').then((m) => ({ default: m.AdminFacilities })));
 const AdminReviews = lazy(() => import('@/pages/admin/AdminReviews').then((m) => ({ default: m.AdminReviews })));
 const Recommendations = lazy(() => import('@/pages/recommendations/Recommendations').then((m) => ({ default: m.Recommendations })));
+const Scoring = lazy(() => import('@/pages/scoring/Scoring').then((m) => ({ default: m.Scoring })));
 const Rivals = lazy(() => import('@/pages/rivals/Rivals').then((m) => ({ default: m.Rivals })));
 const Support = lazy(() => import('@/pages/support/Support').then((m) => ({ default: m.Support })));
 const AdminAi = lazy(() => import('@/pages/admin/AdminAi').then((m) => ({ default: m.AdminAi })));
@@ -124,6 +125,7 @@ export function AppRoutes() {
               <Route path="/teams/:id" element={<TeamDetailPage />} />
               <Route path="/my-bookings" element={<MyBookings />} />
               <Route path="/rivals" element={<Rivals />} />
+              <Route path="/scoring" element={<Scoring />} />
               <Route path="/events" element={<Events />} />
               <Route path="/history" element={<History />} />
               <Route path="/recommendations" element={<Recommendations />} />

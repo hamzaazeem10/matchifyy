@@ -61,7 +61,7 @@ export function LandingNav() {
               {/* Admins sign in with the same form; this opens it labelled for them. */}
               <Link
                 to="/login?admin=1"
-                className="inline-flex h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium text-text-muted hover:bg-surface-raised hover:text-text"
+                className="inline-flex h-11 items-center gap-1.5 rounded-full border border-border-strong px-4 text-sm font-semibold text-text transition-colors hover:border-brand hover:bg-brand-soft hover:text-brand"
               >
                 <ShieldCheck size={15} aria-hidden="true" /> Admin login
               </Link>
@@ -101,7 +101,7 @@ export function LandingNav() {
             <Link
               to="/login?admin=1"
               onClick={() => setOpen(false)}
-              className="mt-1 flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-text-muted hover:bg-surface-raised hover:text-text"
+              className="mt-3 flex h-11 items-center justify-center gap-2 rounded-full border border-border-strong text-sm font-semibold text-text hover:border-brand hover:bg-brand-soft hover:text-brand"
             >
               <ShieldCheck size={15} aria-hidden="true" /> Admin login
             </Link>
