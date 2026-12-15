@@ -26,7 +26,6 @@ import type {
   RoleName,
   Sport,
   UserProfile,
-  Wallet,
 } from './types';
 
 const nextPage = (last: Paginated<unknown>) => (last.page < last.totalPages ? last.page + 1 : undefined);
@@ -217,22 +216,6 @@ export function useSavePreferences() {
 }
 
 // ------------------------------------------------------------------ account
-export const useWallet = () => useQuery({ queryKey: ['wallet'], queryFn: ({ signal }) => api.get<Wallet>('/wallet', { signal }) });
-export function useTopUp() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ amount, key }: { amount: number; key: string }) => api.post<{ balance: number }>('/wallet/topup', { amount, idempotency_key: key }),
-    onSettled: () => client.invalidateQueries({ queryKey: ['wallet'] }),
-  });
-}
-/** An owner takes money out (demo money, so no bank is contacted). The same key is the same withdrawal. */
-export function usePayout() {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ amount, key }: { amount: number; key: string }) => api.post<{ balance: number }>('/wallet/payout', { amount, idempotency_key: key }),
-    onSettled: () => client.invalidateQueries({ queryKey: ['wallet'] }),
-  });
-}
 export const useProfile = () => useQuery({ queryKey: ['profile'], queryFn: ({ signal }) => api.get<UserProfile>('/users/me', { signal }) });
 export const useDevices = () => useQuery({ queryKey: ['devices'], queryFn: ({ signal }) => api.get<DeviceSession[]>('/auth/sessions', { signal }) });
 export function useRevokeDevice() {

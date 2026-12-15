@@ -5,6 +5,7 @@ import { OwnerStatCards } from '@/components/dashboard/OwnerStatCards';
 import { TodaysBookings } from '@/components/dashboard/TodaysBookings';
 import { RecentActivity } from '@/components/dashboard/RecentActivity';
 import { QuickActions } from '@/components/dashboard/QuickActions';
+import { OwnerFacilities } from '@/components/dashboard/OwnerFacilities';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { PageHero } from '@/components/ui/PageHero';
 import { sportImage } from '@/utils/sportImages';
@@ -78,6 +79,9 @@ export function Dashboard() {
       ) : (
         <>
           <OwnerStatCards stats={state.data.stats} withMoney={!isStaff} />
+
+          {/* Staff work the front desk of the venues they're given; only owners open a venue's own page. */}
+          {!isStaff && <OwnerFacilities />}
 
           <div className={['grid grid-cols-1 gap-6', isStaff ? '' : 'xl:grid-cols-2'].join(' ')}>
             {!isStaff && <RevenueChart data={state.data.revenue} />}

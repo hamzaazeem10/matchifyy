@@ -77,7 +77,7 @@ of Google Maps (proposal names Google Maps).
 | 4.1 | Owner | Create one slot, or many at once (days, hours, slot length); overlapping slots are refused | Done | Done |
 | 4.2 | Owner | Edit or block a free slot; a booked slot can't be changed | Done | Done (block, unblock, delete; times are changed by deleting and re-adding) |
 | 4.3 | Player | See free times per court and day, within the venue's booking window | Done | Done |
-| 4.4 | Player | Book a slot paying by wallet, cash at the venue or bank transfer | Done | Done |
+| 4.4 | Player | Book a slot and pay the venue owner directly: send the money from your bank app, then send the details; the owner approves or rejects (no online payments, no wallet, 15 Dec 2026) | Done | Done |
 | 4.5 | Player | Two players booking the same slot at once: exactly one gets it, the other is told | Done | Done |
 | 4.6 | Player | Can't book two courts at overlapping times, or their own venue | Done | Done |
 | 4.7 | Player | A double tap or a retry never books twice or charges twice | Done | Done |
@@ -121,16 +121,16 @@ of Google Maps (proposal names Google Maps).
 
 | # | Role | What to check | Web | Android |
 |---|---|---|---|---|
-| 7.1 | Player | Wallet balance and transaction history | Done | Done |
-| 7.2 | Player | Top up the wallet: demo money (when `WALLET_DEMO_MONEY=on`) | Done | Done |
+| 7.1 | Player | Wallet balance and transaction history | Removed (15 Dec 2026: no wallet) | Removed |
+| 7.2 | Player | Top up the wallet: demo money (when `WALLET_DEMO_MONEY=on`) | Removed | Removed |
 | 7.3 | Player | Card payments (Stripe) | Retired 13 Dec 2026: Matchify takes no card payments; the old endpoints answer 410 | Retired |
-| 7.4 | Player | Pay a booking from the wallet; a short wallet is refused with a clear message | Done | Done |
-| 7.5 | Player | Cancelling refunds the wallet by the venue's policy; the rest goes to the owner | Done | Done |
-| 7.6 | Owner | Earns paid bookings into their wallet when the session ends | Done | Done (balance) |
+| 7.4 | Player | Paying from the wallet or by card is refused with a clear message (older app versions) | Done | Done |
+| 7.5 | Player | Cancelling: the owner returns the policy's share directly (wallet refunds only for bookings paid before 15 Dec 2026) | Done | Done |
+| 7.6 | Owner | Earns paid bookings into their wallet when the session ends | Removed (money goes straight to the owner) | Removed |
 | 7.7 | Owner, Staff | Record cash as received (bank transfers are approved under 7.14 instead) | Done | Done |
 | 7.8 | Owner | Refund a finished booking's payment | Done | Done |
 | 7.9 | Owner | Payments page: revenue today/week/month, pending and refunded amounts | Done | Done |
-| 7.10 | Owner | Withdraw earnings (payout) | Partial (simulated; no real payouts) | Partial (the same simulated withdrawal) |
+| 7.10 | Owner | Withdraw earnings (payout) | Removed (no wallet: players pay the owner directly) | Removed |
 | 7.11 | Admin | Reconciliation: every wallet equals its ledger | Done | n/a |
 | 7.12 | Supervisor decision | Platform commission on bookings | Open | Open |
 | 7.13 | Owner | Payment details: account title, bank, account number or IBAN, instructions, share due up front, QR code | Done | Done |

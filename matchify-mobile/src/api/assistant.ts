@@ -111,7 +111,7 @@ export function appRoute(path: string): string | null {
   const [p] = path.split('?');
   const venue = /^\/discover\/([^/]+)$/.exec(p!);
   if (venue) return `/facility/${venue[1]}`;
-  const same = ['/discover', '/wallet', '/matches', '/schedule', '/payments', '/tournaments', '/teams', '/staff', '/rivals', '/pricing', '/settings/profile', '/bookings', '/notifications'];
+  const same = ['/discover', '/matches', '/schedule', '/payments', '/tournaments', '/teams', '/staff', '/rivals', '/pricing', '/settings/profile', '/bookings', '/notifications'];
   if (same.includes(p!)) return p!;
   const map: Record<string, string> = { '/my-bookings': '/bookings', '/analytics': '/insights', '/reports': '/insights', '/facilities': '/venues' };
   return map[p!] ?? null;

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Menu, X } from 'lucide-react';
+import { ArrowRight, Menu, ShieldCheck, X } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { Logo } from '@/components/ui/Logo';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
@@ -58,6 +58,13 @@ export function LandingNav() {
             </Link>
           ) : (
             <>
+              {/* Admins sign in with the same form; this opens it labelled for them. */}
+              <Link
+                to="/login?admin=1"
+                className="inline-flex h-11 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium text-text-muted hover:bg-surface-raised hover:text-text"
+              >
+                <ShieldCheck size={15} aria-hidden="true" /> Admin login
+              </Link>
               <Link to="/login" className="inline-flex h-11 items-center rounded-full px-4 text-sm font-medium text-text hover:bg-surface-raised">
                 Sign in
               </Link>
@@ -90,6 +97,15 @@ export function LandingNav() {
               </a>
             ))}
           </nav>
+          {!user && (
+            <Link
+              to="/login?admin=1"
+              onClick={() => setOpen(false)}
+              className="mt-1 flex items-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium text-text-muted hover:bg-surface-raised hover:text-text"
+            >
+              <ShieldCheck size={15} aria-hidden="true" /> Admin login
+            </Link>
+          )}
           <div className="mt-3 flex gap-2">
             {user ? (
               <Link to="/dashboard" className="inline-flex h-11 flex-1 items-center justify-center rounded-full bg-brand text-sm font-semibold text-on-brand">

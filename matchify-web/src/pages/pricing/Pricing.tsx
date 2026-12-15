@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { BadgePercent, Pencil, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -27,7 +28,8 @@ export function Pricing() {
   const [courts, setCourts] = useState<CourtWithDetails[]>([]);
   const [rules, setRules] = useState<PricingRule[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [facilityId, setFacilityId] = useState('all');
+  const [searchParams] = useSearchParams();
+  const [facilityId, setFacilityId] = useState(() => searchParams.get('facility') ?? 'all');
   const [editing, setEditing] = useState<PricingRule | 'new' | null>(null);
   const [removing, setRemoving] = useState<PricingRule | null>(null);
   const [applying, setApplying] = useState<FacilityWithDetails | null>(null);

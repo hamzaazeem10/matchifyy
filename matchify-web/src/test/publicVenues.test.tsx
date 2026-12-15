@@ -47,7 +47,7 @@ describe('a visitor (not signed in)', () => {
   });
 
   it('still can’t open booking, My bookings or account pages: those go to sign-in', async () => {
-    for (const path of ['/book/grd_001', '/my-bookings', '/wallet', '/dashboard']) {
+    for (const path of ['/book/grd_001', '/my-bookings', '/dashboard']) {
       const { unmount } = renderApp(path);
       expect(await screen.findByRole('heading', { name: 'Welcome back' }, WAIT), path).toBeTruthy();
       unmount();

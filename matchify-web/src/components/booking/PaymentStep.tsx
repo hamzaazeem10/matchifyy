@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link } from 'react-router-dom';
-import { Landmark, Loader2, Wallet } from 'lucide-react';
+import { BadgeCheck, Landmark, Loader2, ReceiptText, Send } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card, CardHeader } from '@/components/ui/Card';
 import { AskAssistant } from '@/components/ai/AskAssistant';
@@ -9,11 +9,8 @@ import type { ChosenSlot } from '@/components/booking/BookingSummary';
 import { useAuth } from '@/hooks/useAuth';
 import { ApiRequestError } from '@/services/api';
 import { bookingService } from '@/services/bookingService';
-import { WALLET_MIN_AMOUNT, walletService } from '@/services/walletService';
-import { profileService } from '@/services/profileService';
-import { LOW_RELIABILITY_THRESHOLD } from '@/utils/reliability';
 import { formatPKR } from '@/utils/formatters';
-import type { CreateBookingResult, FacilityDetail, PaymentMethod } from '@/types';
+import type { CreateBookingResult, FacilityDetail } from '@/types';
 
 interface PaymentStepProps {
   facility: FacilityDetail;
@@ -24,120 +21,36 @@ interface PaymentStepProps {
   onSlotTaken: (message: string) => void;
 }
 
-
 const newKey = () => (typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `k_${Math.random().toString(36).slice(2)}${Date.now()}`);
 
+/**
+ * Matchify takes no online payments. There is one way to pay: the player sends the money to the venue owner from
+ * their own bank or wallet app, then submits the payment details here; the owner checks their account and approves
+ * or rejects it. The booking is confirmed only once the owner approves.
+ */
 export function PaymentStep({ facility, chosen, onBack, onBooked, onSlotTaken }: PaymentStepProps) {
   const { user } = useAuth();
-  const { rules } = facility;
-  const [method, setMethod] = useState<PaymentMethod>('wallet');
   const [serverError, setServerError] = useState<string | null>(null);
   const [processing, setProcessing] = useState(false);
   // One key for this whole payment step: a double-click or a retry can never create a second booking.
   const [idempotencyKey] = useState(newKey);
-  const [balance, setBalance] = useState<number | null>(null);
-  // false when the server has no payment provider and simulated top-ups are switched off.
-  const [demoMoney, setDemoMoney] = useState(true);
-  const [balanceError, setBalanceError] = useState(false);
-  const [toppingUp, setToppingUp] = useState(false);
-
   const price = chosen.slot.price;
-  const shortfall = balance === null ? 0 : Math.max(0, price - balance);
-  // Top up at least the minimum, rounded up to the next hundred.
-  const topUpAmount = Math.max(WALLET_MIN_AMOUNT, Math.ceil(shortfall / 100) * 100);
 
-  const [balanceTick, setBalanceTick] = useState(0);
-  // Penalty for repeated no-shows: below the threshold, "pay at the venue" isn't offered (the backend refuses it too).
-  const [myScore, setMyScore] = useState<number | null>(null);
-  useEffect(() => {
-    if (!user) return;
-    let active = true;
-    profileService
-      .getReliabilityScores([user.id])
-      .then((scores) => active && setMyScore(scores[user.id]?.score ?? null))
-      .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [user]);
-  const cashBlocked = myScore !== null && myScore < LOW_RELIABILITY_THRESHOLD;
-  const loadBalance = useCallback(() => {
-    setBalanceError(false);
-    setBalanceTick((t) => t + 1);
-  }, []);
-
-  useEffect(() => {
-    if (!user) return;
-    let active = true;
-    walletService
-      .get(user.id)
-      .then((overview) => {
-        if (!active) return;
-        setBalance(overview.balance);
-        setDemoMoney(overview.demoMoney !== false);
-      })
-      .catch(() => active && setBalanceError(true));
-    return () => {
-      active = false;
-    };
-  }, [user, balanceTick]);
-
-  async function topUp() {
-    if (!user || toppingUp) return;
-    setToppingUp(true);
-    setServerError(null);
-    try {
-      const result = await walletService.topUp(user.id, topUpAmount, newKey());
-      setBalance(result.balance);
-    } catch (err) {
-      setServerError(err instanceof Error ? err.message : 'The top-up didn’t go through. Please try again.');
-    } finally {
-      setToppingUp(false);
-    }
-  }
-
-
-  const methods: { key: PaymentMethod; title: string; body: string }[] = [
-    {
-      key: 'wallet',
-      title: 'Matchify wallet',
-      body: balance === null ? 'Pay now from your wallet balance.' : `Pay now. Balance: ${formatPKR(balance)}.`,
-    },
-    // Matchify takes no card payments: players pay the venue directly by bank transfer or QR, and the venue verifies it.
-    { key: 'bank_transfer', title: 'Bank transfer or QR', body: 'Pay the venue from your bank app. Your slot is held for up to 60 minutes while you send the details.' },
-    ...(rules.requireAdvancePayment || cashBlocked ? [] : [{ key: 'cash' as const, title: 'Pay at the venue', body: 'Pay in cash when you arrive.' }]),
+  const steps: { icon: LucideIcon; title: string; body: string }[] = [
+    { icon: Landmark, title: 'Get the owner’s payment details', body: `Book the slot and you’ll see ${facility.name}’s bank account and QR code. The slot is held for you for up to 60 minutes.` },
+    { icon: Send, title: 'Pay from your own bank app', body: 'Send the amount the venue asks for. Matchify never takes or holds your money.' },
+    { icon: ReceiptText, title: 'Send the details to the owner', body: 'Enter the amount, your bank’s transaction reference and a screenshot of the receipt.' },
+    { icon: BadgeCheck, title: 'The owner approves', body: 'Once they see the money, your booking is confirmed. If they can’t find it, they reject it and say why, and you can send the details again.' },
   ];
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!user || processing) return;
-    if (method === 'wallet' && balance !== null && shortfall > 0) {
-      setServerError(`Your wallet is ${formatPKR(shortfall)} short. Top up below or choose another payment method.`);
-      return;
-    }
-    await placeBooking(method);
-  }
-
-  async function placeBooking(payWith: PaymentMethod) {
-    if (!user) return;
     setProcessing(true);
     setServerError(null);
     try {
-      const result = await bookingService.createBooking(user, {
-        slotId: chosen.slot.id,
-        method: payWith,
-        idempotencyKey,
-        expectedAmount: price,
-      });
-      onBooked(result);
+      onBooked(await bookingService.createBooking(user, { slotId: chosen.slot.id, method: 'bank_transfer', idempotencyKey, expectedAmount: price }));
     } catch (err) {
-      if (err instanceof ApiRequestError && err.statusCode === 402) {
-        // The wallet was short after all (spent elsewhere meanwhile): refresh the balance and let the player top up.
-        setServerError(err.message);
-        setProcessing(false);
-        loadBalance();
-        return;
-      }
       if (err instanceof ApiRequestError && (err.statusCode === 409 || err.statusCode === 404)) {
         onSlotTaken(err.message);
         return;
@@ -150,92 +63,27 @@ export function PaymentStep({ facility, chosen, onBack, onBooked, onSlotTaken }:
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
       <Card>
-        <CardHeader title="Payment method" description="Choose how you’d like to pay." action={<AskAssistant question="Which payment method should I use, and how do refunds work?">Help with paying</AskAssistant>} />
-        <div role="radiogroup" aria-label="Payment method" className="flex flex-col gap-3">
-          {methods.map((m) => (
-            <label
-              key={m.key}
-              className="flex cursor-pointer items-start gap-3 rounded-xl border border-border bg-surface-raised p-4 transition-colors hover:border-brand/30 has-[:checked]:border-brand/50 has-[:checked]:bg-brand-soft has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-brand"
-            >
-              <input type="radio" name="method" value={m.key} checked={method === m.key} onChange={() => { setMethod(m.key); setServerError(null); }} className="mt-1 h-4 w-4 accent-[var(--color-brand)]" />
-              <span>
-                <span className="block text-sm text-text">{m.title}</span>
-                <span className="block text-xs text-text-muted">{m.body}</span>
+        <CardHeader
+          title="How you pay"
+          description={`${formatPKR(price)}, paid directly to the venue owner.`}
+          action={<AskAssistant question="How do I pay the venue, and how do refunds work?">Help with paying</AskAssistant>}
+        />
+        <ol className="flex flex-col gap-4">
+          {steps.map((s, i) => (
+            <li key={s.title} className="flex items-start gap-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-brand/25 bg-brand-soft text-brand">
+                <s.icon size={16} aria-hidden="true" />
               </span>
-            </label>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold text-text">
+                  {i + 1}. {s.title}
+                </span>
+                <span className="block text-sm text-text-muted">{s.body}</span>
+              </span>
+            </li>
           ))}
-        </div>
+        </ol>
       </Card>
-
-      {method === 'bank_transfer' && (
-        <Card>
-          <CardHeader title="Bank transfer or QR" />
-          <p className="flex items-start gap-2 text-sm text-text-muted">
-            <Landmark size={16} className="mt-0.5 shrink-0 text-brand" />
-            After you book, you’ll see {facility.name}’s bank details and QR code. Send at least the amount the venue asks for up front, then enter
-            the amount and your bank’s transaction reference. The venue confirms your booking once it sees the money in its account.
-          </p>
-        </Card>
-      )}
-
-      {cashBlocked && !rules.requireAdvancePayment && (
-        <p role="note" className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-text-muted">
-          Paying at the venue isn’t available because your reliability score is {myScore} after missed bookings. It comes back once your score is {LOW_RELIABILITY_THRESHOLD} or more.
-        </p>
-      )}
-
-      {method === 'wallet' && (
-        <Card>
-          <CardHeader title="Wallet" />
-          <div className="flex flex-col gap-3 text-sm">
-            <div className="flex items-center justify-between gap-4">
-              <span className="flex items-center gap-2 text-text-muted">
-                <Wallet size={16} aria-hidden="true" /> Balance
-              </span>
-              <span className="font-medium text-text" data-testid="wallet-balance">
-                {balance === null ? (balanceError ? 'Couldn’t load' : 'Loading…') : formatPKR(balance)}
-              </span>
-            </div>
-            {balanceError && (
-              <Button type="button" variant="secondary" size="sm" onClick={loadBalance}>
-                Try again
-              </Button>
-            )}
-            {balance !== null && shortfall > 0 && (
-              <div className="flex flex-col gap-2 rounded-lg border border-border bg-surface-raised px-3 py-3">
-                <p className="text-text-muted">
-                  You need {formatPKR(shortfall)} more to pay {formatPKR(price)}.
-                </p>
-                {demoMoney ? (
-                  <>
-                    <Button type="button" variant="secondary" onClick={() => void topUp()} disabled={toppingUp}>
-                      {toppingUp ? (
-                        <>
-                          <Loader2 size={16} className="animate-spin" /> Adding…
-                        </>
-                      ) : (
-                        `Add ${formatPKR(topUpAmount)} to wallet`
-                      )}
-                    </Button>
-                    <p className="text-xs text-text-faint">
-                      Simulated payment (demo top-up): no real money is charged. <Link to="/wallet" className="underline">Open wallet</Link>
-                    </p>
-                  </>
-                ) : (
-                  <p className="text-xs text-text-faint">Adding money to the wallet isn’t available. Choose bank transfer or pay at the venue.</p>
-                )}
-              </div>
-            )}
-            {balance !== null && shortfall === 0 && (
-              <p className="text-text-muted">{formatPKR(price)} will be taken from your wallet. If the booking is cancelled, it goes straight back.</p>
-            )}
-          </div>
-        </Card>
-      )}
-
-      {method === 'cash' && (
-        <p className="rounded-xl border border-border bg-surface px-4 py-3 text-sm text-text-muted">You’ll pay {formatPKR(chosen.slot.price)} in cash when you arrive. Your slot is held for you.</p>
-      )}
 
       {serverError && (
         <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
@@ -247,15 +95,13 @@ export function PaymentStep({ facility, chosen, onBack, onBooked, onSlotTaken }:
         <Button type="button" variant="secondary" onClick={onBack} disabled={processing}>
           Back
         </Button>
-        <Button type="submit" disabled={processing || toppingUp}>
+        <Button type="submit" disabled={processing}>
           {processing ? (
             <>
-              <Loader2 size={16} className="animate-spin" /> {method === 'wallet' ? 'Processing payment…' : 'Booking…'}
+              <Loader2 size={16} className="animate-spin" /> Booking…
             </>
-          ) : method === 'wallet' ? (
-            `Pay ${formatPKR(chosen.slot.price)}`
           ) : (
-            'Confirm booking'
+            'Book and get payment details'
           )}
         </Button>
       </div>

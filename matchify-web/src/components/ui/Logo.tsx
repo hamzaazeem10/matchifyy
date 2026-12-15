@@ -1,29 +1,36 @@
 /*
- * The Matchify mark: a match ball in kit orange whose seams draw an "M", with the pitch's centre spot below it.
- * Drawn in SVG with theme tokens, so it follows light and dark mode. The same drawing is public/favicon.svg.
+ * The Matchify mark: the red and charcoal emblem (master: docs/brand/matchify-emblem.png, sizes made by
+ * docs/brand/generate-logos.py). Dark mode swaps in a copy whose charcoal half is drawn light, so it stays visible.
  */
 
 interface LogoMarkProps {
   size?: number;
   className?: string;
-  /** On the sidebar: a white ball with an orange M in light mode (on the orange panel); the usual mark in dark. */
+  /** On the sidebar: in light mode the sidebar is the brand colour, so the mark sits on a white disc there. */
   onSidebar?: boolean;
 }
 
 export function LogoMark({ size = 30, className = '', onSidebar }: LogoMarkProps) {
-  const ball = onSidebar ? 'fill-sidebar-mark' : 'fill-brand';
-  const stroke = onSidebar ? 'stroke-sidebar-mark-ink' : 'stroke-on-brand';
-  const fill = onSidebar ? 'fill-sidebar-mark-ink' : 'fill-on-brand';
+  const img = (src: string, theme: string, px: number) => (
+    <img src={src} alt="" aria-hidden="true" width={px} height={px} draggable={false} className={['shrink-0 select-none object-contain', theme].join(' ')} />
+  );
+  if (onSidebar) {
+    return (
+      <span
+        aria-hidden="true"
+        style={{ width: size, height: size }}
+        className={['inline-flex shrink-0 items-center justify-center rounded-full bg-white dark:bg-transparent', className].join(' ')}
+      >
+        {img('/brand/logo-mark.png', 'dark:hidden', Math.round(size * 0.78))}
+        {img('/brand/logo-mark-dark.png', 'hidden dark:block', size)}
+      </span>
+    );
+  }
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false" className={['shrink-0', className].join(' ')}>
-      <circle cx="16" cy="16" r="15" className={ball} />
-      {/* ball seam arcs */}
-      <path d="M3.4 10.5C7.5 12 9.2 15 9 20.5M28.6 10.5C24.5 12 22.8 15 23 20.5" fill="none" strokeWidth="1.3" strokeLinecap="round" className={stroke} opacity=".45" />
-      {/* the M */}
-      <path d="M9.5 21.5V11l6.5 6.6L22.5 11v10.5" fill="none" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" className={stroke} />
-      {/* centre spot */}
-      <circle cx="16" cy="24.6" r="1.7" className={fill} />
-    </svg>
+    <span aria-hidden="true" className={['inline-flex shrink-0', className].join(' ')}>
+      {img('/brand/logo-mark.png', 'dark:hidden', size)}
+      {img('/brand/logo-mark-dark.png', 'hidden dark:block', size)}
+    </span>
   );
 }
 

@@ -1,3 +1,4 @@
+import { config } from '../config.js';
 import { pool, type Queryable } from '../db.js';
 import { primaryRole, roleKey, toRoleName, type RoleName } from './roles.js';
 
@@ -54,6 +55,13 @@ export interface AuthUserDto {
   /** true for accounts created with Google that haven't set a password yet (they sign in with Google only). */
   google_only: boolean;
   avatar_url?: string;
+  /** Admins only: 'main' can add and remove admins, 'junior' can't. */
+  admin_level?: 'main' | 'junior';
+}
+
+/** The admin named in ADMIN_EMAIL is the main admin; other admins are junior. Without ADMIN_EMAIL every admin is main. */
+export function adminLevel(email: string): 'main' | 'junior' {
+  return !config.ADMIN_EMAIL || email.trim().toLowerCase() === config.ADMIN_EMAIL ? 'main' : 'junior';
 }
 
 export function toAuthUser(user: UserRow): AuthUserDto {
@@ -65,6 +73,7 @@ export function toAuthUser(user: UserRow): AuthUserDto {
     email_verified: user.email_verified,
     google_only: !/^\$2[aby]\$/.test(user.password_hash),
     ...(user.profile_picture ? { avatar_url: user.profile_picture } : {}),
+    ...(primaryRole(user.role_names) === 'admin' ? { admin_level: adminLevel(user.email) } : {}),
   };
 }
 

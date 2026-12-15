@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Link, Navigate, useLocation } from 'react-router-dom';
-import { Loader2 } from 'lucide-react';
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
+import { Loader2, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { PasswordInput } from '@/components/auth/PasswordInput';
@@ -20,6 +20,9 @@ export function Login() {
   const toast = useToast();
   const location = useLocation();
   const from = (location.state as { from?: string } | null)?.from ?? '/dashboard';
+  // "Admin login" on the landing page: the same sign-in, labelled for admins, without sign-up or Google.
+  const [params] = useSearchParams();
+  const adminLogin = params.get('admin') === '1';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -71,8 +74,20 @@ export function Login() {
 
   return (
     <div>
-      <h1 className="page-title mb-1">Welcome back</h1>
-      <p className="mb-6 text-sm text-text-muted">Sign in to book courts, join matches or manage your facility.</p>
+      {adminLogin ? (
+        <>
+          <p className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-brand-soft px-3 py-1 text-xs font-semibold uppercase tracking-wider text-brand">
+            <ShieldCheck size={14} aria-hidden="true" /> Admin
+          </p>
+          <h1 className="page-title mb-1">Admin sign-in</h1>
+          <p className="mb-6 text-sm text-text-muted">For Matchify administrators. Players and venue owners, <Link to="/login" className="text-brand hover:underline">sign in here</Link>.</p>
+        </>
+      ) : (
+        <>
+          <h1 className="page-title mb-1">Welcome back</h1>
+          <p className="mb-6 text-sm text-text-muted">Sign in to book courts, join matches or manage your facility.</p>
+        </>
+      )}
 
       {sessionExpired && (
         <p role="status" className="mb-4 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning">
@@ -136,6 +151,8 @@ export function Login() {
         </Button>
       </form>
 
+{!adminLogin && (
+        <>
       <GoogleSignIn text="signin_with" onError={setFormError} />
 
       <p className="mt-5 text-center text-sm text-text-muted">
@@ -144,6 +161,8 @@ export function Login() {
           Create an account
         </Link>
       </p>
+        </>
+      )}
 
       {demoMode && (
         <>

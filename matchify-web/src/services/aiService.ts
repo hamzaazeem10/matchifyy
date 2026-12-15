@@ -70,9 +70,9 @@ let demoConversation: { id: string; messages: AssistantMessage[] } | null = null
 let demoMessageId = 1;
 
 const DEMO_ANSWERS: [RegExp, string, AssistantMessage['actions']][] = [
-  [/cancel|refund/i, 'Open My bookings, choose the booking and press Cancel. Wallet payments come back to your wallet straight away.', [{ label: 'My bookings', path: '/my-bookings' }]],
-  [/book|court|slot/i, 'Open Discover, pick a facility, choose a free time and pay by wallet, bank transfer or at the venue.', [{ label: 'Open Discover', path: '/discover' }]],
-  [/wallet|balance|top ?up/i, 'Your wallet is on the Wallet page: top up there and pay for bookings in one tap.', [{ label: 'Wallet', path: '/wallet' }]],
+  [/cancel|refund/i, 'Open My bookings, choose the booking and press Cancel. If you already paid, the venue owner returns the money to you directly.', [{ label: 'My bookings', path: '/my-bookings' }]],
+  [/book|court|slot/i, 'Open Discover, pick a facility and choose a free time. Then pay the venue from your bank app and send the payment details; the owner confirms once they approve it.', [{ label: 'Open Discover', path: '/discover' }]],
+  [/wallet|balance|top ?up|pay|payment/i, 'Matchify has no wallet or online payments. After you book, you see the venue’s bank details: pay from your bank app, then send the amount, reference and receipt. The owner approves it and your booking is confirmed.', [{ label: 'My bookings', path: '/my-bookings' }]],
   [/match|players?/i, 'Find open matches on the Matches page, or turn your own booking into a match.', [{ label: 'Matches', path: '/matches' }]],
   [/^(hi|hello|salam|hey)/i, 'Hi! I can help with bookings, payments, finding players, teams and your reliability score.', [{ label: 'Book a court', say: 'how do I book a court' }, { label: 'Find a match', say: 'find a match' }]],
 ];

@@ -48,6 +48,15 @@ const schema = z.object({
    */
   WALLET_DEMO_MONEY: z.enum(['on', 'off']).optional(),
   /**
+   * The main admin. With ADMIN_EMAIL and ADMIN_PASSWORD set, the server makes sure at start-up that this account exists,
+   * is an admin and signs in with exactly this password (no strength rules: the operator chose it). Only the main
+   * admin can add or remove other ("junior") admins. Unset: every admin counts as a main admin, as before.
+   * Keep the password in the host's environment settings, never in the repository.
+   */
+  ADMIN_EMAIL: z.preprocess((v) => (typeof v === 'string' && v.trim() ? v.trim().toLowerCase() : undefined), z.string().email('ADMIN_EMAIL must be an email address').optional()),
+  ADMIN_PASSWORD: z.preprocess((v) => (typeof v === 'string' && v !== '' ? v : undefined), z.string().max(72, 'ADMIN_PASSWORD: at most 72 characters').optional()),
+  ADMIN_NAME: z.string().trim().min(1).default('Matchify Admin'),
+  /**
    * SameSite of the refresh cookie. lax: the website and the API share a site (one domain, or localhost ports).
    * none: they are on different sites (e.g. a Vercel frontend and a Render API); needs HTTPS, so production only.
    */

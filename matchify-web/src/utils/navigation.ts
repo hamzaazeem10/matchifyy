@@ -14,10 +14,10 @@ import {
   MapPinned,
   Users,
   Shield,
+  ShieldCheck,
   Trophy,
   UserCog,
   Star,
-  PiggyBank,
   FileBarChart,
   BadgePercent,
   IdCard,
@@ -47,6 +47,15 @@ export interface NavSection {
 
 const dashboard: NavItem = { label: 'Dashboard', path: '/dashboard', icon: LayoutDashboard };
 
+const discover: NavItem = { label: 'Discover', path: '/discover', icon: Compass };
+const forYou: NavItem = { label: 'For you', path: '/recommendations', icon: Sparkles };
+const explore: NavItem = { label: 'Explore', path: '/explore', icon: MapPinned };
+const matches: NavItem = { label: 'Matches', path: '/matches', icon: Users };
+const teams: NavItem = { label: 'Teams', path: '/teams', icon: Shield };
+const rivals: NavItem = { label: 'Rivals', path: '/rivals', icon: Swords };
+const tournaments: NavItem = { label: 'Tournaments', path: '/tournaments', icon: Trophy };
+const myBookings: NavItem = { label: 'My bookings', path: '/my-bookings', icon: CalendarCheck };
+
 const howAiWorks: NavItem = { label: 'How the AI works', path: '/how-ai-works', icon: Lightbulb };
 
 const playerMoreSection: NavSection = {
@@ -70,14 +79,13 @@ const systemSection: NavSection = {
 const ownerManageSection: NavSection = {
   title: 'Manage',
   items: [
-    { label: 'Facilities', path: '/facilities', icon: Building2 },
+    { label: 'My facilities', path: '/facilities', icon: Building2 },
     { label: 'Courts', path: '/courts', icon: LandPlot },
     { label: 'Schedule', path: '/schedule', icon: CalendarRange },
     { label: 'Slots', path: '/slots', icon: CalendarClock },
     { label: 'Bookings', path: '/bookings', icon: CalendarCheck },
     { label: 'Tournaments', path: '/tournaments', icon: Trophy },
     { label: 'Payments', path: '/payments', icon: Wallet },
-    { label: 'Wallet', path: '/wallet', icon: PiggyBank },
     { label: 'Pricing', path: '/pricing', icon: BadgePercent },
     { label: 'Staff', path: '/staff', icon: IdCard },
     { label: 'Adverts', path: '/adverts', icon: Megaphone },
@@ -110,6 +118,7 @@ const adminManageSection: NavSection = {
     { label: 'Adverts', path: '/admin/adverts', icon: Megaphone },
     { label: 'Support', path: '/support', icon: LifeBuoy },
     { label: 'Policies', path: '/admin/policies', icon: SlidersHorizontal },
+    { label: 'Admins', path: '/admin/admins', icon: ShieldCheck },
   ],
 };
 
@@ -134,8 +143,14 @@ export function getNavSections(role: RoleName): NavSection[] {
     case 'facility_staff':
       return [{ items: [dashboard] }, staffSection, systemSection];
     case 'player':
+      return [{ items: [dashboard, discover, forYou, explore, matches, teams, rivals, tournaments, myBookings] }, playerMoreSection, systemSection];
     case 'team_captain':
-      return [{ items: [dashboard, { label: 'Discover', path: '/discover', icon: Compass }, { label: 'For you', path: '/recommendations', icon: Sparkles }, { label: 'Explore', path: '/explore', icon: MapPinned }, { label: 'Matches', path: '/matches', icon: Users }, { label: 'Teams', path: '/teams', icon: Shield }, { label: 'Rivals', path: '/rivals', icon: Swords }, { label: 'Tournaments', path: '/tournaments', icon: Trophy }, { label: 'My bookings', path: '/my-bookings', icon: CalendarCheck }, { label: 'Wallet', path: '/wallet', icon: PiggyBank }] }, playerMoreSection, systemSection];
+      // Captains run a team, so it leads their menu (and is theirs: "My teams").
+      return [
+        { items: [dashboard, { ...teams, label: 'My teams' }, matches, discover, forYou, explore, rivals, tournaments, myBookings] },
+        playerMoreSection,
+        systemSection,
+      ];
     case 'admin':
       return [{ items: [dashboard] }, adminManageSection, adminInsightsSection, systemSection];
     default:

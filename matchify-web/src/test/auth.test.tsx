@@ -51,7 +51,7 @@ describe('role-based experience', () => {
     renderApp('/login');
     await user.click(await screen.findByRole('button', { name: /ground owner/i }));
     const nav = await screen.findByRole('navigation', { name: /main navigation/i }, WAIT);
-    ['Facilities', 'Courts', 'Slots', 'Bookings'].forEach((label) => {
+    ['My facilities', 'Courts', 'Slots', 'Bookings'].forEach((label) => {
       expect(within(nav).getByText(label)).toBeTruthy();
     });
   });

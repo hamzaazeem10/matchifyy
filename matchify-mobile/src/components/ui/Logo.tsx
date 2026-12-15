@@ -1,19 +1,16 @@
+import { Image } from 'expo-image';
 import { View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
 import { useTheme } from '@/theme/ThemeProvider';
 import { Text } from './Text';
 
-/** The website's mark: a match ball in kit orange whose seams draw an "M", with the centre spot below it. */
-export function LogoMark({ size = 34 }: { size?: number }) {
-  const { colors } = useTheme();
-  return (
-    <Svg width={size} height={size} viewBox="0 0 32 32">
-      <Circle cx={16} cy={16} r={15} fill={colors.brand} />
-      <Path d="M3.4 10.5C7.5 12 9.2 15 9 20.5M28.6 10.5C24.5 12 22.8 15 23 20.5" fill="none" stroke={colors.onBrand} strokeWidth={1.3} strokeLinecap="round" opacity={0.45} />
-      <Path d="M9.5 21.5V11l6.5 6.6L22.5 11v10.5" fill="none" stroke={colors.onBrand} strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" />
-      <Circle cx={16} cy={24.6} r={1.7} fill={colors.onBrand} />
-    </Svg>
-  );
+const MARK = require('@assets/images/logo-mark.png');
+// The emblem's charcoal half is drawn light in this copy, so it stays visible on dark backgrounds.
+const MARK_ON_DARK = require('@assets/images/logo-mark-dark.png');
+
+/** The Matchify emblem (master: docs/brand/matchify-emblem.png). `onDark` forces the dark-background copy, e.g. over a photo. */
+export function LogoMark({ size = 34, onDark }: { size?: number; onDark?: boolean }) {
+  const { isDark } = useTheme();
+  return <Image source={onDark || isDark ? MARK_ON_DARK : MARK} style={{ width: size, height: size }} contentFit="contain" accessible={false} />;
 }
 
 export function Logo({ size = 34, tagline }: { size?: number; tagline?: boolean }) {

@@ -90,8 +90,8 @@ describe('Owner facility form: map location', () => {
     const user = userEvent.setup();
     signInAs('ground_owner');
     renderApp('/facilities');
-    await user.click((await screen.findAllByRole('button', { name: /Add Facility/ }, WAIT))[0]);
-    const dialog = await screen.findByRole('dialog', { name: 'Add Facility' }, WAIT);
+    await user.click((await screen.findAllByRole('button', { name: /Add facility/ }, WAIT))[0]);
+    const dialog = await screen.findByRole('dialog', { name: 'Add facility' }, WAIT);
     return { user, dialog };
   }
 

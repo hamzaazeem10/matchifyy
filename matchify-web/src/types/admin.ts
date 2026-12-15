@@ -111,3 +111,13 @@ export interface AdminReviewQuery {
 }
 
 export type AdminReviewList = PaginatedResponse<AdminReviewRow>;
+
+/** An admin account. The main admin adds and removes junior admins. */
+export interface AdminAccount {
+  id: string;
+  fullName: string;
+  email: string;
+  level: 'main' | 'junior';
+  joinedAt: string;
+  status: 'active' | 'suspended';
+}

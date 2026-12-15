@@ -69,7 +69,7 @@ export function Features() {
             <div className="absolute bottom-4 left-4 right-4 rounded-2xl bg-surface/95 p-4 backdrop-blur">
               <p className="text-xs font-semibold uppercase tracking-wider text-text-faint">Tonight, 8:00 PM</p>
               <p className="mt-1 font-display text-lg font-semibold uppercase text-text">Badminton · Court 2</p>
-              <p className="mt-0.5 text-sm text-text-muted">Booked and paid from the wallet</p>
+              <p className="mt-0.5 text-sm text-text-muted">Paid to the venue, approved by the owner</p>
             </div>
           </div>
         </div>
@@ -272,7 +272,7 @@ export function Stats() {
 }
 
 const audiences: { title: string; sport: string; points: string[] }[] = [
-  { title: 'Players', sport: 'futsal', points: ['Book a court in a minute, pay by wallet, bank transfer or at the venue', 'Join open matches near you, or open your own booking to others', 'Suggestions at the times and places you usually play'] },
+  { title: 'Players', sport: 'futsal', points: ['Book a court in a minute, pay the venue directly from your bank app', 'Join open matches near you, or open your own booking to others', 'Suggestions at the times and places you usually play'] },
   { title: 'Team captains', sport: 'cricket', points: ['Build a squad and invite players', 'Enter tournaments and leagues', 'Track rivalries and arrange rematches'] },
   { title: 'Facility owners', sport: 'basketball', points: ['Courts, slots and peak pricing in one schedule', 'Bookings, payments and attendance with front-desk staff', 'No-show alerts and a demand forecast for the week ahead'] },
 ];

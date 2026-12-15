@@ -34,7 +34,7 @@ export default function Welcome() {
       </Svg>
       <View style={{ flex: 1, justifyContent: 'space-between', padding: 24, paddingTop: insets.top + 22, paddingBottom: insets.bottom + 24 }}>
         <View accessible accessibilityLabel="Matchify" style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-          <LogoMark size={40} />
+          <LogoMark size={40} onDark />
           <Text variant="heading" style={{ color: '#fff', fontSize: 23, lineHeight: 30, letterSpacing: 0.8, textTransform: 'uppercase' }}>
             Matchify
           </Text>

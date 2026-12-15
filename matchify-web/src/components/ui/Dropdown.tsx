@@ -17,13 +17,15 @@ interface DropdownProps {
   align?: 'left' | 'right';
   /** Accessible name of the "⋮" button, e.g. "Actions for Court 1". */
   label?: string;
+  /** 'image': a light button for sitting on a photo (facility cards and banners). */
+  tone?: 'default' | 'image';
 }
 
 /**
  * The "⋮" actions menu on cards and rows. Menu button pattern: Enter/Space/Arrow Down open it on the first item, arrows,
  * Home and End move, Escape closes it and returns focus to the button, Tab or a click elsewhere closes it.
  */
-export function Dropdown({ items, align = 'right', label = 'Open actions menu' }: DropdownProps) {
+export function Dropdown({ items, align = 'right', label = 'Open actions menu', tone = 'default' }: DropdownProps) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -90,8 +92,10 @@ export function Dropdown({ items, align = 'right', label = 'Open actions menu' }
           }
         }}
         className={[
-          'flex h-8 w-8 items-center justify-center rounded-full text-text-muted outline-none hover:bg-surface-hover hover:text-text focus-visible:ring-2 focus-visible:ring-brand/50',
-          open ? 'bg-surface-hover text-text' : '',
+          'flex items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-brand/50',
+          tone === 'image'
+            ? ['h-9 w-9 bg-black/45 text-white ring-1 ring-white/35 backdrop-blur-sm hover:bg-white hover:text-[#0b0d07]', open ? 'bg-white text-[#0b0d07]' : ''].join(' ')
+            : ['h-8 w-8 text-text-muted hover:bg-surface-hover hover:text-text', open ? 'bg-surface-hover text-text' : ''].join(' '),
         ].join(' ')}
         aria-label={label}
         aria-haspopup="menu"

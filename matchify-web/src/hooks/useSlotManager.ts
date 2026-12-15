@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useToast } from '@/hooks/useToast';
 import { bookingService } from '@/services/bookingService';
 import { courtService } from '@/services/courtService';
@@ -30,7 +30,8 @@ export function useSlotManager() {
   const [baseAttempt, setBaseAttempt] = useState(0);
 
   const [date, setDate] = useState(todayISO());
-  const [facilityId, setFacilityId] = useState('all');
+  const [searchParams] = useSearchParams();
+  const [facilityId, setFacilityId] = useState(() => searchParams.get('facility') ?? 'all');
   const [courtId, setCourtId] = useState('all');
   const [sportId, setSportId] = useState('all');
   const [status, setStatus] = useState<SlotStatus | 'all'>('all');
