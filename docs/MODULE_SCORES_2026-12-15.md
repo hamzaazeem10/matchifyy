@@ -56,6 +56,26 @@ project's site. It must be `https://matchify-fyp.vercel.app`.
 So the work now is: app parity with the website, the website link in the app, a full check of the live website and the
 app, and the final APK.
 
+## Done on 15 Dec 2026 (after scoring)
+
+**App parity.** The Android app now has every website feature in the table above: Events, Players, History, Scoring
+(ask a scorer, answer, record a score), Explore, Support tickets, How the AI works, owner Adverts and Reports (PDF and CSV
+through the phone's share sheet), and admin Adverts, AI, Policies and Admins; the player home shows adverts and coming
+events. Its website link is https://matchify-fyp.vercel.app. App version 1.1.0 (build 2).
+
+**Checks run**
+
+| Check | Result |
+|---|---|
+| Website lint and unit tests | Clean; 847 of 847 pass |
+| App type check, lint and tests | Clean; 220 pass, 7 skipped (one slow test passes when run alone) |
+| Live site, signed in as a player: 41 pages and detail pages | Every API request 200, no error shown |
+| Live site form validation (profile: empty name, bad phone) | Refused with clear messages |
+| Every page of every role (player, captain, owner, staff, admin), local copy of the same code: `qa/e2e_smoke.cjs` | 73 of 73 pass |
+| Flows: owner setup, people and reviews, teams and tournaments, discovery | 14/14, 10/10, 16/16, 11/11 |
+| Flow: sign-up and account | 15 of 16 (the miss: the script expects a Linux machine name) |
+| Flow: bookings (`qa/e2e_bookings.cjs`) | Not run: the script still tops up the removed wallet and needs rewriting for bank transfers |
+
 ## What brings every module to 100%
 
 | Module | Work |
@@ -66,4 +86,4 @@ app, and the final APK.
 | 6.7 | Bring the wallet back next to bank transfers: balance, demo top-up, pay from wallet, refunds to wallet, owner credit, history |
 | 6.9, 6.14 | Firebase for push: a Firebase project, its key on the server, and the app built with `google-services.json` |
 | Chatbot | A native Urdu speaker reviews the replies |
-| Parity | Build the missing app screens above, and fix the website link in the app |
+| Parity | Done (see above) |
