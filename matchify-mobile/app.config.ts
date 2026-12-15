@@ -16,7 +16,7 @@ const config: ExpoConfig = {
   name: 'Matchify',
   slug: 'matchify',
   scheme: 'matchify',
-  version: '1.0.0',
+  version: '1.1.0',
   platforms: ['android'],
   orientation: 'portrait',
   icon: './assets/images/icon.png',
@@ -25,7 +25,7 @@ const config: ExpoConfig = {
   backgroundColor: '#efeee7',
   android: {
     package: PACKAGE,
-    versionCode: 1,
+    versionCode: 2,
     // Nothing from this app belongs in a cloud backup: sign-in tokens can't be restored, and the rest is on the server.
     allowBackup: false,
     adaptiveIcon: {

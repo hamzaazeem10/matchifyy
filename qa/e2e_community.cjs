@@ -100,7 +100,7 @@ async function signIn(page, email) {
 
   await orgPage.goto(`${base}/players/${joiner.user.id}`);
   await orgPage.getByRole('button', { name: 'Write a review' }).click({ timeout: 15000 });
-  await orgPage.getByLabel('5 stars').check({ force: true });
+  await orgPage.getByLabel('5 stars').locator('xpath=..').click();
   await orgPage.getByLabel('Comment (optional)').fill('Great teammate, on time.');
   await orgPage.getByRole('button', { name: 'Post review' }).click();
   await orgPage.getByText('Great teammate, on time.').first().waitFor({ timeout: 10000 });
@@ -174,6 +174,7 @@ async function signIn(page, email) {
   await sa.fill('2');
   await sb.fill('2');
   await ownerPage.getByRole('dialog').getByRole('button', { name: 'Save result' }).click();
+  await ownerPage.getByRole('dialog').getByRole('button', { name: 'Yes, save it' }).click();
   await ownerPage.getByText('Result saved').first().waitFor({ timeout: 10000 });
   check('a draw is saved in a league', psql(`select count(*) from tournament_matches where tournament_id=${tid} and match_status='Completed' and winner_team_id is null and team1_score=2 and team2_score=2`) === '1');
   await ownerPage.waitForTimeout(600);

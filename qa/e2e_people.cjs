@@ -88,7 +88,7 @@ async function signIn(page, email) {
   // Player reviews the facility (the session is completed by settlement).
   await player.goto(`${base}/discover/${f.body.id}`);
   await player.getByRole('button', { name: 'Write a review' }).click({ timeout: 15000 });
-  await player.getByLabel('4 stars').check({ force: true });
+  await player.getByLabel('4 stars').locator('xpath=..').click();
   await player.getByLabel('Comment (optional)').fill('Clean court and good lights.');
   await player.getByRole('button', { name: 'Post review' }).click();
   await player.getByText('Review posted').waitFor({ timeout: 10000 });
