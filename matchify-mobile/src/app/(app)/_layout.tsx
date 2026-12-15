@@ -47,6 +47,9 @@ export default function AppLayout() {
         <Stack.Screen name="settings/devices" options={{ title: 'Signed-in devices' }} />
         <Stack.Screen name="settings/notifications" options={{ title: 'Notification settings' }} />
         <Stack.Screen name="settings/payment-details" options={{ title: 'Payment details' }} />
+        <Stack.Screen name="support/index" options={{ title: 'Support' }} />
+        <Stack.Screen name="support/[id]" options={{ title: 'Ticket' }} />
+        <Stack.Screen name="how-ai-works" options={{ title: 'How the AI works' }} />
         {/* Tournaments: players follow and enter them, owners host them. */}
         <Stack.Protected guard={isPlayer(role) || ownsVenues(role)}>
           <Stack.Screen name="tournaments" options={{ title: 'Tournaments' }} />
@@ -61,12 +64,23 @@ export default function AppLayout() {
           <Stack.Screen name="reliability" options={{ title: 'Reliability score' }} />
           <Stack.Screen name="for-you" options={{ title: 'For you' }} />
           <Stack.Screen name="rivals" options={{ title: 'Rivals' }} />
+          <Stack.Screen name="events" options={{ title: 'Events' }} />
+          <Stack.Screen name="players" options={{ title: 'Players' }} />
+          <Stack.Screen name="history" options={{ title: 'History' }} />
+          <Stack.Screen name="scoring" options={{ title: 'Scoring' }} />
+          <Stack.Screen name="explore/index" options={{ title: 'Explore' }} />
+          <Stack.Screen name="explore/[id]" options={{ title: '' }} />
         </Stack.Protected>
         <Stack.Protected guard={seesAnalytics(role)}>
           <Stack.Screen name="insights" options={{ title: 'Analytics' }} />
+          <Stack.Screen name="reports" options={{ title: 'Reports' }} />
         </Stack.Protected>
         <Stack.Protected guard={isAdmin(role)}>
           <Stack.Screen name="moderation" options={{ title: 'Reviews' }} />
+          <Stack.Screen name="admin/adverts" options={{ title: 'Adverts' }} />
+          <Stack.Screen name="admin/ai" options={{ title: 'AI' }} />
+          <Stack.Screen name="admin/policies" options={{ title: 'Policies' }} />
+          <Stack.Screen name="admin/admins" options={{ title: 'Admins' }} />
         </Stack.Protected>
         {/* Owners' venue tools: other roles can't open them, even from a link (the API refuses them too). */}
         <Stack.Protected guard={ownsVenues(role)}>
@@ -79,6 +93,7 @@ export default function AppLayout() {
           <Stack.Screen name="payments" options={{ title: 'Payments' }} />
           <Stack.Screen name="staff" options={{ title: 'Staff' }} />
           <Stack.Screen name="tournament/new" options={{ title: 'Host a tournament' }} />
+          <Stack.Screen name="adverts" options={{ title: 'Adverts' }} />
         </Stack.Protected>
       </Stack>
     </PushProvider>

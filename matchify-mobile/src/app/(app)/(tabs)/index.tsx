@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { homeFor, useAdminOverview, useOwnerDashboard, usePlayerDashboard, useVenueBookings } from '@/api/queries';
 import { useUser } from '@/auth/session';
 import { BookingBadge, BookingCard, MatchCard, Meta, Stats } from '@/components/cards/cards';
+import { AdvertStrip, UpcomingEvents } from '@/components/home/HomeExtras';
 import { HomeHeader } from '@/components/home/HomeHeader';
 import { PushPrompt, VerifyEmailReminder } from '@/components/home/Reminders';
 import { Button } from '@/components/ui/Button';
@@ -52,6 +53,8 @@ function PlayerHome() {
               <Button label="Rivals" variant="secondary" size="md" onPress={() => router.push('/rivals')} />
             </View>
           </View>
+          <AdvertStrip />
+          <UpcomingEvents />
           <View style={{ gap: 10 }}>
             <Text variant="heading">Your season</Text>
             <Stats

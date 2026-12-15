@@ -11,6 +11,8 @@ export interface AuthUser {
   avatar_url?: string;
   /** Signs in with Google and has never set a password. */
   google_only?: boolean;
+  /** Admins only: the main admin adds and removes the junior ones. */
+  admin_level?: 'main' | 'junior';
 }
 
 /** What sign-in, sign-up and refresh answer to the app. */

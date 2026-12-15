@@ -5,6 +5,7 @@ import { messageOf } from '@/api/http';
 import { useBooking, useCancelBooking, useCancellationPreview, useConfirmBooking, useMarkAttendance, useMarkPaid, useScorecard } from '@/api/queries';
 import type { Booking, PaymentStatus } from '@/api/types';
 import { useUser } from '@/auth/session';
+import { ScorePanel } from '@/components/bookings/ScorePanel';
 import { BookingTracker, CheckInCode, CheckInForm } from '@/components/bookings/CheckIn';
 import { TransferSection } from '@/components/bookings/TransferSection';
 import { BookingBadge } from '@/components/cards/cards';
@@ -218,7 +219,16 @@ export default function BookingScreen() {
       <Group title="Payment">
         <Row label={formatPKR(b.total_amount)} detail={`${PAYMENT[b.payment.status] ?? b.payment.status} · ${b.payment.method.replace(/_/g, ' ')}`} last />
       </Group>
-      <ScoreSection booking={b} />
+      {b.status !== 'cancelled' && (isPlayer(role) || worksFacility(role)) ? (
+        <ScorePanel
+          bookingId={b.id}
+          mode={isPlayer(role) ? 'booker' : 'venue'}
+          canChooseScorer={b.status === 'pending' || b.status === 'confirmed'}
+          started={b.status === 'completed' || (b.attendance !== undefined && b.attendance !== 'upcoming')}
+        />
+      ) : (
+        <ScoreSection booking={b} />
+      )}
       {b.payment.method === 'bank_transfer' && (isPlayer(role) || worksFacility(role)) && <TransferSection bookingId={b.id} viewer={isPlayer(role) ? 'player' : 'venue'} />}
       {isPlayer(role) && open(b) && (
         <Button label="Find players for this booking" variant="secondary" onPress={() => router.push(`/match/new?bookingId=${b.id}`)} testID="open-match" />

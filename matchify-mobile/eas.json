@@ -6,14 +6,14 @@
       "android": { "buildType": "apk" },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://matchify-api-roaz.onrender.com/api",
-        "EXPO_PUBLIC_WEB_URL": "https://matchify.vercel.app"
+        "EXPO_PUBLIC_WEB_URL": "https://matchify-fyp.vercel.app"
       }
     },
     "production": {
       "android": { "buildType": "app-bundle" },
       "env": {
         "EXPO_PUBLIC_API_URL": "https://matchify-api-roaz.onrender.com/api",
-        "EXPO_PUBLIC_WEB_URL": "https://matchify.vercel.app"
+        "EXPO_PUBLIC_WEB_URL": "https://matchify-fyp.vercel.app"
       }
     }
   }
