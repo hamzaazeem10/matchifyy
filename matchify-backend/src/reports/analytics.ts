@@ -23,7 +23,14 @@ import { receivedSql } from '../payments/received.js';
 export const MAX_RANGE_DAYS = 366;
 const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-const dateField = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a YYYY-MM-DD date.');
+// A real calendar date (2026-02-30 and 2026-13-01 are refused, not rolled over).
+const dateField = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a YYYY-MM-DD date.')
+  .refine((v) => {
+    const d = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+  }, 'That date doesn’t exist.');
 export const reportQuery = z
   .object({
     from: dateField,

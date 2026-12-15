@@ -18,8 +18,8 @@ import { formatRelativeTime } from '@/utils/formatters';
 import { isValidEmail } from '@/utils/validation';
 import type { AdminAccount } from '@/types';
 
-type Form = { fullName: string; email: string; password: string };
-const EMPTY: Form = { fullName: '', email: '', password: '' };
+type Form = { fullName: string; email: string; password: string; confirm: string };
+const EMPTY: Form = { fullName: '', email: '', password: '', confirm: '' };
 
 /** The same rules as the API for a junior admin's first password. */
 function passwordProblem(p: string): string | null {
@@ -50,11 +50,13 @@ export function AdminAdmins() {
     if (!isValidEmail(form.email)) found.email = 'Enter a valid email address.';
     const weak = passwordProblem(form.password);
     if (weak) found.password = weak;
+    if (!form.confirm) found.confirm = 'Type the password again.';
+    else if (form.confirm !== form.password) found.confirm = 'The passwords don’t match.';
     setErrors(found);
     if (Object.keys(found).length || !user) return;
     setSaving(true);
     try {
-      const added = await adminService.addAdmin(user, form);
+      const added = await adminService.addAdmin(user, { fullName: form.fullName, email: form.email, password: form.password });
       toast({ title: `${added.fullName} is now a junior admin`, description: 'Share the password with them privately; they can change it in Settings.', tone: 'success' });
       setAdding(false);
       setForm(EMPTY);
@@ -150,7 +152,8 @@ export function AdminAdmins() {
         <form id="add-admin" onSubmit={add} noValidate className="flex flex-col gap-4">
           <Input label="Full name" value={form.fullName} onChange={(e) => setForm((f) => ({ ...f, fullName: e.target.value }))} error={errors.fullName} autoComplete="off" />
           <Input label="Email" type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} error={errors.email} autoComplete="off" />
-          <PasswordInput label="First password" value={form.password} onChange={(v) => setForm((f) => ({ ...f, password: v }))} error={errors.password} />
+          <PasswordInput label="First password" value={form.password} onChange={(v) => setForm((f) => ({ ...f, password: v }))} error={errors.password} autoComplete="new-password" />
+          <PasswordInput label="Confirm password" value={form.confirm} onChange={(v) => setForm((f) => ({ ...f, confirm: v }))} error={errors.confirm} autoComplete="new-password" />
         </form>
       </Modal>
 

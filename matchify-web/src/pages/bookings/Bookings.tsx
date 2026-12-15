@@ -4,6 +4,7 @@ import { CalendarCheck, SearchX } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { profileService } from '@/services/profileService';
 import type { ReliabilityTierView } from '@/types/profile';
+import { ReasonModal } from '@/components/admin/ReasonModal';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -189,7 +190,7 @@ export function Bookings() {
 
   const closeDrawer = useCallback(() => navigate('/bookings'), [navigate]);
 
-  async function runAction(action: NonNullable<PendingAction>) {
+  async function runAction(action: NonNullable<PendingAction>, reason?: string) {
     setActing(true);
     try {
       const updated =
@@ -199,7 +200,7 @@ export function Bookings() {
             ? await bookingService.markAttendance(action.booking.id, 'absent')
             : action.type === 'mark_paid'
             ? await bookingService.markPaid(action.booking.id)
-            : await bookingService.cancel(action.booking.id);
+            : await bookingService.cancel(action.booking.id, 'owner', reason);
       setDetail({ id: updated.id, content: { status: 'ready', booking: updated } });
       setAttempt((a) => a + 1); // refresh list + tab counts
       if (action.type === 'no_show') {
@@ -362,7 +363,7 @@ export function Bookings() {
       )}
 
       <ConfirmDialog
-        open={!!pending && !!dialog}
+        open={!!pending && !!dialog && pending.type !== 'cancel'}
         title={dialog?.title ?? ''}
         description={dialog?.description ?? ''}
         confirmLabel={dialog?.confirmLabel ?? 'Confirm'}
@@ -373,6 +374,23 @@ export function Bookings() {
           if (pending) runAction(pending);
         }}
       />
+
+      {/* Declining or cancelling a player's booking needs a reason: they lose a game they were counting on. */}
+      {pending?.type === 'cancel' && (
+        <ReasonModal
+          title={pending.booking.status === 'pending' ? 'Decline this request' : 'Cancel this booking'}
+          description={`${pending.booking.player_name} is told, with your reason. ${dialog?.description ?? ''}`.trim()}
+          label="Reason for the player"
+          placeholder="For example: the court is closed for repairs that day"
+          confirmLabel={pending.booking.status === 'pending' ? 'Decline request' : 'Cancel booking'}
+          onSubmit={async (reason) => {
+            const action = pending;
+            setPending(null);
+            await runAction(action, reason);
+          }}
+          onClose={() => setPending(null)}
+        />
+      )}
     </div>
   );
 }
