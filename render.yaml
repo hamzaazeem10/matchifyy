@@ -53,6 +53,11 @@ services:
         sync: false
       - key: ADMIN_PASSWORD
         sync: false
+      # Optional demo data (see matchify-backend/.env.example): set both to seed once at start-up.
+      - key: DEMO_SEED
+        sync: false
+      - key: DEMO_PASSWORD
+        sync: false
       # Push notifications to the Android app: the Firebase service account key (the JSON file from Firebase >
       # Project settings > Service accounts > Generate new private key), on one line or base64 encoded. It holds a
       # private key: paste it in Render only, never commit it. Empty = no push notifications.
